@@ -3,14 +3,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 COMPOSE="docker compose -f deploy/docker-compose.yml"
+PORT="${SEALPOD_PORT:-8000}"
+export SEALPOD_BASE_URL="${SEALPOD_BASE_URL:-http://localhost:${PORT}}"
+export SEALPOD_S3_PUBLIC_ENDPOINT="${SEALPOD_S3_PUBLIC_ENDPOINT:-http://localhost:${SEALPOD_STORAGE_PORT:-9000}}"
 
 $COMPOSE up -d --build
 echo "waiting for the API..."
 for _ in $(seq 1 60); do
-  if curl -fsS http://localhost:8000/readyz >/dev/null 2>&1; then break; fi
+  if curl -fsS http://localhost:${PORT}/readyz >/dev/null 2>&1; then break; fi
   sleep 2
 done
-curl -fsS http://localhost:8000/readyz
+curl -fsS http://localhost:${PORT}/readyz
 
 SEED_OUTPUT=$($COMPOSE run --rm seed 2>&1 | tee /dev/stderr)
 AGENT_TOKEN=$(echo "$SEED_OUTPUT" | sed -n 's/.*agent token:[[:space:]]*\(sp_agent_[A-Za-z0-9]*\).*/\1/p' | tail -1)
@@ -20,4 +23,4 @@ if [[ -z "$AGENT_TOKEN" || -z "$SERVICE_TOKEN" ]]; then
   exit 1
 fi
 
-uv run python deploy/smoke.py --base-url http://localhost:8000 --agent-token "$AGENT_TOKEN" --service-token "$SERVICE_TOKEN"
+uv run python deploy/smoke.py --base-url "http://localhost:${PORT}" --agent-token "$AGENT_TOKEN" --service-token "$SERVICE_TOKEN"

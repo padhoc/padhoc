@@ -375,6 +375,11 @@ async def update_source(
         source.name = name.strip()
         changes["name"] = source.name
     if connection is not None:
+        if not connection.password:
+            # An empty password on update means "keep the stored one": the console never has it.
+            connection = connection.model_copy(
+                update={"password": decrypt_connection(keyring, source).password}
+            )
         source.connection_enc = encrypt_connection(keyring, source.id, connection)
         source.connection_meta = connection.public_meta()
         changes["connection"] = connection.public_meta()

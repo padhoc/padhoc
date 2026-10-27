@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query
 
 from sealpod_api.deps import IdempotencyDep, SessionDep, WorkspaceDep
 from sealpod_api.schemas import DeliveryCreate, PreviewRequest, SnapshotCreate
-from sealpod_core.db.models import Source
+from sealpod_core.db.models import Snapshot, Source
 from sealpod_core.errors import Forbidden, NotFound
 from sealpod_core.services import deliveries as deliveries_service
 from sealpod_core.services import destinations as destinations_service
@@ -117,6 +117,8 @@ async def get_snapshot(
         for d in deliveries
     ]
     children = await snapshots_service.list_snapshots(session, ctx.workspace.id, limit=20)
+    parent = await session.get(Snapshot, snapshot.parent_id) if snapshot.parent_id else None
+    data["parent"] = snapshots_service.summary_view(parent) if parent else None
     data["children"] = [
         snapshots_service.summary_view(c) for c in children if c.parent_id == snapshot.id
     ]

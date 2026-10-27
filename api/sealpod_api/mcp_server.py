@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sealpod_core.config import Settings
 from sealpod_core.db import Database
-from sealpod_core.db.models import Source
+from sealpod_core.db.models import Snapshot, Source
 from sealpod_core.enums import TokenKind
 from sealpod_core.errors import SealpodError, Unauthorized
 from sealpod_core.services import auth as auth_service
@@ -288,6 +288,12 @@ class SealpodMCP:
                     d.id: d
                     for d in await destinations_service.list_destinations(t.session, t.workspace.id)
                 }
+                parent = (
+                    await t.session.get(Snapshot, snapshot.parent_id)
+                    if snapshot.parent_id
+                    else None
+                )
+                data["parent"] = snapshots_service.summary_view(parent) if parent else None
                 data["deliveries"] = [
                     deliveries_service.delivery_view(
                         d,

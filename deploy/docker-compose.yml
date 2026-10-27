@@ -6,6 +6,8 @@
 #   docker compose -f deploy/docker-compose.yml run --rm seed             # demo workspace + tokens
 #   docker compose -f deploy/docker-compose.yml --profile mail up -d      # + Mailpit on :8025
 #
+# Host ports: SEALPOD_PORT (8000), SEALPOD_STORAGE_PORT (9000), SEALPOD_STORAGE_CONSOLE_PORT (9001).
+#
 # Set SEALPOD_MASTER_KEY in deploy/.env (generate: docker compose run --rm api sealpod-server keygen).
 # The default below exists so the quickstart works out of the box; never use it for real data.
 name: sealpod
@@ -49,8 +51,8 @@ services:
       RUSTFS_SECRET_KEY: sealpod-secret
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${SEALPOD_STORAGE_PORT:-9000}:9000"
+      - "${SEALPOD_STORAGE_CONSOLE_PORT:-9001}:9001"
     volumes:
       - storage-data:/data
 
@@ -63,7 +65,7 @@ services:
     environment:
       <<: *sealpod-env
     ports:
-      - "8000:8000"
+      - "${SEALPOD_PORT:-8000}:8000"
     depends_on:
       postgres:
         condition: service_healthy
