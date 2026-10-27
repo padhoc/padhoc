@@ -16,17 +16,19 @@ export function RowStats({ snapshot }: { snapshot: Snapshot }) {
   if (!rows) return <span className="text-sm text-muted-foreground">No row counts yet.</span>;
   const invalidReasons = Object.entries(snapshot.report?.rows.invalid_reasons ?? {});
   return (
-    <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+    <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
       <div>
-        <div className="text-2xl font-semibold tabular-nums tracking-tight">{formatNumber(rows.count)}</div>
-        <div className="text-xs text-muted-foreground">rows sealed</div>
+        <div className="text-[32px] font-semibold leading-none tabular-nums tracking-[-0.03em]">
+          {formatNumber(rows.count)}
+        </div>
+        <div className="mt-1.5 text-xs text-muted-foreground">rows sealed</div>
       </div>
       <div className="text-sm">
         <div className="tabular-nums">{formatNumber(rows.source_rows)}</div>
         <div className="text-xs text-muted-foreground">from the source</div>
       </div>
       <div className="text-sm">
-        <div className={rows.invalid ? "tabular-nums text-amber-800" : "tabular-nums"}>
+        <div className={rows.invalid ? "font-semibold tabular-nums" : "tabular-nums text-muted-foreground"}>
           {formatNumber(rows.invalid)}{" "}
           <span className="text-xs text-muted-foreground">
             ({formatPercent(rows.invalid, rows.source_rows)})
@@ -40,7 +42,9 @@ export function RowStats({ snapshot }: { snapshot: Snapshot }) {
         </div>
       </div>
       <div className="text-sm">
-        <div className={rows.duplicates ? "tabular-nums text-amber-800" : "tabular-nums"}>
+        <div
+          className={rows.duplicates ? "font-semibold tabular-nums" : "tabular-nums text-muted-foreground"}
+        >
           {formatNumber(rows.duplicates)}
         </div>
         <div className="text-xs text-muted-foreground">duplicates removed</div>
@@ -56,9 +60,9 @@ export function Warnings({ warnings }: { warnings: string[] }) {
       {warnings.map((w, i) => (
         <li
           key={i}
-          className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          className="flex items-start gap-2.5 rounded-lg border border-dashed border-foreground/30 px-3 py-2.5 text-sm"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
           <span>{w}</span>
         </li>
       ))}
@@ -73,16 +77,13 @@ export function DiffSummary({
 }: { ws: string; diff: Report["diff"]; parent: SnapshotSummary | null | undefined }) {
   if (!diff) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border bg-brand-50/50 px-3 py-2 text-sm">
-      <GitCompare className="h-4 w-4 text-brand-600" aria-hidden />
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
+      <GitCompare className="h-4 w-4 text-foreground" aria-hidden />
       <span>
         <strong className="tabular-nums">{formatNumber(diff.added)}</strong> added,{" "}
         <strong className="tabular-nums">{formatNumber(diff.removed)}</strong> removed,{" "}
         <span className="tabular-nums">{formatNumber(diff.unchanged)}</span> unchanged since{" "}
-        <Link
-          to={`/w/${ws}/snapshots/${diff.parent_id}`}
-          className="font-medium text-brand-600 hover:underline"
-        >
+        <Link to={`/w/${ws}/snapshots/${diff.parent_id}`} className="link">
           snapshot {parent ? `#${parent.number}` : diff.parent_id.slice(0, 8)}
         </Link>
       </span>
@@ -95,12 +96,12 @@ export function ExamplesTable({ report }: { report: Report }) {
     return <p className="text-sm text-muted-foreground">No examples in this report.</p>;
   const columns = report.columns.length ? report.columns : Object.keys(report.examples[0] ?? {});
   return (
-    <div className="overflow-x-auto rounded-md border bg-card">
+    <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
       <table className="data-table">
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c} className="font-mono normal-case tracking-normal">
+              <th key={c} className="font-mono">
                 {c}
               </th>
             ))}
@@ -122,7 +123,7 @@ export function ExamplesTable({ report }: { report: Report }) {
           ))}
         </tbody>
       </table>
-      <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+      <div className="border-t px-4 py-2 text-xs text-muted-foreground">
         Values are masked; the console never shows raw rows.
       </div>
     </div>
@@ -140,34 +141,31 @@ export function SnapshotReportView({
   const total = snapshot.rows?.count ?? report?.rows.count ?? 0;
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-lg border bg-card p-5">
+    <div className="space-y-8">
+      <section className="rounded-xl border bg-card p-6 shadow-xs">
         <RowStats snapshot={snapshot} />
         {report?.diff ? (
-          <div className="mt-4">
+          <div className="mt-5">
             <DiffSummary ws={ws} diff={report.diff} parent={parent} />
           </div>
         ) : null}
         {warnings.length ? (
-          <div className="mt-4">
+          <div className="mt-5">
             <Warnings warnings={warnings} />
           </div>
         ) : null}
       </section>
 
-      <section className="rounded-lg border bg-card p-5">
+      <section className="rounded-xl border bg-card p-6 shadow-xs">
         <KeyValue
           columns={3}
           items={[
             { label: "Fingerprint", value: <Fingerprint value={snapshot.fingerprint} full />, wide: true },
-            { label: "Purpose", value: <Badge variant="brand">{snapshot.purpose}</Badge> },
+            { label: "Purpose", value: <Badge variant="outline">{snapshot.purpose}</Badge> },
             {
               label: "Source",
               value: snapshot.source ? (
-                <Link
-                  to={`/w/${ws}/sources/${snapshot.source.id}`}
-                  className="text-brand-600 hover:underline"
-                >
+                <Link to={`/w/${ws}/sources/${snapshot.source.id}`} className="link">
                   {snapshot.source.name}
                 </Link>
               ) : (
@@ -215,13 +213,11 @@ export function SnapshotReportView({
             <SectionTitle>
               Distributions
               {report.based_on_sample ? (
-                <span className="ml-2 font-normal normal-case text-muted-foreground">
-                  (based on a sample)
-                </span>
+                <span className="ml-2 font-normal text-muted-foreground">(based on a sample)</span>
               ) : null}
             </SectionTitle>
             {report.suppressed ? (
-              <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+              <div className="flex items-start gap-2.5 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                 <EyeOff className="mt-0.5 h-4 w-4" aria-hidden />
                 <span>
                   Distributions suppressed

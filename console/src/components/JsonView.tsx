@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/CopyButton";
+import { Reveal } from "@/components/Reveal";
 import { cn } from "@/lib/utils";
 import { ChevronRight } from "lucide-react";
 import * as React from "react";
@@ -18,11 +19,14 @@ export function JsonBlock({
 }: { value: unknown; className?: string; maxHeight?: string }) {
   const text = React.useMemo(() => stringify(value), [value]);
   return (
-    <div className={cn("relative rounded-md border bg-muted/40", className)}>
-      <div className="absolute right-1 top-1">
+    <div className={cn("group relative rounded-xl border bg-muted/50", className)}>
+      <div className="absolute right-1.5 top-1.5 opacity-60 transition-opacity duration-150 group-hover:opacity-100">
         <CopyButton value={text} label="Copy JSON" />
       </div>
-      <pre className="overflow-auto p-3 pr-10 font-mono text-xs leading-relaxed" style={{ maxHeight }}>
+      <pre
+        className="overflow-auto px-4 py-3 pr-12 font-mono text-[12.5px] leading-relaxed"
+        style={{ maxHeight }}
+      >
         {text}
       </pre>
     </div>
@@ -52,13 +56,18 @@ export function JsonDisclosure({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 rounded text-xs font-medium text-brand-600 hover:underline focus-visible:ring-2"
+        className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
         aria-expanded={open}
       >
-        <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} aria-hidden />
+        <ChevronRight
+          className={cn("h-3.5 w-3.5 transition-transform duration-200 ease-out", open && "rotate-90")}
+          aria-hidden
+        />
         {label}
       </button>
-      {open ? <JsonBlock value={value} className="mt-2" /> : null}
+      <Reveal open={open}>
+        <JsonBlock value={value} className="mt-2" />
+      </Reveal>
     </div>
   );
 }

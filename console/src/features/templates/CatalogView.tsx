@@ -8,12 +8,12 @@ import { Lock, ShieldAlert } from "lucide-react";
 
 function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: boolean }) {
   return (
-    <div className="rounded-lg border bg-card">
+    <div className="rounded-xl border bg-card">
       <div className="border-b px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <h4 className="font-mono text-sm font-semibold">{dataset.name}</h4>
           {(dataset.purposes ?? []).map((p) => (
-            <Badge key={p} variant="brand" className="font-normal">
+            <Badge key={p} variant="outline" className="font-normal">
               {p}
             </Badge>
           ))}
@@ -45,12 +45,12 @@ function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: b
                 <td>
                   <span className="flex flex-wrap gap-1">
                     {c.pii ? (
-                      <Badge variant="amber" className="gap-1 font-normal">
+                      <Badge variant="attention" className="gap-1 font-normal">
                         <ShieldAlert className="h-3 w-3" /> PII
                       </Badge>
                     ) : null}
                     {!c.exportable ? (
-                      <Badge variant="grey" className="gap-1 font-normal">
+                      <Badge variant="neutral" className="gap-1 font-normal">
                         <Lock className="h-3 w-3" /> not exportable
                       </Badge>
                     ) : null}
@@ -118,7 +118,7 @@ export function CatalogView({ catalog, compact = false }: { catalog: Catalog; co
       {catalog.segments?.length ? (
         <section>
           <SectionTitle>Segments</SectionTitle>
-          <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
             <table className="data-table">
               <thead>
                 <tr>
@@ -150,7 +150,7 @@ export function CatalogView({ catalog, compact = false }: { catalog: Catalog; co
       {catalog.glossary?.length ? (
         <section>
           <SectionTitle>Glossary</SectionTitle>
-          <dl className="grid gap-x-6 gap-y-2 rounded-lg border bg-card p-4 sm:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-2 rounded-xl border bg-card p-4 sm:grid-cols-2">
             {catalog.glossary.map((g) => (
               <div key={g.term}>
                 <dt className="text-sm font-medium">{g.term}</dt>
@@ -166,11 +166,11 @@ export function CatalogView({ catalog, compact = false }: { catalog: Catalog; co
           <SectionTitle>Example queries</SectionTitle>
           <div className="grid gap-3 lg:grid-cols-2">
             {catalog.example_queries.map((q, i) => (
-              <div key={i} className="rounded-lg border bg-card p-3">
+              <div key={i} className="rounded-xl border bg-card p-3">
                 <div className="mb-1 flex items-center gap-2">
                   <span className="text-sm font-medium">{q.name}</span>
                   {q.purpose ? (
-                    <Badge variant="brand" className="font-normal">
+                    <Badge variant="outline" className="font-normal">
                       {q.purpose}
                     </Badge>
                   ) : null}

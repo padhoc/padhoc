@@ -109,7 +109,7 @@ function SourceDetail({ source }: { source: Source }) {
         description={
           <>
             <Mono>{source.slug}</Mono> · {source.type} · template{" "}
-            <Link to={`/w/${ws}/templates/${source.template_id}`} className="text-brand-600 hover:underline">
+            <Link to={`/w/${ws}/templates/${source.template_id}`} className="link">
               {source.template_slug ?? source.template_id.slice(0, 8)}
             </Link>
           </>
@@ -153,7 +153,7 @@ function SourceDetail({ source }: { source: Source }) {
           </div>
         </form>
       ) : (
-        <div className="rounded-lg border bg-card p-5">
+        <div className="rounded-xl border bg-card p-5">
           <KeyValue
             columns={3}
             items={[
@@ -172,7 +172,7 @@ function SourceDetail({ source }: { source: Source }) {
                 value: (
                   <span>
                     <Mono>{source.key_column}</Mono>{" "}
-                    <Badge variant="grey" className="ml-1 font-normal">
+                    <Badge variant="neutral" className="ml-1 font-normal">
                       {source.key_type}
                     </Badge>
                   </span>

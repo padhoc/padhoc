@@ -72,7 +72,7 @@ export function SnapshotsPage() {
               description="Agents create snapshots through MCP with create_snapshot."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -90,19 +90,16 @@ export function SnapshotsPage() {
                   {items.map((s) => (
                     <tr key={s.id}>
                       <td>
-                        <Link
-                          to={`/w/${ws}/snapshots/${s.id}`}
-                          className="font-medium text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/snapshots/${s.id}`} className="link-quiet">
                           #{s.number}
                         </Link>
                         {s.derivation ? (
-                          <Badge variant="grey" className="ml-2 font-normal">
+                          <Badge variant="neutral" className="ml-2 font-normal">
                             derived
                           </Badge>
                         ) : null}
                         {s.superseded_by_id ? (
-                          <Badge variant="grey" className="ml-2 font-normal">
+                          <Badge variant="neutral" className="ml-2 font-normal">
                             superseded
                           </Badge>
                         ) : null}
@@ -112,7 +109,7 @@ export function SnapshotsPage() {
                       </td>
                       <td>{sourceName(s.source_id)}</td>
                       <td>
-                        <Badge variant="brand">{s.purpose}</Badge>
+                        <Badge variant="outline">{s.purpose}</Badge>
                       </td>
                       <td className="text-right tabular-nums">{formatNumber(s.row_count)}</td>
                       <td className="text-muted-foreground">

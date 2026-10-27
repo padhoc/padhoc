@@ -16,7 +16,9 @@ export function Fingerprint({
   if (full) {
     return (
       <span className={cn("inline-flex max-w-full items-center gap-1", className)}>
-        <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{value}</code>
+        <code className="break-all rounded-md border border-border/60 bg-muted/70 px-1.5 py-px font-mono text-[12px]">
+          {value}
+        </code>
         <CopyButton value={value} label="Copy fingerprint" />
       </span>
     );
@@ -25,7 +27,9 @@ export function Fingerprint({
     <span className={cn("inline-flex items-center gap-0.5", className)}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{shortFingerprint(value)}</code>
+          <code className="rounded-md border border-border/60 bg-muted/70 px-1.5 py-px font-mono text-[12px]">
+            {shortFingerprint(value)}
+          </code>
         </TooltipTrigger>
         <TooltipContent className="max-w-md break-all font-mono">{value}</TooltipContent>
       </Tooltip>
@@ -36,7 +40,14 @@ export function Fingerprint({
 
 export function Mono({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <code className={cn("rounded bg-muted px-1.5 py-0.5 font-mono text-xs", className)}>{children}</code>
+    <code
+      className={cn(
+        "rounded-md border border-border/60 bg-muted/70 px-1.5 py-px font-mono text-[12px]",
+        className,
+      )}
+    >
+      {children}
+    </code>
   );
 }
 
@@ -46,7 +57,9 @@ export function IdChip({ value, chars = 8 }: { value: string | null | undefined;
     <span className="inline-flex items-center gap-0.5">
       <Tooltip>
         <TooltipTrigger asChild>
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{value.slice(0, chars)}</code>
+          <code className="rounded-md border border-border/60 bg-muted/70 px-1.5 py-px font-mono text-[12px]">
+            {value.slice(0, chars)}
+          </code>
         </TooltipTrigger>
         <TooltipContent className="font-mono">{value}</TooltipContent>
       </Tooltip>

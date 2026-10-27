@@ -84,7 +84,7 @@ function PreferencesCard({ ws }: { ws: string }) {
         <CardDescription>
           Per event type, whether you also want an e-mail. Inbox notifications are always kept.
           {!emailEnabled ? (
-            <span className="mt-1 block text-amber-800">
+            <span className="mt-2 block rounded-lg border border-dashed border-foreground/30 px-3 py-2 text-foreground">
               E-mail is not configured on this server; these settings take effect once SMTP is set up.
             </span>
           ) : null}
@@ -202,7 +202,7 @@ function ChannelsCard({ ws }: { ws: string }) {
                   {items.map((c) => (
                     <tr key={c.id}>
                       <td>
-                        <Badge variant="brand">{c.type}</Badge>
+                        <Badge variant="outline">{c.type}</Badge>
                       </td>
                       <td className="font-medium">{c.name || "–"}</td>
                       <td className="max-w-xs truncate font-mono text-xs text-muted-foreground">

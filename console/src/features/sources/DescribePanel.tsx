@@ -15,7 +15,7 @@ export function DescribePanel({ sourceId }: { sourceId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-brand-600" aria-hidden /> What the agent sees
+          <Bot className="h-4 w-4 text-foreground" aria-hidden /> What the agent sees
         </CardTitle>
         <CardDescription>
           The exact description an agent receives from describe_source: datasets, columns, segments and
@@ -38,7 +38,7 @@ export function DescribePanel({ sourceId }: { sourceId: string }) {
               {d.catalog ? (
                 <CatalogView catalog={d.catalog} compact />
               ) : (
-                <p className="text-sm text-amber-800">
+                <p className="rounded-lg border border-dashed border-foreground/30 px-3 py-2.5 text-sm">
                   The template has no published catalog yet, so agents cannot query this source.
                 </p>
               )}

@@ -41,12 +41,12 @@ export function DeletionRequestDetailPage() {
               }
               description="Which sealed snapshots contained this key and what Sealpod did about each."
             />
-            <div className="rounded-lg border bg-card p-5">
+            <div className="rounded-xl border bg-card p-5">
               <KeyValue
                 columns={3}
                 items={[
                   { label: "Request id", value: <IdChip value={req.id} chars={36} /> },
-                  { label: "Key type", value: <Badge variant="grey">{req.key_type}</Badge> },
+                  { label: "Key type", value: <Badge variant="neutral">{req.key_type}</Badge> },
                   { label: "Created", value: <DateTime value={req.created_at} /> },
                   {
                     label: "Completed",
@@ -69,11 +69,11 @@ export function DeletionRequestDetailPage() {
               {!req.matches ? (
                 <p className="text-sm text-muted-foreground">Still scanning snapshots…</p>
               ) : req.matches.length === 0 ? (
-                <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+                <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
                   No sealed snapshot contained this key.
                 </p>
               ) : (
-                <div className="overflow-hidden rounded-lg border bg-card">
+                <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
                   <table className="data-table">
                     <thead>
                       <tr>
@@ -87,10 +87,7 @@ export function DeletionRequestDetailPage() {
                       {req.matches.map((m) => (
                         <tr key={m.snapshot_id}>
                           <td>
-                            <Link
-                              to={`/w/${ws}/snapshots/${m.snapshot_id}`}
-                              className="font-medium text-brand-600 hover:underline"
-                            >
+                            <Link to={`/w/${ws}/snapshots/${m.snapshot_id}`} className="link-quiet">
                               #{m.number}
                             </Link>
                           </td>

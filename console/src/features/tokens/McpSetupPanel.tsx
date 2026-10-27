@@ -22,7 +22,7 @@ export function McpSetupPanel({ token }: { token?: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-brand-600" aria-hidden /> MCP setup
+          <Bot className="h-4 w-4 text-foreground" aria-hidden /> MCP setup
         </CardTitle>
         <CardDescription>
           Give an agent this configuration with an <strong>agent</strong> token. The agent then gets

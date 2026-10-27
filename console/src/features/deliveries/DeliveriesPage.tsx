@@ -59,7 +59,7 @@ export function DeliveriesPage() {
               description="Agents request deliveries with deliver_snapshot; they show up here."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -77,10 +77,7 @@ export function DeliveriesPage() {
                   {items.map((d) => (
                     <tr key={d.id}>
                       <td>
-                        <Link
-                          to={`/w/${ws}/snapshots/${d.snapshot_id}`}
-                          className="font-medium text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/snapshots/${d.snapshot_id}`} className="link-quiet">
                           #{d.snapshot_number}
                         </Link>
                       </td>
@@ -91,12 +88,12 @@ export function DeliveriesPage() {
                       </td>
                       <td>
                         {d.destination.name}{" "}
-                        <Badge variant="grey" className="ml-1 font-normal">
+                        <Badge variant="neutral" className="ml-1 font-normal">
                           {d.destination.type}
                         </Badge>
                       </td>
                       <td>
-                        <Badge variant="brand">{d.purpose}</Badge>
+                        <Badge variant="outline">{d.purpose}</Badge>
                       </td>
                       <td>
                         <StatusBadge status={d.status} />

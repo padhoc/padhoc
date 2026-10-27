@@ -78,7 +78,7 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
         <aside>
           <SectionTitle>Versions</SectionTitle>
           {template.versions.length === 0 ? (
-            <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
+            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
               No catalog yet. Create a draft from a source or YAML.
             </p>
           ) : (
@@ -89,8 +89,10 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
                     type="button"
                     onClick={() => setSelectedId(v.id)}
                     className={cn(
-                      "flex w-full flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left text-sm hover:bg-accent",
-                      v.id === selectedId ? "border-brand-300 bg-brand-50" : "bg-card",
+                      "flex w-full flex-col items-start gap-1 rounded-lg border px-3.5 py-2.5 text-left text-sm transition-[background-color,border-color,box-shadow] duration-150",
+                      v.id === selectedId
+                        ? "border-foreground/40 bg-card shadow-sm ring-1 ring-foreground/10"
+                        : "bg-card hover:border-border-strong hover:bg-accent/50",
                     )}
                     aria-pressed={v.id === selectedId}
                   >
@@ -137,7 +139,7 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
                   <h2 className="text-base font-semibold">Catalog v{selected.version}</h2>
                   <StatusBadge status={selected.status} />
                   {selected.status === "published" ? (
-                    <Badge variant="grey" className="font-normal">
+                    <Badge variant="neutral" className="font-normal">
                       what agents see now
                     </Badge>
                   ) : null}

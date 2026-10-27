@@ -84,7 +84,7 @@ export function TemplatesPage() {
               description="Create a template, then draft its catalog from a source or from YAML."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -99,10 +99,7 @@ export function TemplatesPage() {
                   {items.map((t) => (
                     <tr key={t.id}>
                       <td>
-                        <Link
-                          to={`/w/${ws}/templates/${t.id}`}
-                          className="font-medium text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/templates/${t.id}`} className="link-quiet">
                           {t.name}
                         </Link>
                         {t.description ? (
@@ -117,9 +114,9 @@ export function TemplatesPage() {
                       </td>
                       <td>
                         {t.published_version ? (
-                          <Badge variant="green">v{t.published_version}</Badge>
+                          <Badge variant="positive">v{t.published_version}</Badge>
                         ) : (
-                          <Badge variant="amber">none</Badge>
+                          <Badge variant="attention">none</Badge>
                         )}
                       </td>
                       <td className="text-muted-foreground">

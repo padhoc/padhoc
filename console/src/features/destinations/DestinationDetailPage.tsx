@@ -121,7 +121,7 @@ function DestinationDetail({ destination: d }: { destination: Destination }) {
         crumbs={[{ label: "Destinations", to: `/w/${ws}/destinations` }, { label: d.name }]}
         title={
           <span className="inline-flex items-center gap-3">
-            {d.name} <Badge variant="grey">{DESTINATION_TYPE_LABELS[d.type] ?? d.type}</Badge>{" "}
+            {d.name} <Badge variant="neutral">{DESTINATION_TYPE_LABELS[d.type] ?? d.type}</Badge>{" "}
             <StatusBadge status={d.enabled ? "enabled" : "disabled"} />
           </span>
         }

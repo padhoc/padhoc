@@ -69,7 +69,7 @@ export function TokensPage() {
               description="Create an agent token and paste the MCP snippet below into your agent's configuration."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -93,7 +93,9 @@ export function TokensPage() {
                         <td className="font-medium">{t.name}</td>
                         <td>
                           <Badge
-                            variant={t.kind === "agent" ? "brand" : t.kind === "service" ? "blue" : "grey"}
+                            variant={
+                              t.kind === "agent" ? "outline" : t.kind === "service" ? "secondary" : "neutral"
+                            }
                           >
                             {t.kind}
                           </Badge>
@@ -105,10 +107,7 @@ export function TokensPage() {
                           {t.kind === "service" && t.destination_id ? (
                             <span>
                               destination{" "}
-                              <Link
-                                to={`/w/${ws}/destinations/${t.destination_id}`}
-                                className="text-brand-600 hover:underline"
-                              >
+                              <Link to={`/w/${ws}/destinations/${t.destination_id}`} className="link">
                                 {destinationName(t.destination_id)}
                               </Link>
                             </span>

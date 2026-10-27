@@ -34,16 +34,16 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
 
   if (approval.status !== "pending") {
     return (
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-3 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden />
+      <div className="rounded-xl border bg-card p-5 shadow-xs">
+        <div className="mb-4 flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-foreground" aria-hidden />
           <h2 className="text-sm font-semibold">Decision</h2>
           <StatusBadge status={approval.status} />
           {approval.auto ? <span className="text-xs text-muted-foreground">automatic</span> : null}
         </div>
-        <dl className="space-y-2 text-sm">
+        <dl className="space-y-3 text-sm">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted-foreground">By</dt>
+            <dt className="text-xs text-muted-foreground">By</dt>
             <dd>
               {approval.auto ? (
                 "Policy rule (auto-approve)"
@@ -53,13 +53,13 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted-foreground">When</dt>
+            <dt className="text-xs text-muted-foreground">When</dt>
             <dd>
               <DateTime value={approval.decided_at} />
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted-foreground">Comment</dt>
+            <dt className="text-xs text-muted-foreground">Comment</dt>
             <dd>
               {approval.comment ? (
                 <q>{approval.comment}</q>
@@ -70,14 +70,14 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
           </div>
           {approval.inherited_from_id ? (
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted-foreground">Inherited from</dt>
+              <dt className="text-xs text-muted-foreground">Inherited from</dt>
               <dd>
                 <IdChip value={approval.inherited_from_id} />
               </dd>
             </div>
           ) : null}
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted-foreground">Delivery</dt>
+            <dt className="text-xs text-muted-foreground">Delivery</dt>
             <dd>
               <StatusBadge status={delivery.status} />
             </dd>
@@ -109,16 +109,19 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
     );
 
   return (
-    <div className="rounded-lg border border-seal/40 bg-seal-light/40 p-5">
-      <div className="mb-1 flex items-center gap-2">
-        <ShieldCheck className="h-4 w-4 text-seal-dark" aria-hidden />
-        <h2 className="text-sm font-semibold">Your decision</h2>
+    <div className="relative overflow-hidden rounded-xl border border-foreground/20 bg-card p-5 shadow-md">
+      <div className="mb-2 flex items-center gap-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+        </span>
+        <h2 className="text-[15px] font-semibold">Your decision</h2>
       </div>
-      <p className="mb-4 text-sm text-foreground/80">
-        Approving sends exactly this snapshot (fingerprint above) to <strong>{destination.name}</strong> as “
-        {delivery.list_name}”. Nothing else, nothing newer.
+      <p className="mb-5 text-sm leading-relaxed text-muted-foreground">
+        Approving sends exactly this snapshot (fingerprint above) to{" "}
+        <strong className="font-medium text-foreground">{destination.name}</strong> as “{delivery.list_name}”.
+        Nothing else, nothing newer.
       </p>
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <Label htmlFor="decision-comment">Comment (optional)</Label>
         <Textarea
           id="decision-comment"
@@ -129,7 +132,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
           rows={3}
         />
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2">
         <Button
           variant="approve"
           onClick={() => setConfirm("approve")}
@@ -138,7 +141,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
           <Check /> Approve
         </Button>
         <Button
-          variant="destructive"
+          variant="outline"
           onClick={() => setConfirm("reject")}
           disabled={!canApprove || decide.isPending}
         >

@@ -92,7 +92,7 @@ export function MembersPage() {
           items.length === 0 ? (
             <EmptyState icon={Users} title="No members" />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -111,7 +111,7 @@ export function MembersPage() {
                         <td className="font-medium">
                           {m.name || <span className="text-muted-foreground">–</span>}
                           {isSelf ? (
-                            <Badge variant="grey" className="ml-2 font-normal">
+                            <Badge variant="neutral" className="ml-2 font-normal">
                               you
                             </Badge>
                           ) : null}
@@ -149,7 +149,7 @@ export function MembersPage() {
                               </SelectContent>
                             </Select>
                           ) : (
-                            <Badge variant="brand">{titleCase(m.role)}</Badge>
+                            <Badge variant="outline">{titleCase(m.role)}</Badge>
                           )}
                         </td>
                         <td className="text-muted-foreground">

@@ -2,15 +2,51 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage, isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { AlertTriangle, type LucideIcon, RefreshCw } from "lucide-react";
 import type * as React from "react";
 
 export function LoadingRows({ rows = 4, className }: { rows?: number; className?: string }) {
   return (
     <div className={cn("space-y-2", className)} aria-busy="true" aria-live="polite">
       {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className="h-9 w-full" />
+        <Skeleton key={i} className="h-11 w-full" style={{ opacity: 1 - i * 0.14 }} />
       ))}
+    </div>
+  );
+}
+
+/** Monochrome alert box; an inverted icon carries the weight instead of red. */
+export function Alert({
+  title,
+  children,
+  className,
+  action,
+  icon: Icon = AlertTriangle,
+}: {
+  title?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+  action?: React.ReactNode;
+  icon?: LucideIcon;
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex animate-fade-up items-start gap-3 rounded-xl border border-foreground/15 bg-muted/60 p-4 text-sm",
+        className,
+      )}
+    >
+      <span className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
+        <Icon className="h-3 w-3" strokeWidth={2.5} />
+      </span>
+      <div className="min-w-0 flex-1">
+        {title ? <p className="font-medium">{title}</p> : null}
+        {children ? (
+          <div className={cn("break-words text-muted-foreground", title ? "mt-0.5" : null)}>{children}</div>
+        ) : null}
+      </div>
+      {action}
     </div>
   );
 }
@@ -28,27 +64,24 @@ export function ErrorState({
 }) {
   const code = isApiError(error) ? error.code : null;
   return (
-    <div
-      role="alert"
-      className={cn(
-        "flex items-start gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-900",
-        className,
-      )}
+    <Alert
+      title={title}
+      className={className}
+      action={
+        onRetry ? (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            <RefreshCw /> Retry
+          </Button>
+        ) : null
+      }
     >
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{title}</p>
-        <p className="mt-0.5 break-words text-red-800">
-          {errorMessage(error)}
-          {code ? <code className="ml-2 rounded bg-red-100 px-1 font-mono text-xs">{code}</code> : null}
-        </p>
-      </div>
-      {onRetry ? (
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          <RefreshCw /> Retry
-        </Button>
+      {errorMessage(error)}
+      {code ? (
+        <code className="ml-2 rounded-md bg-background px-1.5 py-0.5 font-mono text-xs text-foreground">
+          {code}
+        </code>
       ) : null}
-    </div>
+    </Alert>
   );
 }
 
@@ -65,5 +98,5 @@ export function QueryState<T>({
   if (query.isPending) return <LoadingRows rows={rows} />;
   if (query.error) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   if (query.data === undefined) return null;
-  return <>{children(query.data)}</>;
+  return <div className="animate-in fade-in-0 duration-300">{children(query.data)}</div>;
 }

@@ -77,7 +77,12 @@ export function CatalogDraftEditor({
           </Button>
         </div>
       </div>
-      {dirty ? <p className="text-xs text-amber-800">Unsaved changes. Save before publishing.</p> : null}
+      {dirty ? (
+        <p className="flex animate-in items-center gap-2 text-xs font-medium fade-in-0 duration-200">
+          <span className="h-1.5 w-1.5 rounded-full bg-foreground" aria-hidden />
+          Unsaved changes. Save before publishing.
+        </p>
+      ) : null}
       <FormField id="draft-notes" label="Notes">
         <Input
           id="draft-notes"
@@ -99,7 +104,7 @@ export function CatalogDraftEditor({
         <div className="space-y-2">
           <ErrorState error={update.error} title="The catalog was rejected" />
           {problems.length ? (
-            <ul className="list-disc space-y-1 pl-6 text-sm text-red-800">
+            <ul className="list-disc space-y-1 pl-6 text-sm marker:text-subtle-foreground">
               {problems.map((p, i) => (
                 <li key={i}>
                   {p.loc?.length ? <code className="mr-1 font-mono text-xs">{p.loc.join(".")}</code> : null}

@@ -38,7 +38,11 @@ export function CopyButton({
           aria-label={copied ? "Copied" : label}
           className={cn("text-muted-foreground hover:text-foreground", className)}
         >
-          {copied ? <Check className="text-emerald-600" /> : <Copy />}
+          {copied ? (
+            <Check key="check" className="animate-in text-foreground zoom-in-50 duration-200" />
+          ) : (
+            <Copy key="copy" className="animate-in fade-in-0 duration-200" />
+          )}
           {size === "sm" ? <span>{copied ? "Copied" : label}</span> : null}
         </Button>
       </TooltipTrigger>

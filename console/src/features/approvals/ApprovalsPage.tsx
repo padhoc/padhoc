@@ -47,14 +47,14 @@ export function ApprovalsPage() {
         title="Approvals"
         description="A human decides which exact list goes to which destination. Pending items need you; decided ones are history."
       >
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "pending" | "decided")} className="mt-3">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "pending" | "decided")} className="mt-6">
           <TabsList>
             <TabsTrigger value="pending">
               Pending
               {pending.data?.length ? (
-                <Badge variant="amber" className="ml-1">
+                <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foreground px-1.5 text-[10.5px] font-semibold tabular-nums text-background">
                   {pending.data.length}
-                </Badge>
+                </span>
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="decided">Decided</TabsTrigger>
@@ -101,7 +101,7 @@ function ApprovalTable({
   decided = false,
 }: { ws: string; items: ApprovalDetail[]; decided?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
+    <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
       <table className="data-table">
         <thead>
           <tr>
@@ -120,25 +120,22 @@ function ApprovalTable({
           {items.map(({ approval, delivery, snapshot, destination }) => (
             <tr key={approval.id}>
               <td>
-                <Link
-                  to={`/w/${ws}/snapshots/${snapshot.id}`}
-                  className="font-medium text-brand-600 hover:underline"
-                >
+                <Link to={`/w/${ws}/snapshots/${snapshot.id}`} className="link-quiet">
                   #{snapshot.number}
                 </Link>
                 {snapshot.warnings.length ? (
-                  <Badge variant="amber" className="ml-2 font-normal">
+                  <Badge variant="attention" className="ml-2 font-normal">
                     {snapshot.warnings.length} warning{snapshot.warnings.length > 1 ? "s" : ""}
                   </Badge>
                 ) : null}
               </td>
               <td className="text-right tabular-nums">{formatNumber(snapshot.rows?.count)}</td>
               <td>
-                <Badge variant="brand">{snapshot.purpose}</Badge>
+                <Badge variant="outline">{snapshot.purpose}</Badge>
               </td>
               <td>
                 {destination.name}{" "}
-                <Badge variant="grey" className="ml-1 font-normal">
+                <Badge variant="neutral" className="ml-1 font-normal">
                   {destination.type}
                 </Badge>
               </td>

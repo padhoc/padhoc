@@ -46,17 +46,14 @@ export function DeliveryDetailPage() {
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="space-y-6">
-              <div className="rounded-lg border bg-card p-5">
+              <div className="rounded-xl border bg-card p-5">
                 <KeyValue
                   items={[
                     { label: "Delivery id", value: <IdChip value={d.id} chars={36} /> },
                     {
                       label: "Snapshot",
                       value: (
-                        <Link
-                          to={`/w/${ws}/snapshots/${d.snapshot_id}`}
-                          className="text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/snapshots/${d.snapshot_id}`} className="link">
                           #{d.snapshot_number}
                         </Link>
                       ),
@@ -64,15 +61,12 @@ export function DeliveryDetailPage() {
                     {
                       label: "Destination",
                       value: (
-                        <Link
-                          to={`/w/${ws}/destinations/${d.destination.id}`}
-                          className="text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/destinations/${d.destination.id}`} className="link">
                           {d.destination.name}
                         </Link>
                       ),
                     },
-                    { label: "Purpose", value: <Badge variant="brand">{d.purpose}</Badge> },
+                    { label: "Purpose", value: <Badge variant="outline">{d.purpose}</Badge> },
                     { label: "Requested", value: <DateTime value={d.created_at} /> },
                     { label: "Delivered", value: <DateTime value={d.delivered_at} /> },
                     {
@@ -89,7 +83,7 @@ export function DeliveryDetailPage() {
               {d.approval ? (
                 <section>
                   <SectionTitle>Approval</SectionTitle>
-                  <div className="rounded-lg border bg-card p-5">
+                  <div className="rounded-xl border bg-card p-5">
                     <KeyValue
                       columns={3}
                       items={[
@@ -121,7 +115,7 @@ export function DeliveryDetailPage() {
                 {d.result && Object.keys(d.result as object).length ? (
                   <JsonBlock value={d.result} />
                 ) : (
-                  <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+                  <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
                     {d.status === "delivered"
                       ? "The destination returned no details."
                       : `No result yet (${titleCase(d.status)}).`}
@@ -132,7 +126,7 @@ export function DeliveryDetailPage() {
 
             <aside>
               <SectionTitle>Timeline</SectionTitle>
-              <div className="rounded-lg border bg-card p-5">
+              <div className="rounded-xl border bg-card p-5">
                 <DeliveryTimeline delivery={d} />
               </div>
             </aside>

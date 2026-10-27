@@ -93,7 +93,7 @@ export function LoginPage() {
         {error ? (
           <p
             role="alert"
-            className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            className="animate-in rounded-lg border border-foreground/20 bg-muted/60 px-3 py-2 text-sm font-medium fade-in-0 slide-in-from-top-1 duration-200"
           >
             {error}
           </p>
@@ -102,8 +102,13 @@ export function LoginPage() {
           Sign in
         </Button>
         {status?.email_enabled ? (
-          <div className="border-t pt-4 text-center">
-            <p className="mb-2 text-xs text-muted-foreground">
+          <div className="pt-2 text-center">
+            <div className="mb-4 flex items-center gap-3 text-xs text-subtle-foreground">
+              <span className="h-px flex-1 bg-border" />
+              or
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <p className="mb-3 text-xs text-muted-foreground">
               Or receive a one-time sign-in link by e-mail.
             </p>
             <Button

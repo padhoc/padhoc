@@ -94,11 +94,11 @@ export function CreateTokenDialog({
                 Copy it now. For security Sealpod only stores a hash and cannot show it again.
               </DialogDescription>
             </DialogHeader>
-            <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+            <div className="flex animate-fade-up items-center gap-2 rounded-xl border border-foreground/25 bg-muted/60 p-3">
               <code className="min-w-0 flex-1 break-all font-mono text-sm">{created.token}</code>
               <CopyButton value={created.token} label="Copy token" size="sm" />
             </div>
-            <p className="flex items-start gap-2 text-xs text-amber-800">
+            <p className="flex items-start gap-2 text-xs font-medium">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{" "}
               {created.note ?? "Store this token now; it is not shown again."}
             </p>

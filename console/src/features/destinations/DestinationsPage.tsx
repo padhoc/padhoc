@@ -47,7 +47,7 @@ export function DestinationsPage() {
               description="Add Brevo, Resend, an S3 bucket or a pull destination."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -63,10 +63,7 @@ export function DestinationsPage() {
                   {items.map((d) => (
                     <tr key={d.id}>
                       <td>
-                        <Link
-                          to={`/w/${ws}/destinations/${d.id}`}
-                          className="font-medium text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/destinations/${d.id}`} className="link-quiet">
                           {d.name}
                         </Link>
                         <div className="text-xs text-muted-foreground">
@@ -74,7 +71,7 @@ export function DestinationsPage() {
                         </div>
                       </td>
                       <td>
-                        <Badge variant="grey">{DESTINATION_TYPE_LABELS[d.type] ?? d.type}</Badge>
+                        <Badge variant="neutral">{DESTINATION_TYPE_LABELS[d.type] ?? d.type}</Badge>
                       </td>
                       <td className="text-xs">{d.accepted_key_types.join(", ")}</td>
                       <td className="text-xs">
@@ -95,7 +92,7 @@ export function DestinationsPage() {
                         ) : d.has_credentials ? (
                           "set"
                         ) : (
-                          <span className="text-amber-800">missing</span>
+                          <Badge variant="attention">missing</Badge>
                         )}
                       </td>
                       <td>

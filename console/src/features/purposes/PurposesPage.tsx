@@ -82,7 +82,7 @@ export function PurposesPage() {
               description="Add a purpose such as marketing, service or analysis."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>

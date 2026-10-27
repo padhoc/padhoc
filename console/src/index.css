@@ -2,28 +2,96 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Sealpod console design tokens.
+ * Monochrome on purpose: black, white and greys only. Meaning is carried by weight, shape,
+ * icons and contrast, never by hue. Values are HSL channels so Tailwind can add alpha.
+ */
 @layer base {
   :root {
-    --background: 40 20% 98%;
-    --foreground: 200 30% 12%;
+    /* The page behind everything (sidebar sits on it). */
+    --canvas: 0 0% 97.6%;
+    /* The inset content panel. */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 8%;
+
     --card: 0 0% 100%;
-    --card-foreground: 200 30% 12%;
+    --card-foreground: 0 0% 8%;
     --popover: 0 0% 100%;
-    --popover-foreground: 200 30% 12%;
-    --primary: 194 66% 18%;
-    --primary-foreground: 40 30% 97%;
-    --secondary: 196 20% 94%;
-    --secondary-foreground: 200 30% 16%;
-    --muted: 200 14% 95%;
-    --muted-foreground: 200 10% 42%;
-    --accent: 196 25% 92%;
-    --accent-foreground: 200 30% 14%;
-    --destructive: 0 68% 45%;
+    --popover-foreground: 0 0% 8%;
+
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 95.5%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 44%;
+    --subtle-foreground: 0 0% 62%;
+    --accent: 0 0% 94.5%;
+    --accent-foreground: 0 0% 8%;
+
+    /* Destructive stays monochrome: it is the strongest contrast, not a hue. */
+    --destructive: 0 0% 9%;
     --destructive-foreground: 0 0% 100%;
-    --border: 200 14% 88%;
-    --input: 200 14% 84%;
-    --ring: 194 50% 35%;
-    --radius: 0.5rem;
+
+    --border: 0 0% 91%;
+    --border-strong: 0 0% 84%;
+    --input: 0 0% 88%;
+    --ring: 0 0% 9%;
+
+    --overlay: 0 0% 0%;
+    --radius: 0.75rem;
+
+    --shadow-color: 0 0% 0%;
+    --shadow-xs: 0 1px 2px hsl(var(--shadow-color) / 0.04);
+    --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / 0.04), 0 1px 3px hsl(var(--shadow-color) / 0.04);
+    --shadow-md: 0 2px 4px hsl(var(--shadow-color) / 0.03), 0 8px 24px -6px hsl(var(--shadow-color) / 0.08);
+    --shadow-lg: 0 4px 8px hsl(var(--shadow-color) / 0.03), 0 24px 48px -12px hsl(var(--shadow-color) / 0.16);
+
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+    color-scheme: light;
+  }
+
+  .dark {
+    --canvas: 0 0% 3.6%;
+    --background: 0 0% 6.4%;
+    --foreground: 0 0% 94%;
+
+    --card: 0 0% 7.8%;
+    --card-foreground: 0 0% 94%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 94%;
+
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 6%;
+    --secondary: 0 0% 12.5%;
+    --secondary-foreground: 0 0% 94%;
+    --muted: 0 0% 11%;
+    --muted-foreground: 0 0% 60%;
+    --subtle-foreground: 0 0% 42%;
+    --accent: 0 0% 13%;
+    --accent-foreground: 0 0% 96%;
+
+    --destructive: 0 0% 96%;
+    --destructive-foreground: 0 0% 6%;
+
+    --border: 0 0% 14%;
+    --border-strong: 0 0% 21%;
+    --input: 0 0% 18%;
+    --ring: 0 0% 80%;
+
+    --overlay: 0 0% 0%;
+
+    --shadow-color: 0 0% 0%;
+    --shadow-xs: 0 1px 2px hsl(var(--shadow-color) / 0.3);
+    --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / 0.4);
+    --shadow-md: 0 2px 4px hsl(var(--shadow-color) / 0.3), 0 8px 24px -6px hsl(var(--shadow-color) / 0.5);
+    --shadow-lg: 0 4px 8px hsl(var(--shadow-color) / 0.3), 0 24px 48px -12px hsl(var(--shadow-color) / 0.7);
+
+    color-scheme: dark;
   }
 
   * {
@@ -31,13 +99,27 @@
   }
 
   html {
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
+    font-feature-settings: "cv01", "cv11", "ss03";
+    font-optical-sizing: auto;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-canvas text-foreground antialiased;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
+    letter-spacing: -0.003em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background: hsl(var(--foreground) / 0.14);
   }
 
   code,
@@ -45,31 +127,103 @@
   pre,
   samp {
     @apply font-mono;
+    font-feature-settings: normal;
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+    @apply outline-none ring-2 ring-ring/25 ring-offset-0;
+  }
+
+  /* Quiet scrollbars that match the theme. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--foreground) / 0.14) transparent;
+  }
+
+  /* Numbers line up in tables and counters. */
+  .tabular-nums,
+  .data-table td {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Theme switches crossfade instead of snapping (View Transitions API, where supported). */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 320ms;
+    animation-timing-function: var(--ease-in-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
   .page-gutter {
-    @apply px-4 md:px-6 lg:px-8;
+    @apply px-5 md:px-10 lg:px-12;
+  }
+
+  /* Text link: no hue, an underline that firms up on hover. */
+  .link {
+    @apply font-medium text-foreground underline decoration-foreground/20 underline-offset-[3px] transition-colors duration-150 hover:decoration-foreground/70;
+  }
+  /* Link in tables and lists: weight only, underline on hover. */
+  .link-quiet {
+    @apply font-medium text-foreground underline decoration-transparent underline-offset-[3px] transition-colors duration-150 hover:decoration-foreground/40;
   }
 
   .data-table {
     @apply w-full text-sm;
   }
-  .data-table th {
-    @apply h-9 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground;
+  .data-table thead th {
+    @apply h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-medium text-muted-foreground;
+  }
+  .data-table thead tr {
+    @apply border-b;
   }
   .data-table td {
-    @apply px-3 py-2 align-middle;
+    @apply px-4 py-3 align-middle;
   }
   .data-table tbody tr {
-    @apply border-t border-border;
+    @apply border-t border-border/70 transition-colors duration-150 first:border-t-0;
   }
   .data-table tbody tr:hover {
-    @apply bg-muted/50;
+    @apply bg-accent/60;
+  }
+
+  /* Stagger children in on mount: set --i on each child. */
+  .stagger > * {
+    animation: fade-up 420ms var(--ease-out) both;
+    animation-delay: calc(min(var(--i, 0), 12) * 28ms);
+  }
+}
+
+@layer utilities {
+  .ease-out-expo {
+    transition-timing-function: var(--ease-out);
+  }
+  .ease-spring {
+    transition-timing-function: var(--ease-spring);
+  }
+  .hairline {
+    box-shadow: inset 0 0 0 1px hsl(var(--border));
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

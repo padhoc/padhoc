@@ -21,7 +21,7 @@ function DestinationCard({
 }: { ws: string; destination: Destination; listName: string }) {
   const mapping = Object.entries(destination.attribute_mapping ?? {});
   return (
-    <div className="rounded-lg border bg-card p-5">
+    <div className="rounded-xl border bg-card p-5 shadow-xs">
       <KeyValue
         columns={1}
         items={[
@@ -29,14 +29,11 @@ function DestinationCard({
             label: "Destination",
             value: (
               <span className="inline-flex items-center gap-2">
-                <Link
-                  to={`/w/${ws}/destinations/${destination.id}`}
-                  className="font-medium text-brand-600 hover:underline"
-                >
+                <Link to={`/w/${ws}/destinations/${destination.id}`} className="link-quiet">
                   {destination.name}
                 </Link>
-                <Badge variant="grey">{destination.type}</Badge>
-                {!destination.enabled ? <Badge variant="red">disabled</Badge> : null}
+                <Badge variant="neutral">{destination.type}</Badge>
+                {!destination.enabled ? <Badge variant="negative">disabled</Badge> : null}
               </span>
             ),
           },
@@ -109,7 +106,7 @@ export function ApprovalDetailPage() {
                 <>
                   Requested <RelativeTime value={approval.created_at} /> ·{" "}
                   {formatNumber(snapshot.rows?.count)} rows · purpose{" "}
-                  <Badge variant="brand">{snapshot.purpose}</Badge> · list “{delivery.list_name}”
+                  <Badge variant="outline">{snapshot.purpose}</Badge> · list “{delivery.list_name}”
                 </>
               }
               actions={
@@ -124,11 +121,11 @@ export function ApprovalDetailPage() {
               }
             />
 
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div>
                 <SnapshotReportView ws={ws} snapshot={snapshot} parent={parent} />
               </div>
-              <aside className="space-y-6 lg:sticky lg:top-20 lg:self-start">
+              <aside className="space-y-6 lg:sticky lg:top-8 lg:self-start">
                 <DecisionPanel detail={detail} />
                 <section>
                   <SectionTitle>Where it goes</SectionTitle>
@@ -137,11 +134,8 @@ export function ApprovalDetailPage() {
                 {parent ? (
                   <section>
                     <SectionTitle>Parent snapshot</SectionTitle>
-                    <div className="rounded-lg border bg-card p-4 text-sm">
-                      <Link
-                        to={`/w/${ws}/snapshots/${parent.id}`}
-                        className="font-medium text-brand-600 hover:underline"
-                      >
+                    <div className="rounded-xl border bg-card p-4 text-sm">
+                      <Link to={`/w/${ws}/snapshots/${parent.id}`} className="link-quiet">
                         #{parent.number}
                       </Link>{" "}
                       <StatusBadge status={parent.status} /> · {formatNumber(parent.row_count)} rows ·{" "}

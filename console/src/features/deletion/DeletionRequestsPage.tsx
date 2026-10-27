@@ -87,7 +87,7 @@ export function DeletionRequestsPage() {
               description="Create one when a person asks to be forgotten."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -105,13 +105,13 @@ export function DeletionRequestsPage() {
                       <td>
                         <Link
                           to={`/w/${ws}/deletion-requests/${r.id}`}
-                          className="font-mono text-xs text-brand-600 hover:underline"
+                          className="link-quiet font-mono text-xs"
                         >
                           {r.masked_key}
                         </Link>
                       </td>
                       <td>
-                        <Badge variant="grey">{r.key_type}</Badge>
+                        <Badge variant="neutral">{r.key_type}</Badge>
                       </td>
                       <td>
                         <StatusBadge status={r.status} />

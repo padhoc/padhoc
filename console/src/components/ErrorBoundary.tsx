@@ -20,11 +20,16 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render(): React.ReactNode {
     if (this.state.error) {
       return (
-        <div className="mx-auto max-w-lg p-8">
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm text-red-900">
-            <p className="font-semibold">Something went wrong in the console.</p>
-            <p className="mt-1 break-words font-mono text-xs text-red-800">{this.state.error.message}</p>
-            <div className="mt-4 flex gap-2">
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <div
+            role="alert"
+            className="w-full max-w-md rounded-2xl border bg-background p-6 text-sm shadow-md"
+          >
+            <p className="text-base font-semibold">Something went wrong in the console.</p>
+            <p className="mt-2 break-words rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
+              {this.state.error.message}
+            </p>
+            <div className="mt-5 flex gap-2">
               <Button size="sm" onClick={() => window.location.reload()}>
                 Reload
               </Button>

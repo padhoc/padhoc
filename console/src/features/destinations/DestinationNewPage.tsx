@@ -156,9 +156,7 @@ export function DestinationNewPage() {
           <DestinationConfigFields type={type} values={config} onChange={setConfig} mode="create" />
           {hasCredentialFields(type) ? (
             <div className="border-t pt-4">
-              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Credentials
-              </h3>
+              <h3 className="mb-3 text-sm font-semibold text-foreground">Credentials</h3>
               <DestinationCredentialFields type={type} values={config} onChange={setConfig} mode="create" />
             </div>
           ) : null}

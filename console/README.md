@@ -37,7 +37,9 @@ src/
                   auth.tsx (session + role hooks), queries.ts / queries-data.ts (react-query hooks)
   components/     shared pieces (StatusBadge, Fingerprint, SqlBlock, JsonView, PageHeader, ...)
   components/ui/  shadcn-style primitives (button, dialog, select, tabs, toast, ...)
-  components/layout/  AppShell (sidebar + top bar with inbox bell polled every 30 s)
+  components/layout/  AppShell (sidebar on the canvas, page in an inset panel; slim top bar on mobile),
+                  Sidebar (app and settings menus that slide past each other), nav.ts (menu items),
+                  WorkspaceSwitcher, UserMenu (theme: light, dark or system)
   features/       one folder per screen: auth, inbox, approvals, snapshots, deliveries, sources,
                   templates, destinations, purposes, tokens, members, notifications, deletion,
                   audit, settings
@@ -50,3 +52,20 @@ src/
   `problems` (from `details.problems`). A 401 redirects to `/login` and remembers the intended URL.
 - Roles: owner/admin manage, approver decides, viewer reads. Management controls are hidden or disabled for
   roles that lack them; the API enforces the rule regardless.
+
+## Design
+
+- Monochrome only: black, white and greys. Colours are HSL tokens in `src/index.css` (`:root` for light,
+  `.dark` for dark); use the token classes (`bg-background`, `text-muted-foreground`, `border`, ...), never
+  Tailwind hues. State is shown by shape and weight instead of colour: `StatusBadge` uses a filled dot for
+  done, a pulsing dot for in progress, a ring with a dashed outline for waiting and an inverted badge for
+  failed.
+- The theme is applied before first paint by `public/theme-init.js` and managed by `ThemeProvider`
+  (`src/lib/theme.tsx`), stored per browser under `sealpod-theme`.
+- The sidebar has two menus. Settings pages are listed in `SETTINGS_NAV` in `components/layout/nav.ts`;
+  any route whose first segment is in that list shows the settings menu, every other route the app menu.
+- Motion: pages fade up on navigation, the active nav item and tab pills glide, dialogs rise in place and
+  `Reveal` animates height for show/hide content. Use the shared easing (`ease-out`, `ease-spring`) and the
+  named durations; arbitrary `duration-[...]` values do not reach `transition-duration` because
+  tailwindcss-animate also defines `duration-*`. `prefers-reduced-motion` turns animation off globally.
+- Inter is bundled through `@fontsource-variable/inter`; the console makes no third-party requests.

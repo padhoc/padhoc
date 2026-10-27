@@ -48,7 +48,7 @@ export function SourcesPage() {
               }
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -66,10 +66,7 @@ export function SourcesPage() {
                   {items.map((s) => (
                     <tr key={s.id}>
                       <td>
-                        <Link
-                          to={`/w/${ws}/sources/${s.id}`}
-                          className="font-medium text-brand-600 hover:underline"
-                        >
+                        <Link to={`/w/${ws}/sources/${s.id}`} className="link-quiet">
                           {s.name}
                         </Link>
                       </td>
@@ -86,7 +83,7 @@ export function SourcesPage() {
                       </td>
                       <td>
                         <Mono>{s.key_column}</Mono>{" "}
-                        <Badge variant="grey" className="ml-1 font-normal">
+                        <Badge variant="neutral" className="ml-1 font-normal">
                           {s.key_type}
                         </Badge>
                       </td>

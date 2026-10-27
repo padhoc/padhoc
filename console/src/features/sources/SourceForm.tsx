@@ -1,4 +1,5 @@
 import { FormField, FormGrid } from "@/components/FormField";
+import { Alert } from "@/components/QueryState";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ import {
   type Source,
 } from "@/lib/types";
 import { slugify } from "@/lib/utils";
-import { Plug } from "lucide-react";
+import { AlertTriangle, Check, Plug } from "lucide-react";
 import * as React from "react";
 
 export interface SourceFormValues {
@@ -100,19 +101,11 @@ export function ConnectionTestBadge({
   error,
 }: { result: ConnectionTestResult | undefined; error: unknown }) {
   if (error) {
-    return (
-      <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-        Connection failed: {errorMessage(error)}
-      </p>
-    );
+    return <Alert title="Connection failed">{errorMessage(error)}</Alert>;
   }
   if (!result) return null;
   if (!result.ok) {
-    return (
-      <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-        Connection failed{result.error ? `: ${result.error}` : ""}.
-      </p>
-    );
+    return <Alert title="Connection failed">{result.error ?? "The server gave no reason."}</Alert>;
   }
   const checks: [string, boolean | undefined][] = [
     ["read-only transaction", result.transaction_read_only],
@@ -120,14 +113,27 @@ export function ConnectionTestBadge({
     ["cannot write temp tables", result.can_write_temp === false],
   ];
   return (
-    <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-      <div className="font-medium">
+    <div className="animate-fade-up rounded-xl border bg-card px-4 py-3 text-sm shadow-xs">
+      <div className="flex items-center gap-2 font-medium">
+        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-foreground text-background">
+          <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden />
+        </span>
         Connected as {result.user} · {result.server_version}
       </div>
-      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs">
         {checks.map(([label, ok]) => (
-          <li key={label} className={ok ? "" : "text-amber-800"}>
-            {ok ? "✓" : "!"} {label}
+          <li
+            key={label}
+            className={
+              ok ? "flex items-center gap-1.5 text-muted-foreground" : "flex items-center gap-1.5 font-medium"
+            }
+          >
+            {ok ? (
+              <Check className="h-3 w-3" aria-hidden />
+            ) : (
+              <AlertTriangle className="h-3 w-3" aria-hidden />
+            )}
+            {label}
           </li>
         ))}
       </ul>

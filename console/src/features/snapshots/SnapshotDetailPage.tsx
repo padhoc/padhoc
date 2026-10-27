@@ -69,7 +69,7 @@ export function SnapshotDetailPage() {
           <section className="mt-6">
             <SectionTitle>Deliveries of this snapshot</SectionTitle>
             {s.deliveries?.length ? (
-              <div className="overflow-hidden rounded-lg border bg-card">
+              <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -85,16 +85,13 @@ export function SnapshotDetailPage() {
                     {s.deliveries.map((d) => (
                       <tr key={d.id}>
                         <td>
-                          <Link
-                            to={`/w/${ws}/deliveries/${d.id}`}
-                            className="font-medium text-brand-600 hover:underline"
-                          >
+                          <Link to={`/w/${ws}/deliveries/${d.id}`} className="link-quiet">
                             {d.list_name}
                           </Link>
                         </td>
                         <td>
                           {d.destination.name}{" "}
-                          <Badge variant="grey" className="ml-1 font-normal">
+                          <Badge variant="neutral" className="ml-1 font-normal">
                             {d.destination.type}
                           </Badge>
                         </td>
@@ -123,7 +120,7 @@ export function SnapshotDetailPage() {
                 </table>
               </div>
             ) : (
-              <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+              <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
                 This snapshot has not been delivered anywhere.
               </p>
             )}
@@ -141,7 +138,7 @@ function Lineage({ ws, snapshot }: { ws: string; snapshot: Snapshot }) {
     snapshot.parent_id || snapshot.superseded_by_id || snapshot.derivation || snapshot.children?.length;
   if (!hasLineage) return null;
   return (
-    <section className="mb-6 rounded-lg border bg-card p-5">
+    <section className="mb-6 rounded-xl border bg-card p-5">
       <SectionTitle>Lineage</SectionTitle>
       <KeyValue
         columns={3}
@@ -168,7 +165,7 @@ function Lineage({ ws, snapshot }: { ws: string; snapshot: Snapshot }) {
                     {" · "}
                     <Link
                       to={`/w/${ws}/deletion-requests/${snapshot.derivation.request_id}`}
-                      className="text-brand-600 hover:underline"
+                      className="link"
                     >
                       deletion request
                     </Link>
@@ -223,7 +220,7 @@ function ManifestSection({ ws, snapshotId }: { ws: string; snapshotId: string })
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="mb-2 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+        className="mb-2 inline-flex items-center gap-1 text-sm font-semibold text-foreground hover:text-foreground"
       >
         <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} aria-hidden />
         Manifest & signature
@@ -261,7 +258,7 @@ function ManifestSection({ ws, snapshotId }: { ws: string; snapshotId: string })
 function SnapshotRef({ ws, id }: { ws: string; id: string }) {
   const query = useSnapshot(ws, id);
   return (
-    <Link to={`/w/${ws}/snapshots/${id}`} className="text-brand-600 hover:underline">
+    <Link to={`/w/${ws}/snapshots/${id}`} className="link">
       {query.data ? `#${query.data.number}` : `${id.slice(0, 8)}…`}
       {query.data ? (
         <span className="ml-2 text-xs text-muted-foreground">{titleCase(query.data.status)}</span>

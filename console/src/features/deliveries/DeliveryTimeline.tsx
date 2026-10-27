@@ -62,26 +62,29 @@ const ICONS: Record<StepState, React.ReactNode> = {
 };
 
 const RING: Record<StepState, string> = {
-  done: "bg-emerald-600 text-white",
-  current: "bg-amber-500 text-white animate-pulse",
-  failed: "bg-red-600 text-white",
-  todo: "bg-muted text-muted-foreground",
-  skipped: "bg-slate-300 text-white",
+  done: "bg-foreground text-background",
+  current: "border-[1.5px] border-foreground bg-background text-foreground",
+  failed: "bg-foreground text-background",
+  todo: "border bg-background text-subtle-foreground",
+  skipped: "border border-dashed bg-muted text-muted-foreground",
 };
 
 export function DeliveryTimeline({ delivery, className }: { delivery: Delivery; className?: string }) {
   const steps = deliverySteps(delivery);
   return (
-    <ol className={cn("relative space-y-4 border-l pl-6", className)}>
+    <ol className={cn("relative ml-2.5 space-y-5 border-l pl-6", className)}>
       {steps.map((step, i) => (
-        <li key={i} className="relative">
+        <li key={i} className="relative animate-fade-up" style={{ animationDelay: `${i * 70}ms` }}>
           <span
             className={cn(
-              "absolute -left-[31px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full ring-4 ring-card",
+              "absolute -left-[35px] top-0 flex h-5 w-5 items-center justify-center rounded-full ring-4 ring-card",
               RING[step.state],
             )}
             aria-hidden
           >
+            {step.state === "current" ? (
+              <span className="absolute inset-0 animate-ping-soft rounded-full border border-foreground/40" />
+            ) : null}
             {ICONS[step.state]}
           </span>
           <div className={cn("text-sm font-medium", step.state === "todo" && "text-muted-foreground")}>
@@ -92,7 +95,7 @@ export function DeliveryTimeline({ delivery, className }: { delivery: Delivery; 
               <DateTime value={step.at} />
             </div>
           ) : null}
-          {step.note ? <p className="mt-1 text-sm text-foreground/80">“{step.note}”</p> : null}
+          {step.note ? <p className="mt-1.5 text-sm text-muted-foreground">“{step.note}”</p> : null}
         </li>
       ))}
     </ol>

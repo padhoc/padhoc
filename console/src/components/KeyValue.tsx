@@ -16,11 +16,11 @@ export function KeyValue({
 }: { items: KeyValueItem[]; columns?: 1 | 2 | 3; className?: string }) {
   const cols = columns === 1 ? "sm:grid-cols-1" : columns === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2";
   return (
-    <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-3", cols, className)}>
+    <dl className={cn("grid grid-cols-1 gap-x-8 gap-y-5", cols, className)}>
       {items.map((item, i) => (
         <div key={i} className={cn("min-w-0", item.wide && "sm:col-span-full")}>
-          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</dt>
-          <dd className="mt-0.5 break-words text-sm">
+          <dt className="text-xs text-muted-foreground">{item.label}</dt>
+          <dd className="mt-1 break-words text-sm">
             {item.value ?? <span className="text-muted-foreground">–</span>}
           </dd>
         </div>

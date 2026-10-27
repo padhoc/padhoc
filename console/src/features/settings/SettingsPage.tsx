@@ -55,9 +55,9 @@ export function SettingsPage() {
   const publicKey = usePublicKey(ws);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        title="Settings"
+        title="General"
         description="Workspace name, policy limits, and the key consumers use to verify manifests."
       />
 
@@ -77,7 +77,7 @@ export function SettingsPage() {
           <QueryState query={publicKey} rows={1}>
             {(key) => (
               <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded bg-muted px-2 py-1 font-mono text-xs">
+                <code className="break-all rounded-lg border bg-muted/60 px-2.5 py-1.5 font-mono text-xs">
                   {key.public_key}
                 </code>
                 <span className="text-xs text-muted-foreground">{key.algorithm}</span>
@@ -88,14 +88,14 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-brand-100 bg-brand-50/40">
+      <Card className="border-dashed bg-muted/30 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Info className="h-4 w-4 text-brand-600" /> How it works
+            <Info className="h-4 w-4 text-muted-foreground" /> How it works
           </CardTitle>
         </CardHeader>
-        <CardContent className="text-sm text-foreground/90">
-          <ol className="list-decimal space-y-1.5 pl-5">
+        <CardContent className="text-sm leading-relaxed text-muted-foreground">
+          <ol className="list-decimal space-y-2 pl-5 marker:text-subtle-foreground">
             <li>
               An agent connects through MCP with an agent token and reads the published catalog of a source.
             </li>
@@ -175,9 +175,7 @@ function WorkspaceForm({ workspace, canManage }: { workspace: Workspace; canMana
             />
           </FormField>
           <div>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Policy
-            </h3>
+            <h3 className="mb-4 text-sm font-semibold text-foreground">Policy</h3>
             <FormGrid className="lg:grid-cols-3">
               {POLICY_FIELDS.map((field) => (
                 <FormField
@@ -205,7 +203,7 @@ function WorkspaceForm({ workspace, canManage }: { workspace: Workspace; canMana
             </FormGrid>
           </div>
           {canManage ? (
-            <div className="flex justify-end">
+            <div className="flex justify-end border-t pt-5">
               <Button type="submit" loading={update.isPending}>
                 Save settings
               </Button>

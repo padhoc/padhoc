@@ -31,15 +31,12 @@ function ObjectLink({ ws, event }: { ws: string; event: AuditEvent }) {
   const route = OBJECT_ROUTES[event.object_type];
   return (
     <span className="inline-flex items-center gap-1.5">
-      <Badge variant="grey" className="font-normal">
+      <Badge variant="neutral" className="font-normal">
         {event.object_type}
       </Badge>
       {event.object_id ? (
         route ? (
-          <Link
-            to={`/w/${ws}/${route}/${event.object_id}`}
-            className="font-mono text-xs text-brand-600 hover:underline"
-          >
+          <Link to={`/w/${ws}/${route}/${event.object_id}`} className="link-quiet font-mono text-xs">
             {event.object_id.slice(0, 8)}
           </Link>
         ) : (
@@ -50,10 +47,10 @@ function ObjectLink({ ws, event }: { ws: string; event: AuditEvent }) {
   );
 }
 
-function actorVariant(type: AuditEvent["actor_type"]): "brand" | "blue" | "grey" {
-  if (type === "user") return "brand";
-  if (type === "token") return "blue";
-  return "grey";
+function actorVariant(type: AuditEvent["actor_type"]): "outline" | "secondary" | "neutral" {
+  if (type === "user") return "outline";
+  if (type === "token") return "secondary";
+  return "neutral";
 }
 
 export function AuditPage() {
@@ -103,7 +100,7 @@ export function AuditPage() {
         description="Every change and every agent call, newest first. Details are the exact payload recorded."
       />
 
-      <form onSubmit={apply} className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
+      <form onSubmit={apply} className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
         <div className="space-y-1">
           <Label htmlFor="f-action" className="text-xs">
             Action prefix
@@ -158,7 +155,7 @@ export function AuditPage() {
           description="Try a shorter action prefix, e.g. `delivery`."
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
+        <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
           <table className="data-table">
             <thead>
               <tr>
@@ -174,7 +171,7 @@ export function AuditPage() {
                 <tr key={event.id} className="align-top">
                   <td className="text-muted-foreground">
                     <RelativeTime value={event.at} />
-                    <div className="text-[11px]">{formatDateTime(event.at)}</div>
+                    <div className="text-2xs text-subtle-foreground">{formatDateTime(event.at)}</div>
                   </td>
                   <td>
                     <Badge variant={actorVariant(event.actor_type)} className="font-normal">

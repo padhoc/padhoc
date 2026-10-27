@@ -97,7 +97,7 @@ export function SetupPage() {
         {error ? (
           <p
             role="alert"
-            className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            className="animate-in rounded-lg border border-foreground/20 bg-muted/60 px-3 py-2 text-sm font-medium fade-in-0 slide-in-from-top-1 duration-200"
           >
             {error}
           </p>
