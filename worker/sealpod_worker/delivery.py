@@ -8,7 +8,13 @@ from typing import Any
 from sealpod_core.config import Settings
 from sealpod_core.db.models import Destination, Snapshot
 from sealpod_core.destinations import brevo, resend, s3push
-from sealpod_core.destinations.convert import TempDir, download_parts, iter_records, write_csv
+from sealpod_core.destinations.convert import (
+    TempDir,
+    download_parts,
+    iter_records,
+    safe_name,
+    write_csv,
+)
 from sealpod_core.enums import DestinationType
 from sealpod_core.errors import DestinationError
 from sealpod_core.storage import Storage, delivery_prefix, snapshot_prefix
@@ -115,10 +121,7 @@ def run(
                 config=destination.config,
                 credentials=credentials,
                 snapshot_number=snapshot.number,
-                list_name=brevo.safe_list_name(snapshot.number, list_name)[
-                    len(f"sealpod-{snapshot.number}-") :
-                ]
-                or "snapshot",
+                list_name=safe_name(list_name),
                 parts=parts,
                 columns=columns,
                 manifest=snapshot.manifest or {},

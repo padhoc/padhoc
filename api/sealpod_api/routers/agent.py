@@ -3,7 +3,6 @@ the same service functions, so the two interfaces cannot drift."""
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from datetime import datetime
 from typing import Any
@@ -12,8 +11,7 @@ from fastapi import APIRouter, Query
 
 from sealpod_api.deps import IdempotencyDep, SessionDep, WorkspaceDep
 from sealpod_api.schemas import DeliveryCreate, PreviewRequest, SnapshotCreate
-from sealpod_core.db.models import Destination, Source
-from sealpod_core.enums import DestinationType
+from sealpod_core.db.models import Source
 from sealpod_core.errors import Forbidden, NotFound
 from sealpod_core.services import deliveries as deliveries_service
 from sealpod_core.services import destinations as destinations_service
@@ -146,7 +144,7 @@ async def deliver_snapshot(
     destination = await destinations_service.get_destination(
         session, ctx.workspace.id, body.destination
     )
-    remote_check = await _remote_precheck(ctx, session, destination)
+    remote_check = await destinations_service.remote_precheck(await ctx.keyring(), destination)
     delivery, approval = await deliveries_service.request_delivery(
         session,
         ctx.settings,
@@ -160,35 +158,6 @@ async def deliver_snapshot(
     )
     return deliveries_service.delivery_view(
         delivery, approval=approval, destination=destination, snapshot=snapshot
-    )
-
-
-async def _remote_precheck(
-    ctx: WorkspaceDep, session: SessionDep, destination: Destination
-) -> dict[str, Any] | None:
-    """Check the destination account before anyone is asked to approve (Brevo attributes, Resend audience)."""
-    if destination.type not in (DestinationType.BREVO, DestinationType.RESEND):
-        return None
-    credentials = destinations_service.decrypt_credentials(await ctx.keyring(), destination)
-    if destination.type == DestinationType.BREVO:
-        from sealpod_core.destinations import brevo
-
-        mapping = dict(destination.attribute_mapping or {})
-        if not mapping:
-            return {"ok": True, "attributes_checked": []}
-        return await asyncio.to_thread(
-            brevo.check_mapping,
-            str(destination.config.get("api_base", "https://api.brevo.com/v3")),
-            str(credentials["api_key"]),
-            mapping,
-        )
-    from sealpod_core.destinations import resend
-
-    return await asyncio.to_thread(
-        resend.check_audience,
-        str(destination.config.get("api_base", "https://api.resend.com")),
-        str(credentials["api_key"]),
-        str(destination.config["audience_id"]),
     )
 
 

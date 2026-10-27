@@ -3,6 +3,7 @@ pick one by name. This is the main protection against exfiltration through promp
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from typing import Any, Literal
@@ -333,3 +334,33 @@ def admin_view(destination: Destination) -> dict[str, Any]:
         "has_credentials": bool(destination.credentials_enc),
         "created_at": destination.created_at.isoformat(),
     }
+
+
+async def remote_precheck(
+    keyring: WorkspaceKeyring, destination: Destination
+) -> dict[str, Any] | None:
+    """Check the destination account before anyone is asked to approve: Brevo attributes must
+    exist (Brevo silently ignores unknown ones), a Resend audience must be reachable."""
+    if destination.type not in (DestinationType.BREVO, DestinationType.RESEND):
+        return None
+    credentials = decrypt_credentials(keyring, destination)
+    if destination.type == DestinationType.BREVO:
+        from sealpod_core.destinations import brevo
+
+        mapping = dict(destination.attribute_mapping or {})
+        if not mapping:
+            return {"ok": True, "attributes_checked": []}
+        return await asyncio.to_thread(
+            brevo.check_mapping,
+            str(destination.config.get("api_base", "https://api.brevo.com/v3")),
+            str(credentials["api_key"]),
+            mapping,
+        )
+    from sealpod_core.destinations import resend
+
+    return await asyncio.to_thread(
+        resend.check_audience,
+        str(destination.config.get("api_base", "https://api.resend.com")),
+        str(credentials["api_key"]),
+        str(destination.config["audience_id"]),
+    )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import re
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -83,3 +84,9 @@ class TempDir:
 
     def __exit__(self, *exc: object) -> None:
         self._dir.cleanup()
+
+
+def safe_name(value: str, fallback: str = "snapshot") -> str:
+    """A list name reduced to characters that are safe in object keys and file names."""
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", value.strip()).strip("-.")[:60]
+    return cleaned or fallback

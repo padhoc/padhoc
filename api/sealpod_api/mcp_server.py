@@ -361,13 +361,7 @@ class SealpodMCP:
                 dest = await destinations_service.get_destination(
                     t.session, t.workspace.id, destination
                 )
-                from sealpod_api.routers.agent import _remote_precheck
-
-                class _Ctx:
-                    async def keyring(self_inner) -> Any:  # noqa: N805 - tiny adapter
-                        return await t.keyring()
-
-                remote_check = await _remote_precheck(_Ctx(), t.session, dest)  # type: ignore[arg-type]
+                remote_check = await destinations_service.remote_precheck(await t.keyring(), dest)
                 delivery, approval = await deliveries_service.request_delivery(
                     t.session,
                     t.settings,
