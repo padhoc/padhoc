@@ -1,0 +1,100 @@
+# Catalog for the Fanalists-style demo source. This is both documentation for the agent and
+# policy for Sealpod: what is not here does not exist for the agent.
+name: Fanalists demo club
+description: >
+  Fan data of a fictitious football club. Marketing views only contain fans with marketing
+  consent; the consent filter is inside the view, so a query can never forget it.
+
+datasets:
+  - name: marketing_contacts
+    description: One row per fan with marketing consent. Use this for e-mail campaigns.
+    grain: one row per fan (email)
+    purposes: [marketing, analysis]
+    columns:
+      - { name: fan_id, type: integer, description: Internal fan id, nullable: false }
+      - { name: email, type: text, description: "Primary e-mail address (key column)", pii: true, nullable: false }
+      - { name: first_name, type: text, description: Given name, pii: true }
+      - { name: last_name, type: text, description: Family name, pii: true }
+      - { name: country, type: text, description: ISO country code, allowed_values: [NL, BE, DE, GB, ES] }
+      - { name: city, type: text, description: City of residence }
+      - { name: favourite_team, type: text, description: Favourite team as stated by the fan, allowed_values: [Ajax, PSV, Feyenoord, AZ, FC Twente] }
+      - { name: tier, type: text, description: Loyalty tier, allowed_values: [bronze, silver, gold] }
+      - { name: consent_at, type: timestamp, description: When marketing consent was given }
+      - { name: created_at, type: timestamp, description: Account creation }
+      - { name: last_event_at, type: timestamp, description: "Most recent attended event, null when never attended" }
+      - { name: events_attended, type: integer, description: Number of attended events }
+      - { name: internal_score, type: number, description: "Internal propensity score. Filter on it, never export it.", exportable: false }
+    relations:
+      - { to: fan_orders, join_on: fan_id, description: Orders placed by the fan }
+
+  - name: fan_orders
+    description: Orders of consenting fans. Join to marketing_contacts on fan_id.
+    grain: one row per order
+    purposes: [marketing, analysis]
+    columns:
+      - { name: order_id, type: integer, nullable: false }
+      - { name: fan_id, type: integer, nullable: false }
+      - { name: amount, type: number, description: Order amount in EUR }
+      - { name: category, type: text, allowed_values: [ticket, merchandise, food, membership] }
+      - { name: ordered_at, type: timestamp }
+
+  - name: service_contacts
+    description: All fans regardless of consent. Only for service messages and legal notices.
+    grain: one row per fan (email)
+    purposes: [service, legal_notice]
+    columns:
+      - { name: fan_id, type: integer, nullable: false }
+      - { name: email, type: text, pii: true, nullable: false }
+      - { name: first_name, type: text, pii: true }
+      - { name: last_name, type: text, pii: true }
+      - { name: country, type: text, allowed_values: [NL, BE, DE, GB, ES] }
+      - { name: tier, type: text, allowed_values: [bronze, silver, gold] }
+
+segments:
+  - slug: active_fan
+    name: Active fan
+    description: Attended at least one event in the last 365 days (relative to :asof)
+    definition: "last_event_at >= :asof - interval '365 days'"
+    datasets: [marketing_contacts]
+  - slug: gold_tier
+    name: Gold tier
+    description: Fans in the gold loyalty tier
+    definition: "tier = 'gold'"
+    datasets: [marketing_contacts, service_contacts]
+  - slug: recent_signup
+    name: Recent signup
+    description: Account created in the last 90 days
+    definition: "created_at >= :asof - interval '90 days'"
+    datasets: [marketing_contacts]
+
+glossary:
+  - term: fan
+    definition: A person with an account at the club, whether or not they ever bought anything.
+  - term: tier
+    definition: Loyalty tier derived from spend and attendance; bronze, silver or gold.
+  - term: consent
+    definition: Explicit opt-in for marketing e-mail. Stored on the fan; enforced by the marketing views.
+
+example_queries:
+  - name: Active Dutch fans
+    purpose: marketing
+    description: Everyone in the Netherlands who attended an event in the last year
+    query: |
+      SELECT email, first_name, tier
+      FROM marketing_contacts
+      WHERE {{segment:active_fan}} AND country = 'NL'
+  - name: Big spenders
+    purpose: marketing
+    description: Fans with more than 100 EUR of orders in the last 180 days
+    query: |
+      SELECT m.email, m.first_name, sum(o.amount) AS total_spent
+      FROM marketing_contacts m
+      JOIN fan_orders o ON o.fan_id = m.fan_id
+      WHERE o.ordered_at >= :asof - interval '180 days'
+      GROUP BY m.email, m.first_name
+      HAVING sum(o.amount) > 100
+  - name: Gold tier service notice
+    purpose: service
+    description: All gold-tier fans, regardless of marketing consent
+    query: |
+      SELECT email, first_name FROM service_contacts WHERE {{segment:gold_tier}}

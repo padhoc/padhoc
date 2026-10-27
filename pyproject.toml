@@ -1,0 +1,87 @@
+[project]
+name = "sealpod-monorepo"
+version = "0.1.0"
+description = "Sealpod — sealed snapshots for agents (monorepo root; not published)"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["sdk/python", "core", "api", "worker"]
+
+[tool.uv.sources]
+sealpod = { workspace = true }
+sealpod-core = { workspace = true }
+sealpod-api = { workspace = true }
+sealpod-worker = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-cov>=5.0",
+  "httpx>=0.27",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "pre-commit>=4.0",
+  "sealpod",
+  "sealpod-core",
+  "sealpod-api",
+  "sealpod-worker",
+  "types-pyyaml>=6.0.12.20260906",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["api", "core", "worker", "sdk/python"]
+extend-exclude = ["console", "sdk/typescript", "core/sealpod_core/db/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "ASYNC", "S", "T20", "PTH", "ERA", "PL", "TRY", "PERF"]
+ignore = [
+  "S101",    # assert is fine in tests and invariants
+  "PLR2004", # magic values
+  "PLR0913", # too many arguments
+  "TRY003",  # long exception messages
+  "S608",    # SQL assembled by the validator is intentional and checked
+  "RUF012",  # mutable class attrs (pydantic / sqlalchemy)
+  "PLR0912", "PLR0915", "PLR0911", "C901", # validators and workers are long by nature
+  "E501",    # formatter handles line length
+  "TRY300",  # try/else style is a matter of taste
+  "TRY004",  # TypeError suggestions do not fit domain errors
+  "N818",    # short exception names (NotFound, Forbidden) read better in services
+  "PLC0415", # lazy imports keep optional dependencies optional
+  "PLR0917", # positional arguments are limited by keyword-only signatures already
+  "PERF401", # explicit loops read better than comprehensions with side effects
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S", "T20", "PLR", "ASYNC", "ERA"]
+"**/cli.py" = ["T20"]
+"examples/**" = ["T20", "S"]
+"deploy/**" = ["T20", "S"]
+"spec/fixtures/**" = ["T20", "S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["sealpod", "sealpod_core", "sealpod_api", "sealpod_worker"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+pretty = true
+plugins = ["pydantic.mypy"]
+exclude = ["console", "sdk/typescript", "migrations/versions", "examples"]
+
+[[tool.mypy.overrides]]
+module = ["phonenumbers.*", "pyarrow.*", "procrastinate.*", "boto3.*", "botocore.*", "sqlglot.*", "aiosmtplib.*", "argon2.*", "mcp.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+testpaths = ["sdk/python/tests", "core/tests", "api/tests", "worker/tests"]
+markers = ["db: needs SEALPOD_TEST_DATABASE_URL", "s3: needs SEALPOD_TEST_S3_ENDPOINT"]

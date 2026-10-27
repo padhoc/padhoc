@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sealpod.dev/spec/v1/manifest.schema.json",
+  "title": "Sealpod snapshot manifest",
+  "type": "object",
+  "required": [
+    "sealpod_manifest_version", "snapshot_id", "workspace_id", "created_at", "sealed_at",
+    "source", "purpose", "query", "key", "dedupe", "schema", "rows", "files",
+    "membership_index", "retention"
+  ],
+  "properties": {
+    "sealpod_manifest_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "snapshot_id": { "type": "string", "format": "uuid" },
+    "snapshot_number": { "type": "integer", "minimum": 1 },
+    "workspace_id": { "type": "string", "format": "uuid" },
+    "parent_id": { "type": ["string", "null"], "format": "uuid" },
+    "derivation": {
+      "type": ["object", "null"],
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["remove_keys"] },
+        "reason": { "type": "string" },
+        "request_id": { "type": ["string", "null"] },
+        "requested_keys": { "type": "integer" }
+      }
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "sealed_at": { "type": "string", "format": "date-time" },
+    "asof": { "type": "string", "format": "date-time" },
+    "executed_at": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "required": ["id", "type", "query_language"],
+      "properties": {
+        "id": { "type": "string" },
+        "slug": { "type": "string" },
+        "type": { "type": "string" },
+        "query_language": { "type": "string" },
+        "adapter_version": { "type": "string" },
+        "template": { "type": ["string", "null"] }
+      }
+    },
+    "catalog": {
+      "type": "object",
+      "properties": {
+        "template": { "type": ["string", "null"] },
+        "version": { "type": ["integer", "null"] },
+        "id": { "type": ["string", "null"] }
+      }
+    },
+    "purpose": { "type": "string" },
+    "query": {
+      "type": "object",
+      "required": ["language", "text", "resolved", "sha256"],
+      "properties": {
+        "language": { "type": "string" },
+        "text": { "type": "string" },
+        "resolved": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "parameters": { "type": "object" }
+      }
+    },
+    "key": {
+      "type": "object",
+      "required": ["column", "type", "normalization"],
+      "properties": {
+        "column": { "type": "string" },
+        "type": { "type": "string", "enum": ["email", "phone", "id"] },
+        "normalization": { "type": "string" },
+        "default_country": { "type": ["string", "null"] }
+      }
+    },
+    "dedupe": {
+      "type": "object",
+      "required": ["rule", "on"],
+      "properties": {
+        "rule": { "type": "string", "enum": ["first-row-wins"] },
+        "on": { "type": "string", "enum": ["normalized_key"] }
+      }
+    },
+    "schema": {
+      "type": "object",
+      "required": ["columns"],
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string" },
+              "db_type": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "rows": {
+      "type": "object",
+      "required": ["count"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "source_rows": { "type": "integer", "minimum": 0 },
+        "invalid": { "type": "integer", "minimum": 0 },
+        "duplicates": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "format", "sha256", "size", "rows"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^[^/][^\\0]*$" },
+          "format": { "type": "string", "enum": ["parquet"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "size": { "type": "integer", "minimum": 0 },
+          "rows": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "membership_index": {
+      "type": "object",
+      "required": ["path", "algorithm", "entries", "sha256"],
+      "properties": {
+        "path": { "type": "string" },
+        "algorithm": { "type": "string", "enum": ["hmac-sha256"] },
+        "entries": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "required": ["ttl_days", "expires_at"],
+      "properties": {
+        "ttl_days": { "type": "integer", "minimum": 1 },
+        "expires_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  }
+}

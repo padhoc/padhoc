@@ -1,0 +1,846 @@
+"""The whole chain through the HTTP API: setup, catalog, source, preview, snapshot, approval,
+grant, deletion request, expiry. Jobs run in-process between steps."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+
+from sealpod import MembershipIndex, verify_signature
+from sealpod_core.storage import snapshot_prefix
+
+from .conftest import ROOT, World
+
+pytestmark = pytest.mark.db
+
+CATALOG_YAML = (ROOT / "examples" / "fanalists-demo" / "catalog.yaml").read_text("utf-8")
+QUERY = "SELECT email, first_name, country, tier FROM marketing_contacts WHERE {{segment:active_fan}} AND country IN ('NL','BE')"
+
+
+def ok(response: httpx.Response, status: int = 200) -> Any:
+    assert response.status_code == status, (
+        f"{response.request.method} {response.request.url} -> {response.status_code}: {response.text[:400]}"
+    )
+    return response.json()
+
+
+def err(response: httpx.Response, status: int, code: str) -> Any:
+    assert response.status_code == status, (
+        f"expected {status}, got {response.status_code}: {response.text[:400]}"
+    )
+    body = response.json()["error"]
+    assert body["code"] == code, body
+    return body
+
+
+@pytest.fixture(scope="session")
+async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]:
+    client = world.client
+    assert ok(await client.get("/api/v1/auth/status"))["needs_setup"] is True
+    err(
+        await client.post(
+            "/api/v1/auth/setup", json={"token": "wrong", "email": "a@b.co", "password": "x" * 12}
+        ),
+        401,
+        "invalid_setup_token",
+    )
+    me = ok(
+        await client.post(
+            "/api/v1/auth/setup",
+            json={
+                "token": world.setup_token,
+                "email": "Owner@Example.org",
+                "name": "Owner",
+                "password": "correct-horse-battery",
+                "workspace_name": "Test club",
+            },
+        )
+    )
+    ws = me["workspace"]["id"]
+    assert me["workspace"]["role"] == "owner"
+    assert ok(await client.get("/api/v1/auth/status"))["needs_setup"] is False
+
+    template = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/templates",
+            json={"name": "Fanalists", "slug": "fanalists", "views_schema": "sealpod"},
+        )
+    )
+    draft = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/templates/{template['id']}/catalogs",
+            json={"yaml": CATALOG_YAML, "notes": "v1"},
+        )
+    )
+    assert draft["status"] == "draft" and "marketing_contacts" in draft["datasets"]
+    err(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/preview",
+            json={"source_id": "nope", "query": "SELECT 1", "purpose": "marketing"},
+        ),
+        404,
+        "unknown_source",
+    )
+    published = ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    assert published["status"] == "published"
+
+    probe = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/sources/test-connection",
+            json={"connection": demo_connection, "statement_timeout_ms": 5000},
+        )
+    )
+    assert probe["ok"] and probe["has_sealpod_schema"]
+    source = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/sources",
+            json={
+                "template_id": template["id"],
+                "name": "Demo club",
+                "slug": "demo-club",
+                "connection": demo_connection,
+                "key_column": "email",
+                "key_type": "email",
+                "default_ttl_days": 3,
+            },
+        )
+    )
+    assert source["connection"]["host"] == demo_connection["host"] and "password" not in json.dumps(
+        source
+    )
+
+    rondo = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/destinations",
+            json={
+                "name": "Rondo",
+                "slug": "rondo",
+                "type": "pull",
+                "config": {"description": "pull"},
+            },
+        )
+    )
+    auto = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/destinations",
+            json={
+                "name": "Auto analytics",
+                "slug": "auto",
+                "type": "pull",
+                "config": {},
+                "auto_approve": [{"purpose": "analysis", "max_rows": 100000}],
+            },
+        )
+    )
+    err(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/destinations",
+            json={"name": "Bad", "type": "brevo", "config": {}, "credentials": None},
+        ),
+        422,
+        "validation_failed",
+    )
+
+    agent = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/tokens",
+            json={"kind": "agent", "name": "claude", "purposes": ["marketing", "analysis"]},
+        )
+    )
+    assert agent["token"].startswith("sp_agent_")
+    service = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/tokens",
+            json={"kind": "service", "name": "rondo-service", "destination_id": rondo["id"]},
+        )
+    )
+    auto_service = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/tokens",
+            json={"kind": "service", "name": "auto-service", "destination_id": auto["id"]},
+        )
+    )
+    err(
+        await client.post(f"/api/v1/workspaces/{ws}/tokens", json={"kind": "service", "name": "x"}),
+        422,
+        "validation_failed",
+    )
+    return {
+        "ws": ws,
+        "source": source,
+        "agent": agent["token"],
+        "service": service["token"],
+        "auto_service": auto_service["token"],
+        "rondo": rondo,
+        "auto": auto,
+        "template": template,
+    }
+
+
+async def _wait_sealed(
+    agent: httpx.AsyncClient, world: World, ws: str, snapshot_id: str
+) -> dict[str, Any]:
+    await world.drain()
+    snapshot = ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot_id}"))
+    assert snapshot["status"] == "sealed", snapshot.get("error")
+    return snapshot
+
+
+async def test_discovery_and_preview(world: World, setup: dict[str, Any]) -> None:
+    ws = setup["ws"]
+    async with world.agent(setup["agent"]) as agent:
+        me = ok(await agent.get("/api/v1/me"))
+        assert me["kind"] == "token" and me["workspace"]["id"] == ws
+        sources = ok(await agent.get(f"/api/v1/workspaces/{ws}/sources"))["items"]
+        assert [s["slug"] for s in sources] == ["demo-club"] and "connection" not in sources[0]
+        described = ok(await agent.get(f"/api/v1/workspaces/{ws}/sources/demo-club/describe"))
+        assert [d["name"] for d in described["catalog"]["datasets"]] == [
+            "marketing_contacts",
+            "fan_orders",
+        ], "service_contacts is hidden: the token is scoped to marketing+analysis"
+        dataset = ok(
+            await agent.get(
+                f"/api/v1/workspaces/{ws}/sources/demo-club/datasets/marketing_contacts"
+            )
+        )
+        assert any(
+            c["name"] == "internal_score" and c["exportable"] is False for c in dataset["columns"]
+        )
+        err(
+            await agent.get(f"/api/v1/workspaces/{ws}/sources/demo-club/datasets/nope"),
+            404,
+            "unknown_dataset",
+        )
+
+        body = err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={
+                    "source_id": "demo-club",
+                    "query": "SELECT email, internal_score FROM marketing_contacts",
+                    "purpose": "marketing",
+                },
+            ),
+            422,
+            "query_rejected",
+        )
+        assert body["details"]["problems"][0]["code"] == "column_not_exportable"
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={
+                    "source_id": "demo-club",
+                    "query": "SELECT email FROM service_contacts",
+                    "purpose": "service",
+                },
+            ),
+            403,
+            "purpose_not_allowed",
+        )
+
+        preview = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={"source_id": "demo-club", "query": QUERY, "purpose": "marketing"},
+            )
+        )
+        assert preview["estimated_rows"] > 1000 and preview["report"]["based_on_sample"] is True
+        assert preview["report"]["examples"][0]["email"].startswith("f***@")
+        assert preview["report"]["examples"][0]["first_name"].endswith("***")
+        assert set(preview["report"]["distributions"]) >= {"country", "tier", "_email_domain"}
+        assert "sealpod.marketing_contacts" in preview["query"]["resolved"]
+
+
+async def test_snapshot_lifecycle_and_grant(world: World, setup: dict[str, Any]) -> None:
+    ws, client = setup["ws"], world.client
+    async with world.agent(setup["agent"]) as agent, world.agent(setup["service"]) as consumer:
+        created = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/snapshots",
+                json={
+                    "source_id": "demo-club",
+                    "query": QUERY,
+                    "purpose": "marketing",
+                    "ttl_days": 2,
+                },
+                headers={"Idempotency-Key": "k1"},
+            ),
+            202,
+        )
+        assert created["status"] == "queued" and created["number"] >= 1
+        again = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/snapshots",
+                json={
+                    "source_id": "demo-club",
+                    "query": QUERY,
+                    "purpose": "marketing",
+                    "ttl_days": 2,
+                },
+                headers={"Idempotency-Key": "k1"},
+            ),
+            202,
+        )
+        assert again["id"] == created["id"], "idempotency key returns the same snapshot"
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/snapshots",
+                json={
+                    "source_id": "demo-club",
+                    "query": QUERY,
+                    "purpose": "marketing",
+                    "ttl_days": 99,
+                },
+            ),
+            422,
+            "validation_failed",
+        )
+
+        snapshot = await _wait_sealed(agent, world, ws, created["id"])
+        assert (
+            snapshot["rows"]["count"] > 1000
+            and snapshot["rows"]["invalid"] > 0
+            and snapshot["rows"]["duplicates"] > 0
+        )
+        assert snapshot["fingerprint"].startswith("sha256:")
+        assert snapshot["report"]["examples"][0]["email"].startswith("f***@")
+        assert "manifest" not in snapshot, (
+            "tokens never get the raw manifest from the report endpoint"
+        )
+        by_number = ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot['number']}"))
+        assert by_number["id"] == snapshot["id"]
+
+        prefix = snapshot_prefix(ws, snapshot["id"])
+        stored_manifest = json.loads(world.storage.get_bytes(prefix + "manifest.json"))
+        stored_signature = json.loads(world.storage.get_bytes(prefix + "signature.json"))
+        public_key = ok(await client.get(f"/api/v1/workspaces/{ws}/public-key"))["public_key"]
+        assert (
+            verify_signature(stored_manifest, stored_signature, public_key=public_key)
+            == snapshot["fingerprint"]
+        )
+        assert stored_manifest["rows"]["count"] == snapshot["rows"]["count"]
+
+        child = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/snapshots",
+                json={
+                    "source_id": "demo-club",
+                    "query": QUERY + " AND tier <> 'bronze'",
+                    "purpose": "marketing",
+                    "parent_id": snapshot["id"],
+                },
+            ),
+            202,
+        )
+        child = await _wait_sealed(agent, world, ws, child["id"])
+        diff = child["report"]["diff"]
+        assert diff["parent_id"] == snapshot["id"] and diff["removed"] > 0 and diff["added"] == 0
+        listed = ok(
+            await agent.get(f"/api/v1/workspaces/{ws}/snapshots", params={"status": "sealed"})
+        )["items"]
+        assert {s["id"] for s in listed} >= {snapshot["id"], child["id"]}
+
+        # --- delivery needs a human -------------------------------------------------------
+        destinations = ok(await agent.get(f"/api/v1/workspaces/{ws}/destinations"))["items"]
+        assert "config" not in destinations[0] and {d["slug"] for d in destinations} == {
+            "rondo",
+            "auto",
+        }
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/deliveries",
+                json={"snapshot_id": snapshot["id"], "destination": "nope", "list_name": "x"},
+            ),
+            404,
+            "unknown_destination",
+        )
+        delivery = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/deliveries",
+                json={
+                    "snapshot_id": snapshot["id"],
+                    "destination": "rondo",
+                    "list_name": "Active NL/BE",
+                },
+            ),
+            202,
+        )
+        assert (
+            delivery["status"] == "pending_approval" and delivery["approval"]["status"] == "pending"
+        )
+        err(
+            await consumer.post(
+                f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}/grants", json={}
+            ),
+            403,
+            "not_approved",
+        )
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/approvals/{delivery['approval']['id']}/approve", json={}
+            ),
+            403,
+            "forbidden",
+        )
+
+        inbox = ok(await client.get(f"/api/v1/workspaces/{ws}/inbox"))
+        assert inbox["unread"] >= 1 and inbox["pending_approvals"] == 1
+        assert (
+            inbox["items"][0]["type"] == "approval_requested"
+            and "@" not in inbox["items"][0]["body"]
+        )
+        pending = ok(await client.get(f"/api/v1/workspaces/{ws}/approvals"))["items"]
+        assert (
+            len(pending) == 1
+            and pending[0]["snapshot"]["rows"]["count"] == snapshot["rows"]["count"]
+        )
+        approval_id = pending[0]["approval"]["id"]
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws}/approvals/{approval_id}/approve",
+                content="x",
+                headers={"content-type": "text/plain"},
+            )
+        ).status_code == 403
+        decided = ok(
+            await client.post(
+                f"/api/v1/workspaces/{ws}/approvals/{approval_id}/approve", json={"comment": "ok"}
+            )
+        )
+        assert (
+            decided["approval"]["status"] == "approved" and decided["delivery_status"] == "approved"
+        )
+        err(
+            await client.post(f"/api/v1/workspaces/{ws}/approvals/{approval_id}/approve", json={}),
+            409,
+            "approval_not_pending",
+        )
+
+        # --- grant ------------------------------------------------------------------------
+        grant = ok(
+            await consumer.post(
+                f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}/grants", json={}
+            )
+        )
+        assert grant["fingerprint"] == snapshot["fingerprint"] and grant["public_key"] == public_key
+        assert {f["path"] for f in grant["files"]} == {"data/part-00000.parquet", "membership.bin"}
+        assert all(f["url"].startswith("memory://") for f in grant["files"])
+        assert (
+            verify_signature(grant["manifest"], grant["signature"], public_key=public_key)
+            == grant["fingerprint"]
+        )
+        delivered = ok(await agent.get(f"/api/v1/workspaces/{ws}/deliveries/{delivery['id']}"))
+        assert delivered["status"] == "delivered"
+        err(
+            await consumer.post(f"/api/v1/workspaces/{ws}/snapshots/{child['id']}/grants", json={}),
+            403,
+            "not_approved",
+        )
+
+        audit = ok(await client.get(f"/api/v1/workspaces/{ws}/audit", params={"limit": 200}))[
+            "items"
+        ]
+        actions = {a["action"] for a in audit}
+        assert {
+            "snapshot.create",
+            "snapshot.sealed",
+            "delivery.requested",
+            "approval.approved",
+            "grant.issued",
+            "delivery.delivered",
+            "preview_query",
+        } <= actions
+        grant_event = next(a for a in audit if a["action"] == "grant.issued")
+        assert (
+            grant_event["details"]["fingerprint"] == snapshot["fingerprint"]
+            and grant_event["actor_type"] == "token"
+        )
+        setup["snapshot"] = snapshot
+        setup["child"] = child
+
+
+async def test_auto_approval(world: World, setup: dict[str, Any]) -> None:
+    ws = setup["ws"]
+    async with world.agent(setup["agent"]) as agent, world.agent(setup["auto_service"]) as consumer:
+        created = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/snapshots",
+                json={
+                    "source_id": "demo-club",
+                    "query": "SELECT fan_id, email, tier FROM marketing_contacts WHERE {{segment:gold_tier}}",
+                    "purpose": "analysis",
+                },
+            ),
+            202,
+        )
+        snapshot = await _wait_sealed(agent, world, ws, created["id"])
+        delivery = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/deliveries",
+                json={"snapshot_id": snapshot["id"], "destination": "auto", "list_name": "gold"},
+            ),
+            202,
+        )
+        assert delivery["status"] == "approved" and delivery["approval"]["auto"] is True
+        grant = ok(
+            await consumer.post(
+                f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}/grants", json={}
+            )
+        )
+        assert grant["manifest"]["purpose"] == "analysis"
+
+
+async def test_marketing_to_auto_destination_still_needs_a_human(
+    world: World, setup: dict[str, Any]
+) -> None:
+    ws = setup["ws"]
+    async with world.agent(setup["agent"]) as agent:
+        delivery = ok(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/deliveries",
+                json={
+                    "snapshot_id": setup["snapshot"]["id"],
+                    "destination": "auto",
+                    "list_name": "needs approval",
+                },
+            ),
+            202,
+        )
+        assert delivery["status"] == "pending_approval", (
+            "auto-approval is per purpose; marketing is not covered"
+        )
+        rejected = ok(
+            await world.client.post(
+                f"/api/v1/workspaces/{ws}/approvals/{delivery['approval']['id']}/reject",
+                json={"comment": "no"},
+            )
+        )
+        assert rejected["delivery_status"] == "rejected"
+
+
+async def test_deletion_request_derives_child_and_logs_delivered(
+    world: World, setup: dict[str, Any]
+) -> None:
+    ws, client = setup["ws"], world.client
+    public_key = ok(await client.get(f"/api/v1/workspaces/{ws}/public-key"))["public_key"]
+    # fan2 has consent (2*31 % 10 = 2 < 7), country from (2*13)%10 -> index 7 -> 'BE' with events -> likely in the snapshot
+    request = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/deletion-requests",
+            json={"key": "FAN2@example.org", "key_type": "email"},
+        ),
+        202,
+    )
+    assert request["masked_key"] == "f***@example.org"
+    await world.drain()
+    done = ok(await client.get(f"/api/v1/workspaces/{ws}/deletion-requests/{request['id']}"))
+    assert done["status"] == "done"
+    actions = {m["snapshot_id"]: m["action"] for m in done["matches"]}
+    assert actions.get(setup["snapshot"]["id"]) == "logged_delivered"
+    assert actions.get(setup["child"]["id"]) == "derive_child"
+
+    async with world.agent(setup["agent"]) as agent:
+        parent = ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{setup['child']['id']}"))
+        assert parent["superseded_by_id"], "the undelivered child got a derived successor"
+        derived = ok(
+            await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{parent['superseded_by_id']}")
+        )
+        assert derived["status"] == "sealed" and derived["derivation"]["type"] == "remove_keys"
+        assert derived["rows"]["count"] == parent["rows"]["count"] - 1
+        assert derived["report"]["diff"]["removed"] == 1
+        prefix = snapshot_prefix(ws, derived["id"])
+        manifest = json.loads(world.storage.get_bytes(prefix + "manifest.json"))
+        assert verify_signature(
+            manifest,
+            json.loads(world.storage.get_bytes(prefix + "signature.json")),
+            public_key=public_key,
+        )
+        index = MembershipIndex.from_bytes(world.storage.get_bytes(prefix + "membership.bin"))
+        assert len(index) == derived["rows"]["count"]
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/deliveries",
+                json={"snapshot_id": parent["id"], "destination": "rondo", "list_name": "stale"},
+            ),
+            409,
+            "snapshot_superseded",
+        )
+
+
+async def test_expiry_cleanup_keeps_proof(world: World, setup: dict[str, Any]) -> None:
+    ws = setup["ws"]
+    from sqlalchemy import update
+
+    from sealpod_core.db.models import Snapshot
+
+    snapshot_id = setup["snapshot"]["id"]
+    async with world.app.state.database.session() as session:
+        await session.execute(
+            update(Snapshot)
+            .where(Snapshot.id == snapshot_id)
+            .values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
+        )
+        await session.commit()
+    import sealpod_worker.tasks as tasks
+
+    counts = await tasks.cleanup(timestamp=0)
+    assert counts["expired"] >= 1
+    prefix = snapshot_prefix(ws, snapshot_id)
+    keys = world.storage.list_keys(prefix)
+    assert (
+        prefix + "manifest.json" in keys
+        and prefix + "signature.json" in keys
+        and prefix + "membership.bin" in keys
+    )
+    assert not any("/data/" in key for key in keys), "Parquet files are gone, proof stays"
+    async with world.agent(setup["agent"]) as agent, world.agent(setup["service"]) as consumer:
+        expired = ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot_id}"))
+        assert expired["status"] == "expired" and expired["data_deleted_at"]
+        err(
+            await consumer.post(f"/api/v1/workspaces/{ws}/snapshots/{snapshot_id}/grants", json={}),
+            409,
+            "snapshot_not_sealed",
+        )
+
+
+async def test_rate_limit_and_scopes(world: World, setup: dict[str, Any]) -> None:
+    ws, client = setup["ws"], world.client
+    limited = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/tokens",
+            json={
+                "kind": "agent",
+                "name": "limited",
+                "purposes": ["service"],
+                "source_ids": [setup["source"]["id"]],
+            },
+        )
+    )["token"]
+    ok(
+        await client.patch(
+            f"/api/v1/workspaces/{ws}", json={"settings": {"rate_limit_previews_per_hour": 2}}
+        )
+    )
+    async with world.agent(limited) as agent:
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={
+                    "source_id": "demo-club",
+                    "query": "SELECT email FROM marketing_contacts",
+                    "purpose": "marketing",
+                },
+            ),
+            403,
+            "purpose_not_allowed",
+        )
+        for _ in range(
+            2
+        ):  # rejected previews never touch data and do not count; successful ones do
+            ok(
+                await agent.post(
+                    f"/api/v1/workspaces/{ws}/preview",
+                    json={
+                        "source_id": "demo-club",
+                        "query": "SELECT email FROM service_contacts",
+                        "purpose": "service",
+                    },
+                )
+            )
+        err(
+            await agent.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={
+                    "source_id": "demo-club",
+                    "query": "SELECT email FROM service_contacts",
+                    "purpose": "service",
+                },
+            ),
+            429,
+            "rate_limited",
+        )
+    ok(
+        await client.patch(
+            f"/api/v1/workspaces/{ws}", json={"settings": {"rate_limit_previews_per_hour": None}}
+        )
+    )
+
+
+async def test_members_sessions_and_notifications(world: World, setup: dict[str, Any]) -> None:
+    ws, client = setup["ws"], world.client
+    viewer = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/members",
+            json={
+                "email": "viewer@example.org",
+                "name": "V",
+                "role": "viewer",
+                "password": "viewer-password-1",
+            },
+        )
+    )
+    assert viewer["created"] is True
+    err(
+        await client.patch(
+            f"/api/v1/workspaces/{ws}/members/{json.loads(json.dumps(ok(await client.get('/api/v1/auth/me'))['user']['id']))}",
+            json={"role": "viewer"},
+        ),
+        422,
+        "validation_failed",
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=world.app), base_url="http://test"
+    ) as other:
+        err(await other.get(f"/api/v1/workspaces/{ws}"), 401, "unauthenticated")
+        err(
+            await other.post(
+                "/api/v1/auth/login", json={"email": "viewer@example.org", "password": "wrong"}
+            ),
+            401,
+            "invalid_credentials",
+        )
+        ok(
+            await other.post(
+                "/api/v1/auth/login",
+                json={"email": "viewer@example.org", "password": "viewer-password-1"},
+            )
+        )
+        assert ok(await other.get(f"/api/v1/workspaces/{ws}"))["role"] == "viewer"
+        err(
+            await other.post(f"/api/v1/workspaces/{ws}/purposes", json={"slug": "x", "name": "x"}),
+            403,
+            "forbidden",
+        )
+        pending = ok(
+            await other.get(f"/api/v1/workspaces/{ws}/approvals", params={"status": "approved"})
+        )["items"]
+        assert pending, "viewers can read decisions"
+        err(
+            await other.post(
+                f"/api/v1/workspaces/{ws}/approvals/{pending[0]['approval']['id']}/approve", json={}
+            ),
+            403,
+            "forbidden",
+        )
+        ok(await other.post("/api/v1/auth/logout", json={}))
+        after = await other.get(f"/api/v1/workspaces/{ws}")
+        assert after.status_code == 401 and after.json()["error"]["code"] in (
+            "unauthenticated",
+            "session_expired",
+        )
+
+    prefs = ok(await client.get(f"/api/v1/workspaces/{ws}/notification-preferences"))["preferences"]
+    assert prefs["approval_requested"] == ["email"]
+    updated = ok(
+        await client.put(
+            f"/api/v1/workspaces/{ws}/notification-preferences",
+            json={"preferences": {"approval_requested": []}},
+        )
+    )["preferences"]
+    assert updated["approval_requested"] == []
+    channel = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/channels",
+            json={
+                "type": "webhook",
+                "name": "n8n",
+                "url": "https://hooks.example.org/sealpod",
+                "secret": "s3cret",
+            },
+        )
+    )
+    assert channel["config"]["url"].startswith("https://")
+    err(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/channels", json={"type": "slack", "url": "http://insecure"}
+        ),
+        422,
+        "validation_failed",
+    )
+    marked = ok(await client.post(f"/api/v1/workspaces/{ws}/inbox/read", json={}))
+    assert (
+        marked["marked"] >= 1
+        and ok(await client.get(f"/api/v1/workspaces/{ws}/inbox"))["unread"] == 0
+    )
+
+
+async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
+    headers = {
+        "Authorization": f"Bearer {setup['agent']}",
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+    }
+    tools = await world.client.post(
+        "/mcp", headers=headers, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    )
+    assert tools.status_code == 200
+    names = [t["name"] for t in tools.json()["result"]["tools"]]
+    assert names == [
+        "list_sources",
+        "describe_source",
+        "get_dataset",
+        "preview_query",
+        "create_snapshot",
+        "get_snapshot",
+        "list_snapshots",
+        "list_destinations",
+        "deliver_snapshot",
+        "get_delivery",
+    ]
+    assert not any(n in names for n in ("download", "approve", "grant"))
+    call = await world.client.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "list_sources", "arguments": {}},
+        },
+    )
+    result = call.json()["result"]
+    assert (
+        result.get("isError") is not True
+        and result["structuredContent"]["sources"][0]["slug"] == "demo-club"
+    )
+    bad = await world.client.post(
+        "/mcp",
+        headers={**headers, "Authorization": "Bearer sp_agent_nope"},
+        json={
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "list_sources", "arguments": {}},
+        },
+    )
+    assert (
+        bad.json()["result"]["isError"] is True
+        and "unauthorized" in bad.json()["result"]["content"][0]["text"]
+    )
+    rejected = await world.client.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "preview_query",
+                "arguments": {
+                    "source": "demo-club",
+                    "query": "SELECT first_name FROM marketing_contacts",
+                    "purpose": "marketing",
+                },
+            },
+        },
+    )
+    text = rejected.json()["result"]["content"][0]["text"]
+    assert (
+        "key_column_missing" not in text
+        and "key column 'email' must be in the output" in text
+        and "hint" in text
+    )

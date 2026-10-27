@@ -1,0 +1,125 @@
+{
+  "canonical_json": [
+    {
+      "input": {
+        "b": 1,
+        "a": [
+          true,
+          null,
+          "é"
+        ],
+        "c": {
+          "z": "x",
+          "y": 2
+        }
+      },
+      "canonical": "{\"a\":[true,null,\"é\"],\"b\":1,\"c\":{\"y\":2,\"z\":\"x\"}}"
+    },
+    {
+      "input": {
+        "s": "quote\" backslash\\ newline\n tab\t"
+      },
+      "canonical": "{\"s\":\"quote\\\" backslash\\\\ newline\\n tab\\t\"}"
+    }
+  ],
+  "fingerprint": {
+    "manifest": "manifest.json",
+    "expected": "sha256:7564eb6f002944995739cb73732100f0ef7c24ca4080cb5b78d40700c359d516"
+  },
+  "key_normalization": [
+    {
+      "type": "email",
+      "input": "  Ada@Example.ORG ",
+      "normalized": "ada@example.org",
+      "valid": true
+    },
+    {
+      "type": "email",
+      "input": "not-an-email",
+      "normalized": "not-an-email",
+      "valid": false
+    },
+    {
+      "type": "email",
+      "input": "a@b",
+      "normalized": "a@b",
+      "valid": false
+    },
+    {
+      "type": "email",
+      "input": "",
+      "normalized": null,
+      "valid": false
+    },
+    {
+      "type": "email",
+      "input": "two@@example.org",
+      "normalized": "two@@example.org",
+      "valid": false
+    },
+    {
+      "type": "email",
+      "input": "dots..in@domain..org",
+      "normalized": "dots..in@domain..org",
+      "valid": false
+    },
+    {
+      "type": "phone",
+      "input": "06 1234 5678",
+      "default_country": "NL",
+      "normalized": "+31612345678",
+      "valid": true
+    },
+    {
+      "type": "phone",
+      "input": "+1 (415) 555-2671",
+      "default_country": "NL",
+      "normalized": "+14155552671",
+      "valid": true
+    },
+    {
+      "type": "phone",
+      "input": "12345",
+      "default_country": "NL",
+      "normalized": "12345",
+      "valid": false
+    },
+    {
+      "type": "id",
+      "input": " 42 ",
+      "normalized": " 42 ",
+      "valid": true
+    },
+    {
+      "type": "id",
+      "input": "   ",
+      "normalized": null,
+      "valid": false
+    }
+  ],
+  "membership_hmac": {
+    "secret_hex": "ae578e8de4a638a7e36d80ad5168436dc500a06697f4c3a09ac326f23c26c3fa",
+    "entries": [
+      {
+        "key": "ada@example.org",
+        "hmac_hex": "684bb4d4e7446bad75575def2e1a6e4ebb826c114b3e99529feba2f6552d9b8a"
+      },
+      {
+        "key": "grace@example.org",
+        "hmac_hex": "137a44f09389ca09ffc2da9ce066d141e76a0ee055faf57fadcf4f7cc65006ea"
+      },
+      {
+        "key": "linus@example.org",
+        "hmac_hex": "b3ec8e93bfd41a7215fa0df3988d47a02fa8d021629222dd0646bd6932bb1e01"
+      },
+      {
+        "key": "ümlaut@example.org",
+        "hmac_hex": "23c761fe2f61878268074d91d2ddc6859c598c75c85d594452ee4da1e4b706aa"
+      }
+    ],
+    "not_member": {
+      "key": "nobody@example.org",
+      "hmac_hex": "1ce9b49062424c83949bcb6f20f36317c0069a037b8f40e5c6ac28d1165ed273"
+    }
+  }
+}

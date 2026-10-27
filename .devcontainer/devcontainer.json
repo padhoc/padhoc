@@ -1,0 +1,16 @@
+{
+  "name": "Sealpod",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "pip install uv && uv sync --all-packages && (cd console && npm install) && (cd sdk/typescript && npm install) && cp -n .env.example .env || true",
+  "forwardPorts": [8000, 5173, 5433, 9000, 9001],
+  "customizations": {
+    "vscode": {
+      "extensions": ["charliermarsh.ruff", "ms-python.mypy-type-checker", "biomejs.biome", "bradlc.vscode-tailwindcss"],
+      "settings": { "python.defaultInterpreterPath": ".venv/bin/python" }
+    }
+  }
+}

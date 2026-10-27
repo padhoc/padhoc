@@ -1,0 +1,273 @@
+[
+  {
+    "description": "List the data sources this token may query, with key column, key type and row limit.",
+    "inputSchema": {
+      "properties": {},
+      "title": "list_sourcesArguments",
+      "type": "object"
+    },
+    "name": "list_sources"
+  },
+  {
+    "description": "Describe a source: datasets, columns (with exportable/pii flags), segments, glossary and example queries. Never returns rows.",
+    "inputSchema": {
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "describe_sourceArguments",
+      "type": "object"
+    },
+    "name": "describe_source"
+  },
+  {
+    "description": "Full detail of one dataset of a source: every column with type, description, allowed values, plus the segments and example queries that apply.",
+    "inputSchema": {
+      "properties": {
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "dataset"
+      ],
+      "title": "get_datasetArguments",
+      "type": "object"
+    },
+    "name": "get_dataset"
+  },
+  {
+    "description": "Validate a SQL query and run a trial: row count, distributions, masked examples and warnings. Nothing is stored. Iterate here before creating a snapshot. Errors explain exactly what to fix.",
+    "inputSchema": {
+      "properties": {
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "query",
+        "purpose"
+      ],
+      "title": "preview_queryArguments",
+      "type": "object"
+    },
+    "name": "preview_query"
+  },
+  {
+    "description": "Request a sealed snapshot of a query (same checks as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
+    "inputSchema": {
+      "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idempotency Key"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "ttl_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ttl Days"
+        }
+      },
+      "required": [
+        "source",
+        "query",
+        "purpose"
+      ],
+      "title": "create_snapshotArguments",
+      "type": "object"
+    },
+    "name": "create_snapshot"
+  },
+  {
+    "description": "Status and report of a snapshot: counts, distributions, five masked examples, warnings and the difference with its parent. No rows, no URLs.",
+    "inputSchema": {
+      "properties": {
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_id"
+      ],
+      "title": "get_snapshotArguments",
+      "type": "object"
+    },
+    "name": "get_snapshot"
+  },
+  {
+    "description": "List recent snapshots (id, number, status, rows, fingerprint). Filter by source, status or purpose.",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "default": 50,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purpose"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        }
+      },
+      "title": "list_snapshotsArguments",
+      "type": "object"
+    },
+    "name": "list_snapshots"
+  },
+  {
+    "description": "List the destinations an admin has configured (Brevo, Resend, S3 bucket, pull-by-grant), with accepted key types and whether a human must approve.",
+    "inputSchema": {
+      "properties": {},
+      "title": "list_destinationsArguments",
+      "type": "object"
+    },
+    "name": "list_destinations"
+  },
+  {
+    "description": "Ask to deliver a sealed snapshot to a configured destination under a list name. Creates an approval request for a human (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
+    "inputSchema": {
+      "properties": {
+        "destination": {
+          "title": "Destination",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idempotency Key"
+        },
+        "list_name": {
+          "title": "List Name",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "destination",
+        "list_name"
+      ],
+      "title": "deliver_snapshotArguments",
+      "type": "object"
+    },
+    "name": "deliver_snapshot"
+  },
+  {
+    "description": "Status of a delivery: pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision.",
+    "inputSchema": {
+      "properties": {
+        "delivery_id": {
+          "title": "Delivery Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivery_id"
+      ],
+      "title": "get_deliveryArguments",
+      "type": "object"
+    },
+    "name": "get_delivery"
+  }
+]

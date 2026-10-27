@@ -1,0 +1,31 @@
+[project]
+name = "sealpod-core"
+version = "0.1.0"
+description = "Sealpod server core: models, crypto, storage, catalog, SQL validation, adapters, services"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = [
+  "sealpod[all]",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "psycopg[binary,pool]>=3.2",
+  "alembic>=1.14",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "cryptography>=43.0",
+  "argon2-cffi>=23.1",
+  "boto3>=1.35",
+  "sqlglot>=25.0",
+  "pyarrow>=17.0",
+  "phonenumbers>=8.13",
+  "procrastinate>=3.0",
+  "pyyaml>=6.0",
+  "httpx>=0.27",
+  "aiosmtplib>=3.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sealpod_core"]

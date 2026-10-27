@@ -1,0 +1,92 @@
+{
+  "sealpod_manifest_version": "1.0",
+  "snapshot_id": "00000000-0000-4000-8000-000000000001",
+  "snapshot_number": 1,
+  "workspace_id": "00000000-0000-4000-8000-0000000000aa",
+  "parent_id": null,
+  "derivation": null,
+  "created_at": "2026-10-27T10:00:00+00:00",
+  "sealed_at": "2026-10-27T10:00:05+00:00",
+  "asof": "2026-10-27T10:00:00+00:00",
+  "executed_at": "2026-10-27T10:00:01+00:00",
+  "source": {
+    "id": "00000000-0000-4000-8000-0000000000bb",
+    "slug": "demo",
+    "type": "postgres",
+    "query_language": "sql",
+    "adapter_version": "1",
+    "template": "fanalists"
+  },
+  "catalog": {
+    "template": "fanalists",
+    "version": 1,
+    "id": "00000000-0000-4000-8000-0000000000cc"
+  },
+  "purpose": "marketing",
+  "query": {
+    "language": "sql",
+    "text": "SELECT email, first_name, country FROM marketing_contacts WHERE {{segment:active_fan}}",
+    "resolved": "SELECT email, first_name, country FROM sealpod.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T10:00:00+00:00' AS TIMESTAMPTZ) - INTERVAL '365 DAYS')",
+    "sha256": "dc676b42859915c826f8bbaef6511998f7aedbd6e332565faeda17fc33ec6320",
+    "parameters": {
+      "asof": "2026-10-27T10:00:00+00:00"
+    }
+  },
+  "key": {
+    "column": "email",
+    "type": "email",
+    "normalization": "email-v1",
+    "default_country": null
+  },
+  "dedupe": {
+    "rule": "first-row-wins",
+    "on": "normalized_key"
+  },
+  "schema": {
+    "columns": [
+      {
+        "name": "email",
+        "type": "string",
+        "db_type": "text"
+      },
+      {
+        "name": "first_name",
+        "type": "string",
+        "db_type": "text"
+      },
+      {
+        "name": "country",
+        "type": "string",
+        "db_type": "text"
+      }
+    ]
+  },
+  "rows": {
+    "count": 5,
+    "source_rows": 5,
+    "invalid": 1,
+    "duplicates": 0
+  },
+  "files": [
+    {
+      "path": "data/part-00000.parquet",
+      "format": "parquet",
+      "sha256": "4040f8efa795a2aa7ca6bd311b03c0c3e323124cd42385fcdf2f074e9d8ab44d",
+      "size": 1105,
+      "rows": 4
+    }
+  ],
+  "membership_index": {
+    "path": "membership.bin",
+    "algorithm": "hmac-sha256",
+    "entries": 4,
+    "sha256": "624ddb0489318b4ba2a7e4e97b92302f5d748856fd78cfcb760839f16ac6faee"
+  },
+  "retention": {
+    "ttl_days": 7,
+    "expires_at": "2026-11-03T10:00:00+00:00"
+  },
+  "warnings": [
+    "1 of 5 rows (20.0%) have an invalid key and were dropped — with a non-ASCII dash"
+  ]
+}
