@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 20% 98%;
+    --foreground: 200 30% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 200 30% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 200 30% 12%;
+    --primary: 194 66% 18%;
+    --primary-foreground: 40 30% 97%;
+    --secondary: 196 20% 94%;
+    --secondary-foreground: 200 30% 16%;
+    --muted: 200 14% 95%;
+    --muted-foreground: 200 10% 42%;
+    --accent: 196 25% 92%;
+    --accent-foreground: 200 30% 14%;
+    --destructive: 0 68% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 200 14% 88%;
+    --input: 200 14% 84%;
+    --ring: 194 50% 35%;
+    --radius: 0.5rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    @apply font-mono;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer components {
+  .page-gutter {
+    @apply px-4 md:px-6 lg:px-8;
+  }
+
+  .data-table {
+    @apply w-full text-sm;
+  }
+  .data-table th {
+    @apply h-9 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground;
+  }
+  .data-table td {
+    @apply px-3 py-2 align-middle;
+  }
+  .data-table tbody tr {
+    @apply border-t border-border;
+  }
+  .data-table tbody tr:hover {
+    @apply bg-muted/50;
+  }
+}

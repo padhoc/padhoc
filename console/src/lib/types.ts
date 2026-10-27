@@ -1,0 +1,497 @@
+/** Response shapes of the Sealpod API as observed from the live server and the `*_view` functions. */
+
+export type Role = "owner" | "admin" | "approver" | "viewer";
+export type KeyType = "email" | "phone" | "id";
+export type TokenKind = "agent" | "service" | "admin";
+export type SnapshotStatus = "queued" | "running" | "sealed" | "failed" | "expired";
+export type DeliveryStatus =
+  | "pending_approval"
+  | "approved"
+  | "queued"
+  | "delivering"
+  | "delivered"
+  | "failed"
+  | "rejected"
+  | "expired";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "superseded";
+export type DestinationType = "brevo" | "resend" | "s3" | "pull";
+export type ChannelType = "slack" | "webhook";
+export type NotificationType =
+  | "approval_requested"
+  | "delivery_delivered"
+  | "delivery_failed"
+  | "snapshot_failed"
+  | "snapshot_expiring"
+  | "deletion_request_completed";
+
+export const NOTIFICATION_TYPES: NotificationType[] = [
+  "approval_requested",
+  "delivery_delivered",
+  "delivery_failed",
+  "snapshot_failed",
+  "snapshot_expiring",
+  "deletion_request_completed",
+];
+
+export const ROLES: Role[] = ["owner", "admin", "approver", "viewer"];
+export const KEY_TYPES: KeyType[] = ["email", "phone", "id"];
+
+export interface AuthStatus {
+  needs_setup: boolean;
+  email_enabled: boolean;
+  version: string;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  has_password: boolean;
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  slug: string;
+  name: string;
+  role: Role;
+}
+
+export interface Me {
+  kind: "user";
+  user: User;
+  workspaces: WorkspaceSummary[];
+}
+
+export interface Policy {
+  default_ttl_days: number;
+  max_ttl_days: number;
+  k_anonymity: number;
+  audit_retention_days: number;
+  rate_limit_previews_per_hour: number;
+  rate_limit_snapshots_per_hour: number;
+  default_max_rows: number;
+}
+
+export type PolicyKey = keyof Policy;
+
+export interface Workspace {
+  id: string;
+  slug: string;
+  name: string;
+  settings: Partial<Policy>;
+  policy: Policy;
+  role: Role;
+  created_at: string;
+}
+
+export interface PublicKey {
+  algorithm: string;
+  public_key: string;
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  name: string;
+  role: Role;
+  since: string;
+}
+
+export interface ApiToken {
+  id: string;
+  kind: TokenKind;
+  name: string;
+  prefix: string;
+  scopes: { source_ids?: string[]; purposes?: string[] } & Record<string, unknown>;
+  destination_id: string | null;
+  created_at: string;
+  expires_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreatedToken extends ApiToken {
+  token: string;
+  note?: string;
+}
+
+export interface Purpose {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+}
+
+export interface AuditEvent {
+  id: number;
+  at: string;
+  actor_type: "user" | "token" | "system";
+  actor_id: string | null;
+  actor_label: string | null;
+  action: string;
+  object_type: string | null;
+  object_id: string | null;
+  details: unknown;
+  ip: string | null;
+}
+
+export interface AuditPage {
+  items: AuditEvent[];
+  next_before_id: number | null;
+}
+
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  link: string | null;
+  snapshot_id: string | null;
+  delivery_id: string | null;
+  approval_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface Inbox {
+  unread: number;
+  pending_approvals: number;
+  items: Notification[];
+}
+
+export interface NotificationPreferences {
+  preferences: Record<string, string[]>;
+  email_enabled?: boolean;
+}
+
+export interface Channel {
+  id: string;
+  type: ChannelType;
+  name: string;
+  config: { url?: string; has_secret?: boolean } & Record<string, unknown>;
+  types: string[] | null;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface CatalogColumn {
+  name: string;
+  type: string;
+  description?: string;
+  pii: boolean;
+  exportable: boolean;
+  nullable?: boolean;
+  allowed_values?: string[] | null;
+}
+
+export interface CatalogRelation {
+  to: string;
+  join_on: string;
+  description?: string;
+}
+
+export interface CatalogDataset {
+  name: string;
+  description?: string;
+  grain?: string;
+  purposes?: string[];
+  columns: CatalogColumn[];
+  relations?: CatalogRelation[];
+}
+
+export interface CatalogSegment {
+  slug: string;
+  name: string;
+  description?: string;
+  datasets?: string[];
+  sql?: string;
+}
+
+export interface CatalogGlossaryEntry {
+  term: string;
+  definition: string;
+}
+
+export interface CatalogExampleQuery {
+  name: string;
+  purpose?: string;
+  query: string;
+  description?: string;
+}
+
+export interface Catalog {
+  name?: string;
+  description?: string;
+  datasets: CatalogDataset[];
+  segments?: CatalogSegment[];
+  glossary?: CatalogGlossaryEntry[];
+  example_queries?: CatalogExampleQuery[];
+}
+
+export interface CatalogVersion {
+  id: string;
+  template_id: string;
+  version: number;
+  status: "draft" | "published" | string;
+  notes: string | null;
+  created_at: string;
+  published_at: string | null;
+  datasets: string[];
+}
+
+export interface CatalogVersionDetail extends CatalogVersion {
+  catalog: Catalog;
+  yaml: string;
+}
+
+export interface Template {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  views_schema: string;
+  views_sql: string | null;
+  published_version: number | null;
+  created_at: string;
+}
+
+export interface TemplateDetail extends Template {
+  versions: CatalogVersion[];
+}
+
+export interface ConnectionMeta {
+  host: string;
+  port: number;
+  user: string;
+  dbname: string;
+  sslmode: string;
+}
+
+export interface ConnectionBody extends ConnectionMeta {
+  password?: string;
+}
+
+export interface Source {
+  id: string;
+  slug: string;
+  name: string;
+  type: string;
+  template_id: string;
+  template_slug: string | null;
+  connection: ConnectionMeta;
+  key_column: string;
+  key_type: KeyType;
+  default_country: string | null;
+  max_rows: number;
+  statement_timeout_ms: number;
+  default_ttl_days: number;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  server_version?: string;
+  user?: string;
+  transaction_read_only?: boolean;
+  has_sealpod_schema?: boolean;
+  can_write_temp?: boolean;
+  error?: string;
+  [key: string]: unknown;
+}
+
+export interface SourceDescription {
+  source: { id: string; slug: string; name: string; type: string; query_language: string };
+  key: { column: string; type: KeyType; default_country: string | null };
+  limits: { max_rows: number; default_ttl_days: number };
+  catalog_version: number | null;
+  catalog: Catalog | null;
+  how_to_query: string;
+}
+
+export interface AutoApproveRule {
+  purpose: string;
+  max_rows: number;
+}
+
+export interface Destination {
+  id: string;
+  slug: string;
+  name: string;
+  type: DestinationType;
+  accepted_key_types: KeyType[];
+  requires_approval: boolean;
+  auto_approve: AutoApproveRule[];
+  attribute_mapping: Record<string, string>;
+  enabled: boolean;
+  config: Record<string, unknown>;
+  has_credentials?: boolean;
+  created_at?: string;
+}
+
+export interface DestinationRef {
+  id: string;
+  slug: string;
+  name: string;
+  type: DestinationType;
+}
+
+export interface SnapshotRows {
+  count: number;
+  source_rows: number;
+  invalid: number;
+  duplicates: number;
+  invalid_reasons?: Record<string, number>;
+}
+
+export interface DistributionValue {
+  value: string | null;
+  count: number;
+}
+
+export type Distribution =
+  | { values: DistributionValue[]; distinct: number; nulls?: number; other: number; high_cardinality?: false }
+  | { high_cardinality: true; nulls?: number };
+
+export interface SnapshotDiff {
+  parent_id: string;
+  added: number;
+  removed: number;
+  unchanged: number;
+}
+
+export interface SnapshotReport {
+  rows: SnapshotRows;
+  columns: string[];
+  warnings: string[];
+  suppressed: boolean;
+  suppressed_reason?: string;
+  based_on_sample: boolean;
+  distributions: Record<string, Distribution>;
+  examples: Record<string, string | number | null>[];
+  diff?: SnapshotDiff;
+}
+
+export interface Derivation {
+  type: string;
+  reason?: string;
+  request_id?: string;
+  requested_keys?: number;
+  [key: string]: unknown;
+}
+
+export interface SnapshotSummary {
+  id: string;
+  number: number;
+  status: SnapshotStatus;
+  source_id: string;
+  purpose: string;
+  parent_id: string | null;
+  row_count: number | null;
+  fingerprint: string | null;
+  created_at: string;
+  sealed_at: string | null;
+  expires_at: string | null;
+  key_type: KeyType;
+  derivation: Derivation | null;
+  superseded_by_id: string | null;
+}
+
+export interface Snapshot {
+  id: string;
+  number: number;
+  status: SnapshotStatus;
+  source: { id: string; slug: string; name: string } | null;
+  purpose: string;
+  parent_id: string | null;
+  superseded_by_id: string | null;
+  key: { column: string; type: KeyType };
+  query: string;
+  resolved_query: string | null;
+  asof: string;
+  catalog_version_id: string | null;
+  rows: SnapshotRows | null;
+  columns: string[];
+  fingerprint: string | null;
+  report: SnapshotReport | null;
+  warnings: string[];
+  derivation: Derivation | null;
+  ttl_days: number;
+  created_at: string;
+  sealed_at: string | null;
+  expires_at: string | null;
+  data_deleted_at: string | null;
+  error: string | null;
+  manifest?: Record<string, unknown>;
+  signature?: Record<string, unknown>;
+  deliveries?: Delivery[];
+  children?: SnapshotSummary[];
+}
+
+export interface Approval {
+  id: string;
+  delivery_id: string;
+  snapshot_id: string;
+  destination_id: string;
+  fingerprint: string;
+  status: ApprovalStatus;
+  auto: boolean;
+  inherited_from_id: string | null;
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface Delivery {
+  id: string;
+  snapshot_id: string;
+  snapshot_number: number;
+  destination: DestinationRef;
+  list_name: string;
+  purpose: string;
+  status: DeliveryStatus;
+  approval: Approval | null;
+  result: unknown;
+  error: string | null;
+  created_at: string;
+  delivered_at: string | null;
+}
+
+export interface ApprovalDetail {
+  approval: Approval;
+  delivery: Delivery;
+  snapshot: Snapshot;
+  parent: SnapshotSummary | null;
+  destination: Destination;
+}
+
+export interface DeletionMatch {
+  action: string;
+  number: number;
+  status: SnapshotStatus;
+  delivered: boolean;
+  snapshot_id: string;
+}
+
+export interface DeletionRequest {
+  id: string;
+  key_type: KeyType;
+  masked_key: string;
+  status: string;
+  matches: DeletionMatch[] | null;
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface ListResponse<T> {
+  items: T[];
+}
+
+export interface WorkspaceUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+}
