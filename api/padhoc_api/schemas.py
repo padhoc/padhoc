@@ -1,0 +1,227 @@
+"""Request bodies. Responses are plain dicts built by the services (one shape for REST and MCP)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- auth ---------------------------------------------------------------------------------------
+
+
+class SetupRequest(Strict):
+    token: str
+    email: str
+    name: str = ""
+    password: str
+    workspace_name: str = "My workspace"
+
+
+class LoginRequest(Strict):
+    email: str
+    password: str
+
+
+class MagicLinkRequest(Strict):
+    email: str
+
+
+class MagicLinkConsume(Strict):
+    token: str
+
+
+class ChangePasswordRequest(Strict):
+    current_password: str
+    new_password: str
+
+
+# --- workspace ----------------------------------------------------------------------------------
+
+
+class WorkspaceCreate(Strict):
+    name: str = Field(min_length=1, max_length=200)
+    slug: str | None = None
+
+
+class WorkspaceUpdate(Strict):
+    name: str | None = None
+    settings: dict[str, int | None] | None = None
+
+
+class MemberAdd(Strict):
+    email: str
+    name: str = ""
+    role: Literal["owner", "admin", "approver", "viewer"] = "viewer"
+    password: str | None = Field(
+        default=None, description="Set an initial password; otherwise the user needs a magic link"
+    )
+
+
+class MemberRole(Strict):
+    role: Literal["owner", "admin", "approver", "viewer"]
+
+
+class TokenCreate(Strict):
+    kind: Literal["agent", "service", "admin"]
+    name: str = Field(min_length=1, max_length=200)
+    source_ids: list[str] | None = None
+    purposes: list[str] | None = None
+    destination_id: str | None = None
+    expires_at: datetime | None = None
+
+
+class PurposeCreate(Strict):
+    slug: str
+    name: str
+    description: str | None = None
+
+
+# --- sources ------------------------------------------------------------------------------------
+
+
+class TemplateCreate(Strict):
+    name: str
+    slug: str | None = None
+    description: str | None = None
+    views_schema: str = "padhoc"
+    views_sql: str | None = None
+
+
+class TemplateUpdate(Strict):
+    name: str | None = None
+    description: str | None = None
+    views_sql: str | None = None
+
+
+class CatalogDraftCreate(Strict):
+    catalog: dict[str, Any] | None = None
+    yaml: str | None = None
+    notes: str | None = None
+    from_source_id: str | None = Field(
+        default=None, description="Introspect this source instead of supplying a catalog"
+    )
+
+
+class CatalogDraftUpdate(Strict):
+    catalog: dict[str, Any] | None = None
+    yaml: str | None = None
+    notes: str | None = None
+
+
+class ConnectionBody(Strict):
+    host: str
+    port: int = 5432
+    dbname: str
+    user: str
+    password: str = ""
+    sslmode: str = "prefer"
+    options: dict[str, str] = Field(default_factory=dict)
+
+
+class SourceCreate(Strict):
+    template_id: str
+    name: str
+    slug: str | None = None
+    connection: ConnectionBody
+    key_column: str
+    key_type: Literal["email", "phone", "id"]
+    default_country: str | None = None
+    max_rows: int | None = None
+    statement_timeout_ms: int | None = None
+    default_ttl_days: int | None = None
+
+
+class SourceUpdate(Strict):
+    name: str | None = None
+    connection: ConnectionBody | None = None
+    key_column: str | None = None
+    key_type: Literal["email", "phone", "id"] | None = None
+    default_country: str | None = None
+    max_rows: int | None = None
+    statement_timeout_ms: int | None = None
+    default_ttl_days: int | None = None
+    enabled: bool | None = None
+
+
+class ConnectionTest(Strict):
+    connection: ConnectionBody
+    statement_timeout_ms: int = 10_000
+
+
+# --- agent --------------------------------------------------------------------------------------
+
+
+class PreviewRequest(Strict):
+    source_id: str = Field(description="Source id or slug")
+    query: str
+    purpose: str
+
+
+class SnapshotCreate(Strict):
+    source_id: str
+    query: str
+    purpose: str
+    ttl_days: int | None = None
+    parent_id: str | None = None
+
+
+class DeliveryCreate(Strict):
+    snapshot_id: str
+    destination: str = Field(description="Destination id or slug")
+    list_name: str
+
+
+class DecisionBody(Strict):
+    comment: str | None = None
+
+
+# --- admin --------------------------------------------------------------------------------------
+
+
+class DestinationCreate(Strict):
+    name: str
+    slug: str | None = None
+    type: Literal["brevo", "resend", "s3", "pull"]
+    config: dict[str, Any] = Field(default_factory=dict)
+    credentials: dict[str, Any] | None = None
+    accepted_key_types: list[Literal["email", "phone", "id"]] | None = None
+    attribute_mapping: dict[str, str] | None = None
+    auto_approve: list[dict[str, Any]] | None = None
+
+
+class DestinationUpdate(Strict):
+    name: str | None = None
+    config: dict[str, Any] | None = None
+    credentials: dict[str, Any] | None = None
+    accepted_key_types: list[Literal["email", "phone", "id"]] | None = None
+    attribute_mapping: dict[str, str] | None = None
+    auto_approve: list[dict[str, Any]] | None = None
+    enabled: bool | None = None
+
+
+class ChannelCreate(Strict):
+    type: Literal["slack", "webhook"]
+    name: str = ""
+    url: str
+    secret: str | None = None
+    types: list[str] | None = None
+
+
+class PreferencesUpdate(Strict):
+    preferences: dict[str, list[str]]
+
+
+class MarkReadBody(Strict):
+    ids: list[str] | None = None
+
+
+class DeletionRequestCreate(Strict):
+    key: str
+    key_type: Literal["email", "phone", "id"]
+    default_country: str | None = None

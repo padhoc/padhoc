@@ -3,7 +3,7 @@
 (() => {
   let theme = "system";
   try {
-    theme = window.localStorage.getItem("sealpod-theme") || "system";
+    theme = window.localStorage.getItem("padhoc-theme") || "system";
   } catch (_) {
     /* storage may be blocked */
   }

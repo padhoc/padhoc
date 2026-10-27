@@ -12,7 +12,7 @@ labels: bug
 Steps, the query or request (without personal data), and the error code / message.
 
 **Environment**
-- Sealpod version / image tag:
+- Padhoc version / image tag:
 - How it runs (compose, DigitalOcean, other):
 - Postgres version of the source and of the metadata database:
 - Object storage provider:

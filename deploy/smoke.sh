@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 COMPOSE="docker compose -f deploy/docker-compose.yml"
-PORT="${SEALPOD_PORT:-8000}"
-export SEALPOD_BASE_URL="${SEALPOD_BASE_URL:-http://localhost:${PORT}}"
-export SEALPOD_S3_PUBLIC_ENDPOINT="${SEALPOD_S3_PUBLIC_ENDPOINT:-http://localhost:${SEALPOD_STORAGE_PORT:-9000}}"
+PORT="${PADHOC_PORT:-8000}"
+export PADHOC_BASE_URL="${PADHOC_BASE_URL:-http://localhost:${PORT}}"
+export PADHOC_S3_PUBLIC_ENDPOINT="${PADHOC_S3_PUBLIC_ENDPOINT:-http://localhost:${PADHOC_STORAGE_PORT:-9000}}"
 
 $COMPOSE up -d --build
 echo "waiting for the API..."
@@ -16,8 +16,8 @@ done
 curl -fsS http://localhost:${PORT}/readyz
 
 SEED_OUTPUT=$($COMPOSE run --rm seed 2>&1 | tee /dev/stderr)
-AGENT_TOKEN=$(echo "$SEED_OUTPUT" | sed -n 's/.*agent token:[[:space:]]*\(sp_agent_[A-Za-z0-9]*\).*/\1/p' | tail -1)
-SERVICE_TOKEN=$(echo "$SEED_OUTPUT" | sed -n 's/.*service token:[[:space:]]*\(sp_service_[A-Za-z0-9]*\).*/\1/p' | tail -1)
+AGENT_TOKEN=$(echo "$SEED_OUTPUT" | sed -n 's/.*agent token:[[:space:]]*\(ph_agent_[A-Za-z0-9]*\).*/\1/p' | tail -1)
+SERVICE_TOKEN=$(echo "$SEED_OUTPUT" | sed -n 's/.*service token:[[:space:]]*\(ph_service_[A-Za-z0-9]*\).*/\1/p' | tail -1)
 if [[ -z "$AGENT_TOKEN" || -z "$SERVICE_TOKEN" ]]; then
   echo "could not read tokens from the seed output (already seeded? revoke the demo tokens and retry)" >&2
   exit 1

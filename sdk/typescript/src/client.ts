@@ -1,5 +1,5 @@
 /**
- * HTTP client for the Sealpod REST API.
+ * HTTP client for the Padhoc REST API.
  *
  * Two audiences use it:
  *
@@ -13,14 +13,14 @@
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hexEncode } from "./encoding.js";
-import { ApiError, SealpodError, VerificationError } from "./errors.js";
+import { ApiError, PadhocError, VerificationError } from "./errors.js";
 import type { Manifest } from "./manifest.js";
 import { nodeRuntime } from "./node-runtime.js";
 import { type SignatureDocument, verifySignature } from "./signing.js";
 import { safeJoin } from "./verify.js";
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
-export const USER_AGENT = "sealpod-typescript-sdk/0.1";
+export const USER_AGENT = "padhoc-typescript-sdk/0.1";
 
 export type JsonObject = Record<string, unknown>;
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
@@ -96,7 +96,7 @@ function segment(value: string): string {
   return encodeURIComponent(value);
 }
 
-/** Client for one Sealpod base URL and token. Use one instance per token. */
+/** Client for one Padhoc base URL and token. Use one instance per token. */
 export class Client {
   readonly baseUrl: string;
   readonly timeoutMs: number;
@@ -119,7 +119,7 @@ export class Client {
   private get fetchFn(): typeof fetch {
     const impl = this.fetchImpl ?? globalThis.fetch;
     if (typeof impl !== "function") {
-      throw new SealpodError("fetch is not available; pass one via the `fetch` option");
+      throw new PadhocError("fetch is not available; pass one via the `fetch` option");
     }
     return impl;
   }
@@ -154,7 +154,7 @@ export class Client {
       .then((me) => {
         const id = me?.workspace?.id;
         if (id === undefined || id === null) {
-          throw new SealpodError("GET /me did not return a workspace id; pass workspaceId explicitly");
+          throw new PadhocError("GET /me did not return a workspace id; pass workspaceId explicitly");
         }
         return String(id);
       })
@@ -274,7 +274,7 @@ export class Client {
       if (timer !== undefined) clearTimeout(timer);
       timer = setTimeout(
         () =>
-          controller.abort(new SealpodError(`download timed out after ${this.timeoutMs} ms of inactivity`)),
+          controller.abort(new PadhocError(`download timed out after ${this.timeoutMs} ms of inactivity`)),
         this.timeoutMs,
       );
     };

@@ -1,4 +1,4 @@
-/** Response shapes of the Sealpod API as observed from the live server and the `*_view` functions. */
+/** Response shapes of the Padhoc API as observed from the live server and the `*_view` functions. */
 
 export type Role = "owner" | "admin" | "approver" | "viewer";
 export type KeyType = "email" | "phone" | "id";
@@ -294,7 +294,7 @@ export interface ConnectionTestResult {
   server_version?: string;
   user?: string;
   transaction_read_only?: boolean;
-  has_sealpod_schema?: boolean;
+  has_padhoc_schema?: boolean;
   can_write_temp?: boolean;
   error?: string;
   [key: string]: unknown;

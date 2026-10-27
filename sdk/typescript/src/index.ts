@@ -1,8 +1,8 @@
 /**
- * Sealpod SDK: verify and fetch sealed snapshots.
+ * Padhoc SDK: verify and fetch sealed snapshots.
  *
  * `canonical`, `signing`, `keys` and `membership` are the reference implementation of the open
- * snapshot spec in `spec/`. They have no dependency on the Sealpod server and run in browsers as
+ * snapshot spec in `spec/`. They have no dependency on the Padhoc server and run in browsers as
  * well as Node. `verifySnapshotDir` and `fetchSnapshot` read and write files and need Node 20+.
  */
 
@@ -42,7 +42,7 @@ export {
   utf8Decode,
   utf8Encode,
 } from "./encoding.js";
-export { ApiError, FormatError, SealpodError, VerificationError } from "./errors.js";
+export { ApiError, FormatError, PadhocError, VerificationError } from "./errors.js";
 export {
   KeyType,
   maskKey,

@@ -1,10 +1,10 @@
 /** Errors thrown by the SDK. */
 
 /** Base class for all SDK errors. */
-export class SealpodError extends Error {
+export class PadhocError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
-    this.name = "SealpodError";
+    this.name = "PadhocError";
   }
 }
 
@@ -12,7 +12,7 @@ export class SealpodError extends Error {
  * A hash, fingerprint or signature did not match, or a snapshot references data it should not.
  * Nothing was returned.
  */
-export class VerificationError extends SealpodError {
+export class VerificationError extends PadhocError {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "VerificationError";
@@ -24,15 +24,15 @@ export class VerificationError extends SealpodError {
  * wrong length, a manifest contains floats, base64 is malformed. The Python SDK raises
  * `ValueError` in these cases.
  */
-export class FormatError extends SealpodError {
+export class FormatError extends PadhocError {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "FormatError";
   }
 }
 
-/** The Sealpod API returned an error response (`{"error": {"code", "message", "details"}}`). */
-export class ApiError extends SealpodError {
+/** The Padhoc API returned an error response (`{"error": {"code", "message", "details"}}`). */
+export class ApiError extends PadhocError {
   readonly status: number;
   readonly code: string;
   readonly details: unknown;

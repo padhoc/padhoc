@@ -11,7 +11,7 @@ Apache consumers.
 
 ## Decision
 
-The reference implementation of every spec primitive is the `sealpod` Python package in
+The reference implementation of every spec primitive is the `padhoc` Python package in
 `sdk/python` (Apache-2.0). The AGPL server depends on it and never reimplements any of it. The
 TypeScript SDK is a second implementation held to the same fixtures (`spec/fixtures`), which
 CI regenerates and checks for drift.

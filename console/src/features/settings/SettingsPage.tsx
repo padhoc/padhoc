@@ -100,7 +100,7 @@ export function SettingsPage() {
               An agent connects through MCP with an agent token and reads the published catalog of a source.
             </li>
             <li>
-              It previews a SQL question, then asks for a snapshot. Sealpod runs it read-only and freezes the
+              It previews a SQL question, then asks for a snapshot. Padhoc runs it read-only and freezes the
               result as Parquet plus a signed manifest with a fingerprint.
             </li>
             <li>
@@ -108,7 +108,7 @@ export function SettingsPage() {
               auto-approves it, a human reviews the report here and approves or rejects.
             </li>
             <li>
-              Sealpod delivers (Brevo, Resend, S3) or lets a consumer pull via a grant. Every step is
+              Padhoc delivers (Brevo, Resend, S3) or lets a consumer pull via a grant. Every step is
               audit-logged; deletion requests remove keys from sealed data.
             </li>
           </ol>

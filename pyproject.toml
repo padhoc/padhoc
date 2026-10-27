@@ -1,7 +1,7 @@
 [project]
-name = "sealpod-monorepo"
+name = "padhoc-monorepo"
 version = "0.1.0"
-description = "Sealpod — sealed snapshots for agents (monorepo root; not published)"
+description = "Padhoc — sealed snapshots for agents (monorepo root; not published)"
 requires-python = ">=3.12"
 dependencies = []
 
@@ -12,10 +12,10 @@ package = false
 members = ["sdk/python", "core", "api", "worker"]
 
 [tool.uv.sources]
-sealpod = { workspace = true }
-sealpod-core = { workspace = true }
-sealpod-api = { workspace = true }
-sealpod-worker = { workspace = true }
+padhoc = { workspace = true }
+padhoc-core = { workspace = true }
+padhoc-api = { workspace = true }
+padhoc-worker = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -26,10 +26,10 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.13",
   "pre-commit>=4.0",
-  "sealpod",
-  "sealpod-core",
-  "sealpod-api",
-  "sealpod-worker",
+  "padhoc",
+  "padhoc-core",
+  "padhoc-api",
+  "padhoc-worker",
   "types-pyyaml>=6.0.12.20260906",
 ]
 
@@ -37,7 +37,7 @@ dev = [
 line-length = 100
 target-version = "py312"
 src = ["api", "core", "worker", "sdk/python"]
-extend-exclude = ["console", "sdk/typescript", "core/sealpod_core/db/migrations/versions"]
+extend-exclude = ["console", "sdk/typescript", "core/padhoc_core/db/migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "ASYNC", "S", "T20", "PTH", "ERA", "PL", "TRY", "PERF"]
@@ -66,7 +66,7 @@ ignore = [
 "spec/fixtures/**" = ["T20", "S"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["sealpod", "sealpod_core", "sealpod_api", "sealpod_worker"]
+known-first-party = ["padhoc", "padhoc_core", "padhoc_api", "padhoc_worker"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -84,4 +84,4 @@ ignore_missing_imports = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 testpaths = ["sdk/python/tests", "core/tests", "api/tests", "worker/tests"]
-markers = ["db: needs SEALPOD_TEST_DATABASE_URL", "s3: needs SEALPOD_TEST_S3_ENDPOINT"]
+markers = ["db: needs PADHOC_TEST_DATABASE_URL", "s3: needs PADHOC_TEST_S3_ENDPOINT"]

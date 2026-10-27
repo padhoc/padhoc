@@ -72,10 +72,10 @@ jobs:
         with:
           context: .
           load: true
-          tags: sealpod:scan
+          tags: padhoc:scan
       - uses: aquasecurity/trivy-action@0.28.0
         with:
-          image-ref: sealpod:scan
+          image-ref: padhoc:scan
           format: sarif
           output: trivy.sarif
           severity: HIGH,CRITICAL

@@ -49,13 +49,13 @@ export function readVectors(): Vectors {
 
 /** Copy the fixture directory into a fresh temp dir so tests can tamper with it. */
 export async function copyFixtureDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "sealpod-sdk-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "padhoc-sdk-"));
   await cp(FIXTURES, dir, { recursive: true });
   return dir;
 }
 
 export async function makeTempDir(): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), "sealpod-sdk-"));
+  return mkdtemp(path.join(os.tmpdir(), "padhoc-sdk-"));
 }
 
 export async function removeDir(dir: string | undefined): Promise<void> {

@@ -7,7 +7,7 @@ everything else in the snapshot is referenced from it by path and SHA-256.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `sealpod_manifest_version` | string | `"1.0"`. Major bumps are incompatible, minor bumps add optional fields. |
+| `padhoc_manifest_version` | string | `"1.0"`. Major bumps are incompatible, minor bumps add optional fields. |
 | `snapshot_id` | string (UUID) | Globally unique id. |
 | `snapshot_number` | integer | Human-friendly number, unique per workspace. |
 | `workspace_id` | string (UUID) | Owning workspace; also the key namespace. |

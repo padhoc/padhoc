@@ -4,7 +4,7 @@ export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
 /** Shared with public/theme-init.js, which applies the theme before first paint. */
-export const THEME_STORAGE_KEY = "sealpod-theme";
+export const THEME_STORAGE_KEY = "padhoc-theme";
 
 interface ThemeContextValue {
   theme: ThemePreference;

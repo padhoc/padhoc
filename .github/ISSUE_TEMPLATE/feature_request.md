@@ -8,7 +8,7 @@ labels: enhancement
 What are you trying to do, and what stops you today?
 
 **Proposed change**
-What should Sealpod do differently? If it touches the snapshot spec, say so: spec changes go
+What should Padhoc do differently? If it touches the snapshot spec, say so: spec changes go
 through an ADR in `docs/decisions/`.
 
 **Alternatives considered**

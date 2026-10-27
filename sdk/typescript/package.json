@@ -1,7 +1,7 @@
 {
-  "name": "@sealpod/sdk",
+  "name": "@padhoc/sdk",
   "version": "0.1.0",
-  "description": "Sealpod SDK: fetch and verify sealed snapshots, and the snapshot spec primitives (canonical JSON, fingerprint, Ed25519 signature, key normalization, membership index)",
+  "description": "Padhoc SDK: fetch and verify sealed snapshots, and the snapshot spec primitives (canonical JSON, fingerprint, Ed25519 signature, key normalization, membership index)",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -48,7 +48,7 @@
     "prepublishOnly": "npm run typecheck && npm run check && npm test && npm run build"
   },
   "keywords": [
-    "sealpod",
+    "padhoc",
     "snapshot",
     "provenance",
     "parquet",
@@ -58,10 +58,10 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/sealpod/sealpod",
+    "url": "https://github.com/padhoc/padhoc",
     "directory": "sdk/typescript"
   },
-  "homepage": "https://github.com/sealpod/sealpod/tree/main/sdk/typescript",
+  "homepage": "https://github.com/padhoc/padhoc/tree/main/sdk/typescript",
   "dependencies": {
     "@noble/ed25519": "^3.2.0",
     "@noble/hashes": "^2.4.0",

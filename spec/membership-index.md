@@ -20,7 +20,7 @@ makes it possible to compare two snapshots without reading either.
   workspace meaningless at once.
 - **Lookup** is a binary search: `O(log n)`.
 - **Diff** of two indexes of the same workspace is a linear merge: the number of entries only
-  in A (`added`) and only in B (`removed`). Sealpod reports this for a child relative to its
+  in A (`added`) and only in B (`removed`). Padhoc reports this for a child relative to its
   parent, and can compute it for any pair.
 - **Deletion requests** search the HMAC of the requested key across all indexes of a
   workspace. The server derives children without the key for active, undelivered snapshots

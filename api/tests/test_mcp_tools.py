@@ -8,13 +8,13 @@ import json
 import os
 from pathlib import Path
 
-from sealpod_api.mcp_server import SealpodMCP
+from padhoc_api.mcp_server import PadhocMCP
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "mcp_tools.json"
 
 
 async def test_tool_manifest_matches_snapshot() -> None:
-    mcp = SealpodMCP(database=None, settings=None, jobs=None)  # type: ignore[arg-type]
+    mcp = PadhocMCP(database=None, settings=None, jobs=None)  # type: ignore[arg-type]
     manifest = await mcp.tool_manifest()
     rendered = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     if os.environ.get("UPDATE_SNAPSHOTS") or not SNAPSHOT.exists():

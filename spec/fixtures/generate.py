@@ -15,14 +15,14 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from sealpod.canonical import canonical_json, fingerprint
-from sealpod.keys import KeyType, normalize_key
-from sealpod.membership import MembershipIndex, membership_hmac
-from sealpod.signing import sign_manifest
+from padhoc.canonical import canonical_json, fingerprint
+from padhoc.keys import KeyType, normalize_key
+from padhoc.membership import MembershipIndex, membership_hmac
+from padhoc.signing import sign_manifest
 
 OUT = Path(__file__).parent / "v1"
 SEED = bytes(range(32))  # fixed private key seed: fixtures are test vectors, not secrets
-HMAC_SECRET = hashlib.sha256(b"sealpod-fixture-hmac-secret").digest()
+HMAC_SECRET = hashlib.sha256(b"padhoc-fixture-hmac-secret").digest()
 
 
 def main() -> None:
@@ -49,7 +49,7 @@ def main() -> None:
     (OUT / "membership.bin").write_bytes(index.to_bytes())
 
     manifest = {
-        "sealpod_manifest_version": "1.0",
+        "padhoc_manifest_version": "1.0",
         "snapshot_id": "00000000-0000-4000-8000-000000000001",
         "snapshot_number": 1,
         "workspace_id": "00000000-0000-4000-8000-0000000000aa",
@@ -76,7 +76,7 @@ def main() -> None:
         "query": {
             "language": "sql",
             "text": "SELECT email, first_name, country FROM marketing_contacts WHERE {{segment:active_fan}}",
-            "resolved": "SELECT email, first_name, country FROM sealpod.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T10:00:00+00:00' AS TIMESTAMPTZ) - INTERVAL '365 DAYS')",
+            "resolved": "SELECT email, first_name, country FROM padhoc.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T10:00:00+00:00' AS TIMESTAMPTZ) - INTERVAL '365 DAYS')",
             "sha256": hashlib.sha256(b"resolved").hexdigest(),
             "parameters": {"asof": "2026-10-27T10:00:00+00:00"},
         },

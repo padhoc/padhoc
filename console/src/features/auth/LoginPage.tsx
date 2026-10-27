@@ -67,7 +67,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Sign in" description="Use your Sealpod account to open the console.">
+    <AuthLayout title="Sign in" description="Use your Padhoc account to open the console.">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <FormField id="email" label="E-mail" required>
           <Input

@@ -35,7 +35,7 @@ export function TemplatesPage() {
   const [name, setName] = React.useState("");
   const [slug, setSlug] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [viewsSchema, setViewsSchema] = React.useState("sealpod");
+  const [viewsSchema, setViewsSchema] = React.useState("padhoc");
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -44,7 +44,7 @@ export function TemplatesPage() {
         name,
         slug: slug || slugify(name),
         description: description || null,
-        views_schema: viewsSchema || "sealpod",
+        views_schema: viewsSchema || "padhoc",
       },
       {
         onSuccess: (t) => {
@@ -137,8 +137,8 @@ export function TemplatesPage() {
             <DialogHeader>
               <DialogTitle>New template</DialogTitle>
               <DialogDescription>
-                The views schema is the Postgres schema that holds the views Sealpod may read (default
-                `sealpod`).
+                The views schema is the Postgres schema that holds the views Padhoc may read (default
+                `padhoc`).
               </DialogDescription>
             </DialogHeader>
             <FormField id="t-name" label="Name" required>

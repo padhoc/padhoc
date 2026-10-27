@@ -5,7 +5,7 @@ import { FormatError } from "./errors.js";
 export const MANIFEST_VERSION = "1.0";
 
 export const REQUIRED_TOP_LEVEL = [
-  "sealpod_manifest_version",
+  "padhoc_manifest_version",
   "snapshot_id",
   "workspace_id",
   "created_at",
@@ -43,7 +43,7 @@ export interface ManifestMembershipIndex {
 }
 
 export interface Manifest {
-  sealpod_manifest_version: string;
+  padhoc_manifest_version: string;
   snapshot_id: string;
   workspace_id: string;
   created_at: string;
@@ -80,7 +80,7 @@ export function validateManifestShape(manifest: unknown): asserts manifest is Ma
   if (missing.length > 0) {
     throw new FormatError(`manifest is missing fields: ${missing.join(", ")}`);
   }
-  const version = String(manifest.sealpod_manifest_version);
+  const version = String(manifest.padhoc_manifest_version);
   if (version.split(".")[0] !== MANIFEST_VERSION.split(".")[0]) {
     throw new FormatError(`unsupported manifest version ${version}`);
   }

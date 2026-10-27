@@ -1,6 +1,6 @@
-# Sealpod
+# Padhoc
 
-**Sealed snapshots for agents.** An AI agent asks a question of your data; Sealpod runs it
+**Sealed snapshots for agents.** An AI agent asks a question of your data; Padhoc runs it
 read-only, freezes the answer as Parquet plus a signed manifest, a human approves exactly that
 list for exactly one destination, and every step lands in an audit log. The agent only ever
 sees counts, distributions and masked examples, and only ever passes on a snapshot id.
@@ -10,7 +10,7 @@ sees counts, distributions and masked examples, and only ever passes on a snapsh
 > console and the spec may still change before 1.0. Expect rough edges and tell us about them.
 
 ```
-   agent (MCP)            Sealpod                                      destination
+   agent (MCP)            Padhoc                                      destination
    ───────────            ────────────────────────────────────────     ───────────
    describe_source  ───►  catalog: datasets, columns, segments
    preview_query    ───►  validate SQL, count, masked sample
@@ -31,15 +31,15 @@ sees counts, distributions and masked examples, and only ever passes on a snapsh
   query, approved by whom. The manifest, the signature and the membership index are that proof,
   and they outlive the data.
 
-Sealpod is the provenance layer between a database and whatever acts on a list: an ESP, an ad
+Padhoc is the provenance layer between a database and whatever acts on a list: an ESP, an ad
 platform, a finance process, another agent. It is not an ETL tool, not reverse ETL, not a
 sender and not a consent store. See [docs/architecture.md](docs/architecture.md) for the
-boundaries and [sealpod.md](sealpod.md) for the original concept brief (Dutch).
+boundaries and [padhoc.md](padhoc.md) for the original concept brief (Dutch).
 
 ## Quickstart (15 minutes, nothing external)
 
 ```bash
-git clone https://github.com/sealpod/sealpod && cd sealpod
+git clone https://github.com/padhoc/padhoc && cd padhoc
 docker compose -f deploy/docker-compose.yml up -d --build
 docker compose -f deploy/docker-compose.yml logs api | grep -A2 "one-time link"   # create the first admin
 docker compose -f deploy/docker-compose.yml run --rm seed                           # demo workspace + tokens
@@ -48,7 +48,7 @@ open http://localhost:8000
 
 The stack contains the API with the console and the MCP server, a worker, Postgres,
 S3-compatible storage (RustFS), and a demo database in the style of a Fanalists customer: fans,
-events, orders and marketing consent, with the Sealpod views already in place. The seed command
+events, orders and marketing consent, with the Padhoc views already in place. The seed command
 prints an **agent token** and a **service token**. Add Mailpit with `--profile mail`.
 
 Point an MCP client at it:
@@ -56,10 +56,10 @@ Point an MCP client at it:
 ```json
 {
   "mcpServers": {
-    "sealpod": {
+    "padhoc": {
       "type": "http",
       "url": "http://localhost:8000/mcp",
-      "headers": { "Authorization": "Bearer sp_agent_…" }
+      "headers": { "Authorization": "Bearer ph_agent_…" }
     }
   }
 }
@@ -73,18 +73,18 @@ and request delivery; you approve in the console at `/w/<workspace>/inbox`.
 
 | Directory | Contents | License |
 | --- | --- | --- |
-| `api/` | FastAPI: REST, MCP server (10 tools), login, console hosting, `sealpod-server` CLI | AGPL-3.0 |
+| `api/` | FastAPI: REST, MCP server (10 tools), login, console hosting, `padhoc-server` CLI | AGPL-3.0 |
 | `worker/` | Exports with a server-side cursor in one REPEATABLE READ transaction, sealing, deliveries, notifications, cleanup | AGPL-3.0 |
 | `core/` | Shared server code: models, migrations, crypto, storage, catalog, SQL validation, services | AGPL-3.0 |
 | `console/` | Vite + React + Tailwind + shadcn/ui admin console, served by the API as one container | AGPL-3.0 |
 | `spec/` | The snapshot spec: manifest, signature, membership index, key rules, fixtures | Apache-2.0 |
-| `sdk/python/` | `pip install sealpod`: verify, fetch via grant, `sealpod verify` CLI, agent client | Apache-2.0 |
-| `sdk/typescript/` | `npm i @sealpod/sdk`: the same for Node and browsers | Apache-2.0 |
+| `sdk/python/` | `pip install padhoc`: verify, fetch via grant, `padhoc verify` CLI, agent client | Apache-2.0 |
+| `sdk/typescript/` | `npm i @padhoc/sdk`: the same for Node and browsers | Apache-2.0 |
 | `deploy/` | Docker Compose (quickstart and dev), DigitalOcean App Platform spec, smoke test | AGPL-3.0 |
 | `examples/` | Demo database and catalog YAML | AGPL-3.0 |
 | `docs/` | Architecture, development, deployment, configuration, threat model, ADRs | CC-BY-4.0 |
 
-The core is AGPL-3.0 so that anyone offering Sealpod as a service shares their changes; the
+The core is AGPL-3.0 so that anyone offering Padhoc as a service shares their changes; the
 spec and SDKs are Apache-2.0 so that anyone can adopt the format and verify snapshots freely.
 Code that only the hosted service needs (sign-up, billing, per-workspace limits) lives in a
 separate private repository; nothing in this repository depends on it. Contributors sign a CLA
@@ -108,7 +108,7 @@ The guarantees are in the system, not in instructions to the agent:
   threshold (default 100 rows) only the count.
 - **Only pre-configured destinations.** An admin sets them up with encrypted credentials; an
   agent can pick one by name and nothing else. There is no "send to this URL".
-- **Approval by a human, in Sealpod, bound to the fingerprint and the destination.** Agent
+- **Approval by a human, in Padhoc, bound to the fingerprint and the destination.** Agent
   tokens cannot approve; there is no tool for it. Auto-approval is an explicit per-destination,
   per-purpose policy with a row cap.
 - **Hash and signature checks on every transfer**, by consumers that need not trust the API.
@@ -121,7 +121,7 @@ against.
 
 ```bash
 make dev        # Postgres (:5433) and S3-compatible storage (:9000) in Docker
-cp .env.example .env && sealpod-server keygen   # put the key in .env, DB URL on port 5433
+cp .env.example .env && padhoc-server keygen   # put the key in .env, DB URL on port 5433
 make install    # uv workspace + console + TypeScript SDK
 make migrate seed
 make api        # http://localhost:8000 (API, MCP, built console)
@@ -136,8 +136,8 @@ make test lint typecheck
 
 ## Deploy
 
-One container image runs everything: `sealpod-server serve` for the API, MCP and console,
-`sealpod-worker` for the background work, `sealpod-server migrate` before a release. You
+One container image runs everything: `padhoc-server serve` for the API, MCP and console,
+`padhoc-worker` for the background work, `padhoc-server migrate` before a release. You
 need plain Postgres and any S3 API; see [docs/deployment.md](docs/deployment.md) for
 DigitalOcean App Platform (`deploy/digitalocean/app.yaml`), Compose, and other clouds.
 
@@ -152,5 +152,5 @@ worker, OIDC login, and the hosted version. Milestones live on GitHub.
 ## License
 
 AGPL-3.0-only for the core (`LICENSE`), Apache-2.0 for `spec/` and `sdk/` (`LICENSE-APACHE`),
-CC-BY-4.0 for `docs/`. "Sealpod" is a trademark of its maintainer; the code is open, the name
+CC-BY-4.0 for `docs/`. "Padhoc" is a trademark of its maintainer; the code is open, the name
 protects the hosted service.

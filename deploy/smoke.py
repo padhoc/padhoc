@@ -15,8 +15,8 @@ import time
 
 import httpx
 
-from sealpod import Client, verify_snapshot_dir
-from sealpod.errors import ApiError
+from padhoc import Client, verify_snapshot_dir
+from padhoc.errors import ApiError
 
 QUERY = "SELECT email, first_name, country, tier FROM marketing_contacts WHERE {{segment:active_fan}} AND country IN ('NL','BE')"
 
@@ -27,7 +27,7 @@ def main() -> int:
     parser.add_argument("--agent-token", required=True)
     parser.add_argument("--service-token", required=True)
     parser.add_argument("--admin-email", default="admin@example.com")
-    parser.add_argument("--admin-password", default="sealpod-demo-password")
+    parser.add_argument("--admin-password", default="padhoc-demo-password")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
 

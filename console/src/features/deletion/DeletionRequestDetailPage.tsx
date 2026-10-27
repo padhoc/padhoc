@@ -39,7 +39,7 @@ export function DeletionRequestDetailPage() {
                   <StatusBadge status={req.status} />
                 </span>
               }
-              description="Which sealed snapshots contained this key and what Sealpod did about each."
+              description="Which sealed snapshots contained this key and what Padhoc did about each."
             />
             <div className="rounded-xl border bg-card p-5">
               <KeyValue

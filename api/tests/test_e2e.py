@@ -10,8 +10,8 @@ from typing import Any
 import httpx
 import pytest
 
-from sealpod import MembershipIndex, verify_signature
-from sealpod_core.storage import snapshot_prefix
+from padhoc import MembershipIndex, verify_signature
+from padhoc_core.storage import snapshot_prefix
 
 from .conftest import ROOT, World
 
@@ -67,7 +67,7 @@ async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]
     template = ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/templates",
-            json={"name": "Fanalists", "slug": "fanalists", "views_schema": "sealpod"},
+            json={"name": "Fanalists", "slug": "fanalists", "views_schema": "padhoc"},
         )
     )
     draft = ok(
@@ -94,7 +94,7 @@ async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]
             json={"connection": demo_connection, "statement_timeout_ms": 5000},
         )
     )
-    assert probe["ok"] and probe["has_sealpod_schema"]
+    assert probe["ok"] and probe["has_padhoc_schema"]
     source = ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/sources",
@@ -151,7 +151,7 @@ async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]
             json={"kind": "agent", "name": "claude", "purposes": ["marketing", "analysis"]},
         )
     )
-    assert agent["token"].startswith("sp_agent_")
+    assert agent["token"].startswith("ph_agent_")
     service = ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/tokens",
@@ -252,7 +252,7 @@ async def test_discovery_and_preview(world: World, setup: dict[str, Any]) -> Non
         assert preview["report"]["examples"][0]["email"].startswith("f***@")
         assert preview["report"]["examples"][0]["first_name"].endswith("***")
         assert set(preview["report"]["distributions"]) >= {"country", "tier", "_email_domain"}
-        assert "sealpod.marketing_contacts" in preview["query"]["resolved"]
+        assert "padhoc.marketing_contacts" in preview["query"]["resolved"]
 
 
 async def test_snapshot_lifecycle_and_grant(world: World, setup: dict[str, Any]) -> None:
@@ -575,7 +575,7 @@ async def test_expiry_cleanup_keeps_proof(world: World, setup: dict[str, Any]) -
     ws = setup["ws"]
     from sqlalchemy import update
 
-    from sealpod_core.db.models import Snapshot
+    from padhoc_core.db.models import Snapshot
 
     snapshot_id = setup["snapshot"]["id"]
     async with world.app.state.database.session() as session:
@@ -585,7 +585,7 @@ async def test_expiry_cleanup_keeps_proof(world: World, setup: dict[str, Any]) -
             .values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
         )
         await session.commit()
-    import sealpod_worker.tasks as tasks
+    import padhoc_worker.tasks as tasks
 
     counts = await tasks.cleanup(timestamp=0)
     assert counts["expired"] >= 1
@@ -748,7 +748,7 @@ async def test_members_sessions_and_notifications(world: World, setup: dict[str,
             json={
                 "type": "webhook",
                 "name": "n8n",
-                "url": "https://hooks.example.org/sealpod",
+                "url": "https://hooks.example.org/padhoc",
                 "secret": "s3cret",
             },
         )
@@ -809,7 +809,7 @@ async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
     )
     bad = await world.client.post(
         "/mcp",
-        headers={**headers, "Authorization": "Bearer sp_agent_nope"},
+        headers={**headers, "Authorization": "Bearer ph_agent_nope"},
         json={
             "jsonrpc": "2.0",
             "id": 3,
@@ -844,3 +844,36 @@ async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
         and "key column 'email' must be in the output" in text
         and "hint" in text
     )
+
+
+async def test_tokens_issued_before_the_rename_keep_working(
+    world: World, setup: dict[str, Any]
+) -> None:
+    """Tokens minted while the project was called Sealpod start with ``sp_``; they stay valid."""
+    import uuid
+
+    from sqlalchemy import update
+
+    from padhoc_core.crypto import hash_token
+    from padhoc_core.db.engine import get_database
+    from padhoc_core.db.models import ApiToken
+
+    ws = setup["ws"]
+    created = ok(
+        await world.client.post(
+            f"/api/v1/workspaces/{ws}/tokens", json={"kind": "agent", "name": "pre-rename"}
+        )
+    )
+    assert created["token"].startswith("ph_agent_")
+    legacy = "sp_" + created["token"].removeprefix("ph_")
+    async with get_database().session() as session:
+        await session.execute(
+            update(ApiToken)
+            .where(ApiToken.id == uuid.UUID(created["id"]))
+            .values(token_hash=hash_token(legacy))
+        )
+        await session.commit()
+    async with world.agent(legacy) as agent:
+        ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots"))
+    async with world.agent("sp_agent_unknown") as agent:
+        assert (await agent.get(f"/api/v1/workspaces/{ws}/snapshots")).status_code == 401

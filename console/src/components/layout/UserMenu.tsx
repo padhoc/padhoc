@@ -109,7 +109,7 @@ export function UserMenu() {
         </DropdownMenuItem>
         {status?.version ? (
           <div className="px-2.5 pb-1 pt-2 text-2xs text-subtle-foreground">
-            Sealpod {status.version} · AGPL-3.0
+            Padhoc {status.version} · AGPL-3.0
           </div>
         ) : null}
       </DropdownMenuContent>

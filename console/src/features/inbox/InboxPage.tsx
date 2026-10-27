@@ -51,7 +51,7 @@ export function InboxPage() {
     <div>
       <PageHeader
         title="Inbox"
-        description="Deliveries waiting for a decision and everything Sealpod wants you to know."
+        description="Deliveries waiting for a decision and everything Padhoc wants you to know."
       />
 
       {canApprove ? (

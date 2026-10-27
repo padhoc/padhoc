@@ -1,5 +1,5 @@
 # Tagged releases: container image on GHCR (signed with sigstore/cosign, with SBOM), the
-# `sealpod` package on PyPI (trusted publishing) and `@sealpod/sdk` on npm (provenance).
+# `padhoc` package on PyPI (trusted publishing) and `@padhoc/sdk` on npm (provenance).
 name: Release
 
 on:
@@ -52,7 +52,7 @@ jobs:
           for tag in $TAGS; do cosign sign --yes "${tag}@${DIGEST}"; done
 
   pypi:
-    name: PyPI (sealpod SDK)
+    name: PyPI (padhoc SDK)
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -63,13 +63,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v5
-      - run: uv build --package sealpod --out-dir dist
+      - run: uv build --package padhoc --out-dir dist
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
 
   npm:
-    name: npm (@sealpod/sdk)
+    name: npm (@padhoc/sdk)
     runs-on: ubuntu-latest
     environment: npm
     permissions:

@@ -1,31 +1,31 @@
 # Deployment
 
-Sealpod needs plain Postgres, any S3-compatible bucket, one container image and two processes.
+Padhoc needs plain Postgres, any S3-compatible bucket, one container image and two processes.
 Everything else is optional.
 
 ## The image
 
-`ghcr.io/sealpod/sealpod` (or build it: `docker build -t sealpod .`) contains the API, the
+`ghcr.io/padhoc/padhoc` (or build it: `docker build -t padhoc .`) contains the API, the
 built console, the MCP server and the worker.
 
 | Command | Role |
 | --- | --- |
-| `sealpod-server migrate` | Apply migrations and the job-queue schema (run before each release) |
-| `sealpod-server serve [--no-migrate]` | API on :8000 with console at `/` and MCP at `/mcp` |
-| `sealpod-worker [--queues exports,deliveries,notifications,maintenance] [--concurrency N]` | Background work; several instances may share the queue |
-| `sealpod-server keygen` | Print a master key |
-| `sealpod-server setup-link` | Print a fresh one-time setup link (only while no user exists) |
-| `sealpod-server admin create --email … --workspace …` | Create an admin from the command line |
+| `padhoc-server migrate` | Apply migrations and the job-queue schema (run before each release) |
+| `padhoc-server serve [--no-migrate]` | API on :8000 with console at `/` and MCP at `/mcp` |
+| `padhoc-worker [--queues exports,deliveries,notifications,maintenance] [--concurrency N]` | Background work; several instances may share the queue |
+| `padhoc-server keygen` | Print a master key |
+| `padhoc-server setup-link` | Print a fresh one-time setup link (only while no user exists) |
+| `padhoc-server admin create --email … --workspace …` | Create an admin from the command line |
 
 ## Docker Compose
 
 `deploy/docker-compose.yml` is the quickstart: API, worker, Postgres, RustFS (S3 API) and a demo
 source. For a small production setup on one machine, start from it and:
 
-- put a real `SEALPOD_MASTER_KEY` and `SEALPOD_BASE_URL` (your https URL) in `deploy/.env`;
-- set `SEALPOD_SECURE_COOKIES=true` and terminate TLS in front (Caddy, nginx, Traefik), passing
+- put a real `PADHOC_MASTER_KEY` and `PADHOC_BASE_URL` (your https URL) in `deploy/.env`;
+- set `PADHOC_SECURE_COOKIES=true` and terminate TLS in front (Caddy, nginx, Traefik), passing
   `X-Forwarded-For`;
-- point `SEALPOD_S3_*` at your real bucket and remove the `storage` service, or keep RustFS
+- point `PADHOC_S3_*` at your real bucket and remove the `storage` service, or keep RustFS
   with persistent volumes and backups;
 - remove the demo SQL mount from the `postgres` service.
 
@@ -34,19 +34,19 @@ source. For a small production setup on one machine, start from it and:
 `deploy/digitalocean/app.yaml` describes the app: a web service (API + console + MCP), a worker
 component, and a pre-deploy migration job, all from the same Dockerfile. Prepare:
 
-1. **Managed Postgres.** Create a database user for Sealpod. Users created in the control panel
+1. **Managed Postgres.** Create a database user for Padhoc. Users created in the control panel
    cannot create tables by default; as `doadmin` run:
    ```sql
-   GRANT CREATE ON SCHEMA public TO sealpod;
-   -- or give Sealpod its own schema and set it in the URL:
-   -- CREATE SCHEMA sealpod AUTHORIZATION sealpod;  then  ...?options=-csearch_path%3Dsealpod
+   GRANT CREATE ON SCHEMA public TO padhoc;
+   -- or give Padhoc its own schema and set it in the URL:
+   -- CREATE SCHEMA padhoc AUTHORIZATION padhoc;  then  ...?options=-csearch_path%3Dpadhoc
    ```
    Connect directly (port 25060) or through a session-mode pooler. The job queue uses
    `LISTEN/NOTIFY`, which transaction-mode poolers break.
 2. **Spaces.** A private bucket in `ams3` (EU) and an access key scoped to that bucket with
-   read/write. Set `SEALPOD_S3_ENDPOINT=https://ams3.digitaloceanspaces.com`,
-   `SEALPOD_S3_REGION=ams3`, `SEALPOD_S3_PATH_STYLE=false`.
-3. **Secrets.** `SEALPOD_MASTER_KEY`, the Spaces key pair and, for e-mail, a Resend API key
+   read/write. Set `PADHOC_S3_ENDPOINT=https://ams3.digitaloceanspaces.com`,
+   `PADHOC_S3_REGION=ams3`, `PADHOC_S3_PATH_STYLE=false`.
+3. **Secrets.** `PADHOC_MASTER_KEY`, the Spaces key pair and, for e-mail, a Resend API key
    (outbound SMTP is blocked on many DigitalOcean accounts; the Resend API goes over HTTPS).
 4. **Fixed egress IPs** for customer firewalls are the paid "dedicated egress" feature.
 5. `doctl apps create --spec deploy/digitalocean/app.yaml`, then read the setup link from the
@@ -65,7 +65,7 @@ public endpoint).
 - **Backups:** the Postgres database and the bucket. Without the database the bucket is a pile
   of proofs without context; without the bucket, snapshots cannot be delivered but the audit
   trail and the manifest copies in Postgres survive.
-- **Logs:** plain lines by default, `SEALPOD_LOG_FORMAT=json` for structured. The only link
+- **Logs:** plain lines by default, `PADHOC_LOG_FORMAT=json` for structured. The only link
   ever logged is the first-run setup link.
 - **Health:** `/healthz` (process) and `/readyz` (database).
 - **Scaling:** the API is stateless; run more replicas behind a load balancer. Workers scale

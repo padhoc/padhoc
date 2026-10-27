@@ -3,10 +3,10 @@
 --
 -- Two schemas:
 --   demo     the "customer" tables (what an ETL would fill)
---   sealpod  the views Sealpod is allowed to see: policy lives here
--- and one read-only role, sealpod_reader, that can only use the sealpod schema.
+--   padhoc  the views Padhoc is allowed to see: policy lives here
+-- and one read-only role, padhoc_reader, that can only use the padhoc schema.
 --
--- The demo lives in its own database ("demo") so it never shares a schema with Sealpod's
+-- The demo lives in its own database ("demo") so it never shares a schema with Padhoc's
 -- own metadata tables. In production the source database is a different server anyway.
 
 CREATE DATABASE demo;
@@ -108,11 +108,11 @@ CREATE INDEX IF NOT EXISTS ix_demo_attendance_fan ON demo.attendance (fan_id);
 CREATE INDEX IF NOT EXISTS ix_demo_orders_fan ON demo.orders (fan_id);
 
 -- ---------------------------------------------------------------------------------------------
--- The Sealpod views: the policy. Consent is enforced here, not in the agent's query.
+-- The Padhoc views: the policy. Consent is enforced here, not in the agent's query.
 -- ---------------------------------------------------------------------------------------------
-CREATE SCHEMA IF NOT EXISTS sealpod;
+CREATE SCHEMA IF NOT EXISTS padhoc;
 
-CREATE OR REPLACE VIEW sealpod.marketing_contacts AS
+CREATE OR REPLACE VIEW padhoc.marketing_contacts AS
 SELECT f.fan_id,
        f.email,
        f.first_name,
@@ -129,45 +129,45 @@ SELECT f.fan_id,
 FROM demo.fans f
 WHERE f.marketing_consent;
 
-COMMENT ON VIEW sealpod.marketing_contacts IS 'One row per fan with marketing consent. The consent filter is part of the view.';
-COMMENT ON COLUMN sealpod.marketing_contacts.email IS 'Primary e-mail address, the key column';
-COMMENT ON COLUMN sealpod.marketing_contacts.tier IS 'Loyalty tier: bronze, silver or gold';
-COMMENT ON COLUMN sealpod.marketing_contacts.last_event_at IS 'Most recent attended event, null when never attended';
-COMMENT ON COLUMN sealpod.marketing_contacts.internal_score IS 'Internal propensity score; usable in filters, never exported';
+COMMENT ON VIEW padhoc.marketing_contacts IS 'One row per fan with marketing consent. The consent filter is part of the view.';
+COMMENT ON COLUMN padhoc.marketing_contacts.email IS 'Primary e-mail address, the key column';
+COMMENT ON COLUMN padhoc.marketing_contacts.tier IS 'Loyalty tier: bronze, silver or gold';
+COMMENT ON COLUMN padhoc.marketing_contacts.last_event_at IS 'Most recent attended event, null when never attended';
+COMMENT ON COLUMN padhoc.marketing_contacts.internal_score IS 'Internal propensity score; usable in filters, never exported';
 
-CREATE OR REPLACE VIEW sealpod.fan_orders AS
+CREATE OR REPLACE VIEW padhoc.fan_orders AS
 SELECT o.order_id, o.fan_id, o.amount, o.category, o.ordered_at
 FROM demo.orders o
 JOIN demo.fans f ON f.fan_id = o.fan_id
 WHERE f.marketing_consent;
 
-COMMENT ON VIEW sealpod.fan_orders IS 'Orders of consenting fans; join on fan_id';
+COMMENT ON VIEW padhoc.fan_orders IS 'Orders of consenting fans; join on fan_id';
 
-CREATE OR REPLACE VIEW sealpod.service_contacts AS
+CREATE OR REPLACE VIEW padhoc.service_contacts AS
 SELECT f.fan_id, f.email, f.first_name, f.last_name, f.country, f.tier
 FROM demo.fans f;
 
-COMMENT ON VIEW sealpod.service_contacts IS 'All fans regardless of consent, for service and legal notices only';
+COMMENT ON VIEW padhoc.service_contacts IS 'All fans regardless of consent, for service and legal notices only';
 
-CREATE OR REPLACE VIEW sealpod.sms_contacts AS
+CREATE OR REPLACE VIEW padhoc.sms_contacts AS
 SELECT f.fan_id, f.phone, f.first_name, f.country
 FROM demo.fans f
 WHERE f.phone IS NOT NULL AND f.marketing_consent;
 
-COMMENT ON VIEW sealpod.sms_contacts IS 'Consenting fans with a phone number (key: phone)';
+COMMENT ON VIEW padhoc.sms_contacts IS 'Consenting fans with a phone number (key: phone)';
 
 -- ---------------------------------------------------------------------------------------------
--- Read-only role for Sealpod
+-- Read-only role for Padhoc
 -- ---------------------------------------------------------------------------------------------
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sealpod_reader') THEN
-        CREATE ROLE sealpod_reader LOGIN PASSWORD 'reader';
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'padhoc_reader') THEN
+        CREATE ROLE padhoc_reader LOGIN PASSWORD 'reader';
     END IF;
 END $$;
 
-GRANT USAGE ON SCHEMA sealpod TO sealpod_reader;
-GRANT SELECT ON ALL TABLES IN SCHEMA sealpod TO sealpod_reader;
-ALTER DEFAULT PRIVILEGES IN SCHEMA sealpod GRANT SELECT ON TABLES TO sealpod_reader;
+GRANT USAGE ON SCHEMA padhoc TO padhoc_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA padhoc TO padhoc_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA padhoc GRANT SELECT ON TABLES TO padhoc_reader;
 -- The views run with the definer's rights in Postgres by default, so the reader does not need
 -- access to the demo schema itself; it cannot even see it.

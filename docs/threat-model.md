@@ -18,7 +18,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | Consumers (service tokens) | Fetch only what was approved for their destination; verify what they fetch |
 | Operator / hosting provider | Everything (see "what we do not fully protect against") |
 
-## What Sealpod protects against
+## What Padhoc protects against
 
 | Threat | Control |
 | --- | --- |
@@ -34,7 +34,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | Cross-workspace access | `workspace_id` on every table and every query; per-workspace storage prefix and keys |
 | Cross-site request forgery against the console | `SameSite=Lax` cookies plus a JSON-content-type requirement on mutations |
 
-## What Sealpod does *not* fully protect against, and what we do
+## What Padhoc does *not* fully protect against, and what we do
 
 - **A compromised agent using counts and examples as an oracle.** A query for one person returns
   "1 row" and a masked domain; difference queries leak more. Mitigations: no examples and no

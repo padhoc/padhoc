@@ -8,7 +8,7 @@ import {
   stripExtension,
 } from "../src/phone.js";
 
-/** Expected values were produced by Python `phonenumbers` 9.x via the sealpod reference SDK. */
+/** Expected values were produced by Python `phonenumbers` 9.x via the padhoc reference SDK. */
 const CASES: [input: string, country: string | null, value: string, valid: boolean][] = [
   ["06 1234 5678", "NL", "+31612345678", true],
   ["+1 (415) 555-2671", "NL", "+14155552671", true],

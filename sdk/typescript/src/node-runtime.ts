@@ -7,7 +7,7 @@
  * are called instead of at import time. Bundlers are told to leave these imports alone.
  */
 
-import { SealpodError } from "./errors.js";
+import { PadhocError } from "./errors.js";
 
 export type NodeFs = typeof import("node:fs/promises");
 export type NodePath = typeof import("node:path");
@@ -29,7 +29,7 @@ export function nodeRuntime(): Promise<NodeRuntime> {
       return { fs, path };
     } catch (error) {
       runtime = undefined;
-      throw new SealpodError("this function needs Node.js: the file system is not available here", {
+      throw new PadhocError("this function needs Node.js: the file system is not available here", {
         cause: error,
       });
     }

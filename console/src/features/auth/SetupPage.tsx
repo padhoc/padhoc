@@ -45,7 +45,7 @@ export function SetupPage() {
 
   return (
     <AuthLayout
-      title="Set up Sealpod"
+      title="Set up Padhoc"
       description="Create the first administrator and workspace. The setup token is printed in the server logs."
     >
       <form onSubmit={submit} className="space-y-4" noValidate>

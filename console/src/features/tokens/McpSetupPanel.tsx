@@ -8,7 +8,7 @@ export function McpSetupPanel({ token }: { token?: string }) {
   const snippet = JSON.stringify(
     {
       mcpServers: {
-        sealpod: {
+        padhoc: {
           type: "http",
           url: `${origin}/mcp`,
           headers: { Authorization: `Bearer ${token ?? "<agent token>"}` },

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from sealpod_core.catalog.schema import Catalog
-from sealpod_core.report import MAX_DISTINCT, ReportBuilder, column_policies, standard_warnings
-from sealpod_core.rows import RowProcessor, sha256_digest
+from padhoc_core.catalog.schema import Catalog
+from padhoc_core.report import MAX_DISTINCT, ReportBuilder, column_policies, standard_warnings
+from padhoc_core.rows import RowProcessor, sha256_digest
 
 COLUMNS = ["email", "first_name", "country", "fan_id"]
 

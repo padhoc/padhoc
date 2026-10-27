@@ -4,7 +4,7 @@
 
 ## Context
 
-Sealpod must be self-hostable in fifteen minutes and run as a hosted service on DigitalOcean.
+Padhoc must be self-hostable in fifteen minutes and run as a hosted service on DigitalOcean.
 Every extra moving part (Redis, a broker, an auth provider, vendor-specific storage features)
 raises the bar for both.
 
@@ -13,7 +13,7 @@ raises the bar for both.
 - Metadata, audit log, notifications and the job queue live in Postgres (procrastinate with
   `LISTEN/NOTIFY`). No Redis, no broker.
 - Snapshot files live behind the S3 API (boto3 with `when_required` checksums); any provider
-  works; never-overwrite is enforced by Sealpod with conditional puts and a HEAD check.
+  works; never-overwrite is enforced by Padhoc with conditional puts and a HEAD check.
 - Login is passwords (argon2) with sessions in Postgres and magic links when e-mail exists; no
   external identity provider in the core. OIDC may come later.
 - No platform-specific features (Supabase Auth, PostgREST, RLS as the only guard): the API is

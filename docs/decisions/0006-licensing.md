@@ -4,14 +4,14 @@
 
 ## Context
 
-Sealpod should be genuinely open source, self-hostable and forkable, while the maintainer
+Padhoc should be genuinely open source, self-hostable and forkable, while the maintainer
 intends to run a hosted version and wants the snapshot format to become a standard that others
 adopt freely.
 
 ## Decision
 
 - `api/`, `worker/`, `core/`, `console/`, `deploy/`, `examples/`: AGPL-3.0-only. Whoever offers
-  Sealpod as a service shares their changes. Common in this category (Plunk, listmonk, Keila,
+  Padhoc as a service shares their changes. Common in this category (Plunk, listmonk, Keila,
   Notifuse).
 - `spec/`, `sdk/python/`, `sdk/typescript/`: Apache-2.0. Anyone can implement the format and
   verify snapshots without a copyleft obligation.
@@ -19,7 +19,7 @@ adopt freely.
 - Contributors sign a CLA (cla-assistant) that permits relicensing the core; this is stated in
   the README so nobody is surprised later. FSL was considered and rejected because it is not
   OSI open source.
-- "Sealpod" is a trademark; the code is open, the name protects the hosted service.
+- "Padhoc" is a trademark; the code is open, the name protects the hosted service.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 """API test harness: a real Postgres (metadata + a demo source database), in-memory object
-storage and an in-memory job queue drained on demand. Needs ``SEALPOD_TEST_DATABASE_URL``
+storage and an in-memory job queue drained on demand. Needs ``PADHOC_TEST_DATABASE_URL``
 (default: the dev compose Postgres); tests are skipped when it is unreachable."""
 
 from __future__ import annotations
@@ -16,25 +16,25 @@ import psycopg
 import pytest
 from procrastinate.testing import InMemoryConnector
 
-from sealpod_core.crypto import generate_master_key
+from padhoc_core.crypto import generate_master_key
 
 ROOT = Path(__file__).resolve().parents[2]
 TEST_DB = os.environ.get(
-    "SEALPOD_TEST_DATABASE_URL", "postgresql://sealpod:sealpod@localhost:5433/sealpod_test"
+    "PADHOC_TEST_DATABASE_URL", "postgresql://padhoc:padhoc@localhost:5433/padhoc_test"
 )
-DEMO_DB = TEST_DB.rsplit("/", 1)[0] + "/sealpod_test_demo"
+DEMO_DB = TEST_DB.rsplit("/", 1)[0] + "/padhoc_test_demo"
 
-os.environ["SEALPOD_DATABASE_URL"] = TEST_DB
-os.environ.setdefault("SEALPOD_MASTER_KEY", generate_master_key())
-os.environ.setdefault("SEALPOD_S3_ENDPOINT", "http://memory.invalid")
-os.environ.setdefault("SEALPOD_S3_BUCKET", "memory")
-os.environ.setdefault("SEALPOD_S3_ACCESS_KEY", "x")
-os.environ.setdefault("SEALPOD_S3_SECRET_KEY", "x")
-os.environ.setdefault("SEALPOD_BASE_URL", "http://test")
-os.environ.setdefault("SEALPOD_ENVIRONMENT", "test")
-os.environ.setdefault("SEALPOD_K_ANONYMITY", "5")
-os.environ.setdefault("SEALPOD_PREVIEW_SAMPLE_ROWS", "1000")
-os.environ.setdefault("SEALPOD_LOG_LEVEL", "WARNING")
+os.environ["PADHOC_DATABASE_URL"] = TEST_DB
+os.environ.setdefault("PADHOC_MASTER_KEY", generate_master_key())
+os.environ.setdefault("PADHOC_S3_ENDPOINT", "http://memory.invalid")
+os.environ.setdefault("PADHOC_S3_BUCKET", "memory")
+os.environ.setdefault("PADHOC_S3_ACCESS_KEY", "x")
+os.environ.setdefault("PADHOC_S3_SECRET_KEY", "x")
+os.environ.setdefault("PADHOC_BASE_URL", "http://test")
+os.environ.setdefault("PADHOC_ENVIRONMENT", "test")
+os.environ.setdefault("PADHOC_K_ANONYMITY", "5")
+os.environ.setdefault("PADHOC_PREVIEW_SAMPLE_ROWS", "1000")
+os.environ.setdefault("PADHOC_LOG_LEVEL", "WARNING")
 
 import logging  # noqa: E402
 
@@ -74,7 +74,7 @@ def databases() -> dict[str, str]:
     _recreate(TEST_DB)
     _recreate(DEMO_DB)
     _load_demo(DEMO_DB)
-    from sealpod_core.db.migrate import upgrade
+    from padhoc_core.db.migrate import upgrade
 
     upgrade(TEST_DB.replace("postgresql://", "postgresql+psycopg://"))
     return {"metadata": TEST_DB, "demo": DEMO_DB}
@@ -119,11 +119,11 @@ class World:
 
 @pytest.fixture(scope="session")
 async def world(databases: dict[str, str]) -> AsyncIterator[World]:
-    from sealpod_core.config import get_settings, reset_settings_cache
-    from sealpod_core.db.engine import get_database, reset_database_cache
-    from sealpod_core.jobs import reset_app_cache
-    from sealpod_core.services import auth as auth_service
-    from sealpod_core.storage import MemoryStorage, set_storage
+    from padhoc_core.config import get_settings, reset_settings_cache
+    from padhoc_core.db.engine import get_database, reset_database_cache
+    from padhoc_core.jobs import reset_app_cache
+    from padhoc_core.services import auth as auth_service
+    from padhoc_core.storage import MemoryStorage, set_storage
 
     reset_settings_cache()
     reset_database_cache()
@@ -133,8 +133,8 @@ async def world(databases: dict[str, str]) -> AsyncIterator[World]:
     storage = MemoryStorage()
     set_storage(storage)
 
-    import sealpod_worker.tasks as tasks
-    from sealpod_worker.runtime import runtime
+    import padhoc_worker.tasks as tasks
+    from padhoc_worker.runtime import runtime
 
     async with database.session() as session:
         setup_token = await auth_service.ensure_setup_token(session, settings)
@@ -143,7 +143,7 @@ async def world(databases: dict[str, str]) -> AsyncIterator[World]:
 
     with tasks.app.replace_connector(InMemoryConnector()) as jobs:
         runtime.reset(settings=settings, db=database, storage=storage, app=jobs)
-        from sealpod_api.app import create_app
+        from padhoc_api.app import create_app
 
         app = create_app(settings=settings, database=database, storage=storage, jobs=jobs)
         ready, stop = asyncio.Event(), asyncio.Event()

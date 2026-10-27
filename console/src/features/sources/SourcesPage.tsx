@@ -21,7 +21,7 @@ export function SourcesPage() {
     <div>
       <PageHeader
         title="Sources"
-        description="Postgres databases Sealpod reads from, through a read-only role and the views of a template."
+        description="Postgres databases Padhoc reads from, through a read-only role and the views of a template."
         actions={
           canManage ? (
             <Button asChild>

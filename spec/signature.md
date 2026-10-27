@@ -4,7 +4,7 @@
 
 ```json
 {
-  "sealpod_signature_version": "1.0",
+  "padhoc_signature_version": "1.0",
   "algorithm": "ed25519",
   "key_id": "5b1e8d0b3c2a9f10",
   "public_key": "<base64 of the raw 32-byte Ed25519 public key>",

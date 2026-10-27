@@ -1,0 +1,242 @@
+"""HTTP client for the Padhoc REST API.
+
+Two audiences use it:
+
+* **Consumers** with a service token call :meth:`Client.fetch_snapshot`, which requests a
+  grant, downloads every file, verifies hashes and signature and only then returns.
+* **Agents** (or scripts acting as one) with an agent token call the thin wrappers
+  around the agent endpoints: ``describe_source``, ``preview_query``, ``create_snapshot``…
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from padhoc.errors import ApiError, VerificationError
+from padhoc.signing import verify_signature
+
+DEFAULT_TIMEOUT = 60.0
+
+
+@dataclass(slots=True)
+class FetchedSnapshot:
+    snapshot_id: str
+    fingerprint: str
+    directory: Path
+    manifest: dict[str, Any]
+
+    @property
+    def data_files(self) -> list[Path]:
+        return [self.directory / entry["path"] for entry in self.manifest["files"]]
+
+    def to_arrow(self) -> Any:
+        """Load every Parquet part into one ``pyarrow.Table`` (needs ``padhoc[arrow]``)."""
+        try:
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+        except ImportError as exc:  # pragma: no cover
+            raise RuntimeError("to_arrow() needs pyarrow: pip install 'padhoc[arrow]'") from exc
+        tables = [pq.read_table(path) for path in self.data_files]
+        return pa.concat_tables(tables) if tables else pa.table({})
+
+    def to_pandas(self) -> Any:
+        return self.to_arrow().to_pandas()
+
+
+class Client:
+    """Synchronous client. Use one instance per token."""
+
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        *,
+        workspace_id: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self._http = httpx.Client(
+            base_url=f"{self.base_url}/api/v1",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "padhoc-python-sdk/0.1"},
+            timeout=timeout,
+            transport=transport,
+        )
+        self._workspace_id = workspace_id
+        self._transport = transport
+
+    # -- plumbing -------------------------------------------------------------------------
+
+    def close(self) -> None:
+        self._http.close()
+
+    def __enter__(self) -> Client:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = self._http.request(method, path, **kwargs)
+        if response.status_code >= 400:
+            try:
+                body = response.json()
+            except ValueError:
+                body = {"error": {"code": "http_error", "message": response.text}}
+            error = body.get("error", body)
+            raise ApiError(
+                response.status_code,
+                str(error.get("code", "http_error")),
+                str(error.get("message", response.text)),
+                error.get("details"),
+            )
+        if response.status_code == 204:
+            return None
+        return response.json()
+
+    @property
+    def workspace_id(self) -> str:
+        if self._workspace_id is None:
+            me = self._request("GET", "/me")
+            self._workspace_id = str(me["workspace"]["id"])
+        return self._workspace_id
+
+    def _ws(self, path: str) -> str:
+        return f"/workspaces/{self.workspace_id}{path}"
+
+    # -- agent endpoints ------------------------------------------------------------------
+
+    def list_sources(self) -> list[dict[str, Any]]:
+        return list(self._request("GET", self._ws("/sources"))["items"])
+
+    def describe_source(self, source_id: str) -> dict[str, Any]:
+        return dict(self._request("GET", self._ws(f"/sources/{source_id}/describe")))
+
+    def get_dataset(self, source_id: str, dataset: str) -> dict[str, Any]:
+        return dict(self._request("GET", self._ws(f"/sources/{source_id}/datasets/{dataset}")))
+
+    def preview_query(self, source_id: str, query: str, purpose: str) -> dict[str, Any]:
+        return dict(
+            self._request(
+                "POST",
+                self._ws("/preview"),
+                json={"source_id": source_id, "query": query, "purpose": purpose},
+            )
+        )
+
+    def create_snapshot(
+        self,
+        source_id: str,
+        query: str,
+        purpose: str,
+        *,
+        ttl_days: int | None = None,
+        parent_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"source_id": source_id, "query": query, "purpose": purpose}
+        if ttl_days is not None:
+            body["ttl_days"] = ttl_days
+        if parent_id is not None:
+            body["parent_id"] = parent_id
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
+        return dict(self._request("POST", self._ws("/snapshots"), json=body, headers=headers))
+
+    def get_snapshot(self, snapshot_id: str) -> dict[str, Any]:
+        return dict(self._request("GET", self._ws(f"/snapshots/{snapshot_id}")))
+
+    def list_snapshots(self, **params: Any) -> list[dict[str, Any]]:
+        return list(self._request("GET", self._ws("/snapshots"), params=params)["items"])
+
+    def list_destinations(self) -> list[dict[str, Any]]:
+        return list(self._request("GET", self._ws("/destinations"))["items"])
+
+    def deliver_snapshot(
+        self,
+        snapshot_id: str,
+        destination: str,
+        list_name: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
+        return dict(
+            self._request(
+                "POST",
+                self._ws("/deliveries"),
+                json={
+                    "snapshot_id": snapshot_id,
+                    "destination": destination,
+                    "list_name": list_name,
+                },
+                headers=headers,
+            )
+        )
+
+    def get_delivery(self, delivery_id: str) -> dict[str, Any]:
+        return dict(self._request("GET", self._ws(f"/deliveries/{delivery_id}")))
+
+    # -- consumer endpoints ---------------------------------------------------------------
+
+    def request_grant(self, snapshot_id: str) -> dict[str, Any]:
+        """Ask for short-lived download URLs. Needs a service token with an approved delivery."""
+        return dict(self._request("POST", self._ws(f"/snapshots/{snapshot_id}/grants"), json={}))
+
+    def fetch_snapshot(
+        self,
+        snapshot_id: str,
+        dest: str | Path,
+        *,
+        public_key: str | None = None,
+    ) -> FetchedSnapshot:
+        """Download and verify a snapshot into ``dest``. Raises before returning anything on mismatch."""
+        grant = self.request_grant(snapshot_id)
+        manifest = grant["manifest"]
+        signature_doc = grant["signature"]
+        fp = verify_signature(manifest, signature_doc, public_key=public_key)
+
+        root = Path(dest)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "manifest.json").write_bytes(
+            json.dumps(manifest, indent=2, ensure_ascii=False).encode()
+        )
+        (root / "signature.json").write_bytes(json.dumps(signature_doc, indent=2).encode())
+
+        urls: dict[str, str] = {entry["path"]: entry["url"] for entry in grant["files"]}
+        expected = {entry["path"]: entry for entry in manifest["files"]}
+        expected[manifest["membership_index"]["path"]] = manifest["membership_index"]
+
+        with httpx.Client(timeout=self._http.timeout, transport=self._transport) as downloader:
+            for rel_path, entry in expected.items():
+                url = urls.get(rel_path)
+                if url is None:
+                    raise VerificationError(f"grant did not include a URL for {rel_path}")
+                target = root / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                digest = hashlib.sha256()
+                size = 0
+                with downloader.stream("GET", url) as response, target.open("wb") as handle:
+                    response.raise_for_status()
+                    for chunk in response.iter_bytes():
+                        digest.update(chunk)
+                        size += len(chunk)
+                        handle.write(chunk)
+                if digest.hexdigest() != entry["sha256"]:
+                    target.unlink(missing_ok=True)
+                    raise VerificationError(f"hash mismatch for {rel_path}")
+                if "size" in entry and size != int(entry["size"]):
+                    target.unlink(missing_ok=True)
+                    raise VerificationError(f"size mismatch for {rel_path}")
+
+        return FetchedSnapshot(
+            snapshot_id=str(manifest["snapshot_id"]),
+            fingerprint=fp,
+            directory=root,
+            manifest=manifest,
+        )

@@ -1,4 +1,4 @@
-import { SealLogo } from "@/components/SealLogo";
+import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { useCurrentWorkspace } from "@/lib/auth";
 import { Inbox, Menu } from "lucide-react";
@@ -22,8 +22,8 @@ export function Topbar({
         <Menu />
       </Button>
       <Link to={`/w/${workspaceId}/inbox`} className="flex min-w-0 items-center gap-2">
-        <SealLogo size={22} />
-        <span className="truncate text-sm font-semibold">{current?.name ?? "Sealpod"}</span>
+        <Logo size={22} />
+        <span className="truncate text-sm font-semibold">{current?.name ?? "Padhoc"}</span>
       </Link>
       <div className="flex-1" />
       <Button variant="ghost" size="icon" asChild>

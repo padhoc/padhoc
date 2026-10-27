@@ -1,15 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sealpod.dev/spec/v1/manifest.schema.json",
-  "title": "Sealpod snapshot manifest",
+  "$id": "https://padhoc.dev/spec/v1/manifest.schema.json",
+  "title": "Padhoc snapshot manifest",
   "type": "object",
   "required": [
-    "sealpod_manifest_version", "snapshot_id", "workspace_id", "created_at", "sealed_at",
+    "padhoc_manifest_version", "snapshot_id", "workspace_id", "created_at", "sealed_at",
     "source", "purpose", "query", "key", "dedupe", "schema", "rows", "files",
     "membership_index", "retention"
   ],
   "properties": {
-    "sealpod_manifest_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "padhoc_manifest_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
     "snapshot_id": { "type": "string", "format": "uuid" },
     "snapshot_number": { "type": "integer", "minimum": 1 },
     "workspace_id": { "type": "string", "format": "uuid" },

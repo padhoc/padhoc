@@ -66,7 +66,7 @@ export function SourceNewPage() {
       <PageHeader
         crumbs={[{ label: "Sources", to: `/w/${ws}/sources` }, { label: "New" }]}
         title="Add source"
-        description="Connect a Postgres database. Sealpod only ever runs read-only SELECTs over the template's views."
+        description="Connect a Postgres database. Padhoc only ever runs read-only SELECTs over the template's views."
       />
       <SourceFormFields values={values} onChange={setValues} mode="create" />
       {create.error ? (

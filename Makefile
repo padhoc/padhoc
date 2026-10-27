@@ -14,7 +14,7 @@ install: ## Install Python workspace (uv) and console dependencies
 
 dev: ## Start backing services (Postgres + S3-compatible storage) for local development
 	$(COMPOSE_DEV) up -d
-	@echo "Postgres on localhost:5433, storage on localhost:9000. Copy .env.example to .env (set SEALPOD_DATABASE_URL to port 5433)."
+	@echo "Postgres on localhost:5433, storage on localhost:9000. Copy .env.example to .env (set PADHOC_DATABASE_URL to port 5433)."
 
 dev-down: ## Stop backing services and remove their volumes
 	$(COMPOSE_DEV) down -v
@@ -22,17 +22,17 @@ dev-down: ## Stop backing services and remove their volumes
 dev-logs: ## Tail backing service logs
 	$(COMPOSE_DEV) logs -f
 
-migrate: ## Apply migrations to SEALPOD_DATABASE_URL
-	uv run sealpod-server migrate
+migrate: ## Apply migrations to PADHOC_DATABASE_URL
+	uv run padhoc-server migrate
 
 seed: ## Seed the demo workspace (requires `make dev` and migrations)
-	uv run sealpod-server demo-seed
+	uv run padhoc-server demo-seed
 
 api: ## Run the API with auto-reload on :8000
-	uv run sealpod-server serve --reload
+	uv run padhoc-server serve --reload
 
 worker: ## Run the worker
-	uv run sealpod-worker
+	uv run padhoc-worker
 
 console: ## Run the console dev server on :5173 (proxies /api to :8000)
 	cd console && npm run dev
@@ -50,12 +50,12 @@ format: ## Auto-format Python and TypeScript
 	cd sdk/typescript && npm run format
 
 typecheck: ## mypy + tsc
-	uv run mypy sdk/python/sealpod core/sealpod_core api/sealpod_api worker/sealpod_worker
+	uv run mypy sdk/python/padhoc core/padhoc_core api/padhoc_api worker/padhoc_worker
 	cd console && npm run typecheck
 	cd sdk/typescript && npm run typecheck
 
 test: ## All tests (needs `make dev` for the database-backed API tests)
-	SEALPOD_TEST_DATABASE_URL=$${SEALPOD_TEST_DATABASE_URL:-postgresql://sealpod:sealpod@localhost:5433/sealpod_test} uv run pytest
+	PADHOC_TEST_DATABASE_URL=$${PADHOC_TEST_DATABASE_URL:-postgresql://padhoc:padhoc@localhost:5433/padhoc_test} uv run pytest
 	cd sdk/typescript && npm test
 
 test-fast: ## Unit tests that need no services

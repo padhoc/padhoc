@@ -24,18 +24,18 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: sealpod
-          POSTGRES_PASSWORD: sealpod
-          POSTGRES_DB: sealpod
+          POSTGRES_USER: padhoc
+          POSTGRES_PASSWORD: padhoc
+          POSTGRES_DB: padhoc
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U sealpod"
+          --health-cmd "pg_isready -U padhoc"
           --health-interval 5s --health-timeout 5s --health-retries 20
       storage:
         image: rustfs/rustfs:latest
         env:
-          RUSTFS_ACCESS_KEY: sealpod
-          RUSTFS_SECRET_KEY: sealpod-secret
+          RUSTFS_ACCESS_KEY: padhoc
+          RUSTFS_SECRET_KEY: padhoc-secret
         ports: ["9000:9000"]
     steps:
       - uses: actions/checkout@v4
@@ -51,16 +51,16 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
       - name: mypy
-        run: uv run mypy sdk/python/sealpod core/sealpod_core api/sealpod_api worker/sealpod_worker
+        run: uv run mypy sdk/python/padhoc core/padhoc_core api/padhoc_api worker/padhoc_worker
       - name: Fixtures are up to date
         run: |
           uv run python spec/fixtures/generate.py
           git diff --exit-code -- spec/fixtures
       - name: Tests
         env:
-          SEALPOD_TEST_DATABASE_URL: postgresql://sealpod:sealpod@localhost:5432/sealpod_test
-          SEALPOD_TEST_S3_ENDPOINT: http://localhost:9000
-        run: uv run pytest -q --cov=sealpod --cov=sealpod_core --cov=sealpod_api --cov=sealpod_worker --cov-report=xml
+          PADHOC_TEST_DATABASE_URL: postgresql://padhoc:padhoc@localhost:5432/padhoc_test
+          PADHOC_TEST_S3_ENDPOINT: http://localhost:9000
+        run: uv run pytest -q --cov=padhoc --cov=padhoc_core --cov=padhoc_api --cov=padhoc_worker --cov-report=xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -129,7 +129,7 @@ jobs:
         with:
           context: .
           load: true
-          tags: sealpod:local
+          tags: padhoc:local
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test (compose up, one snapshot through the chain)

@@ -1,5 +1,5 @@
 /**
- * Small typed client for the Sealpod API.
+ * Small typed client for the Padhoc API.
  *
  * - Always sends `Content-Type: application/json` on mutating requests (the API's CSRF rule).
  * - Maps the `{ error: { code, message, details } }` envelope to `ApiError`.
@@ -61,7 +61,7 @@ export interface RequestOptions {
 }
 
 const LOGIN_PATH = "/login";
-export const RETURN_TO_KEY = "sealpod:returnTo";
+export const RETURN_TO_KEY = "padhoc:returnTo";
 
 function rememberIntendedUrl(): void {
   const here = window.location.pathname + window.location.search;

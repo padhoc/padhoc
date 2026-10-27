@@ -1,6 +1,6 @@
-# Contributing to Sealpod
+# Contributing to Padhoc
 
-Thanks for looking under the hood. Sealpod is early; the fastest way to help is to run it
+Thanks for looking under the hood. Padhoc is early; the fastest way to help is to run it
 against a database of your own and tell us what broke, what confused you, or what was missing.
 
 ## Ground rules
@@ -17,7 +17,7 @@ against a database of your own and tell us what broke, what confused you, or wha
 
 ```bash
 make dev install           # Docker services, uv workspace, console, TypeScript SDK
-cp .env.example .env       # set SEALPOD_DATABASE_URL to port 5433 and a key from `sealpod-server keygen`
+cp .env.example .env       # set PADHOC_DATABASE_URL to port 5433 and a key from `padhoc-server keygen`
 make migrate seed
 make api worker console
 ```
@@ -45,9 +45,9 @@ make lint typecheck test   # ruff, biome, mypy, tsc, pytest (needs `make dev`), 
 
 | Change | Place |
 | --- | --- |
-| A new destination type | `core/sealpod_core/destinations/`, `services/destinations.py` (config models), `worker/sealpod_worker/delivery.py`, console form |
-| A new source adapter | `core/sealpod_core/adapters/` (implement `SourceAdapter`), `services/sources.py` |
-| A new notification channel | `core/sealpod_core/notify/`, `worker/sealpod_worker/tasks.py::forward_notification` |
+| A new destination type | `core/padhoc_core/destinations/`, `services/destinations.py` (config models), `worker/padhoc_worker/delivery.py`, console form |
+| A new source adapter | `core/padhoc_core/adapters/` (implement `SourceAdapter`), `services/sources.py` |
+| A new notification channel | `core/padhoc_core/notify/`, `worker/padhoc_worker/tasks.py::forward_notification` |
 | A new MCP tool | Do not: every tool is a security decision. Open an issue first. |
 | A decision with lasting consequences | `docs/decisions/NNNN-title.md` |
 

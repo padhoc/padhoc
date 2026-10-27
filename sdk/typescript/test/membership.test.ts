@@ -75,7 +75,7 @@ describe("MembershipIndex", () => {
   });
 
   it("exposes entries by position", () => {
-    expect(hexEncode(index.at(0))).toBe("137a44f09389ca09ffc2da9ce066d141e76a0ee055faf57fadcf4f7cc65006ea");
+    expect(hexEncode(index.at(0))).toBe("35d83f716006bc86c56a72cdd998008af9f04cc815b9638340490cb6e31f9a89");
     expect(() => index.at(4)).toThrow(RangeError);
   });
 });

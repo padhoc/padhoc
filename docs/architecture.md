@@ -1,6 +1,6 @@
 # Architecture
 
-Sealpod separates three things that usually get mixed up: **control** (the agent's reasoning),
+Padhoc separates three things that usually get mixed up: **control** (the agent's reasoning),
 **data transport** (the rows) and **provenance** (the proof). The agent only ever touches
 control. Data flows from the source database to object storage to the destination. Provenance
 is written at every step.
@@ -21,7 +21,7 @@ is written at every step.
         read-only, REPEATABLE │            │ never overwrite
    ┌──────────────────────────▼──┐   ┌─────▼──────────────────────────────────┐
    │  source Postgres            │   │  object storage (S3 API)               │
-   │  schema `sealpod.*` views   │   │  ws/{ws}/snapshots/{id}/manifest.json  │
+   │  schema `padhoc.*` views   │   │  ws/{ws}/snapshots/{id}/manifest.json  │
    └─────────────────────────────┘   │                      signature.json    │
                                      │                      membership.bin    │
                                      │                      data/part-*.parquet
@@ -37,10 +37,10 @@ is written at every step.
 
 | Component | Package | Runs as |
 | --- | --- | --- |
-| API, MCP server, console hosting | `api/` (`sealpod_api`) | `sealpod-server serve` |
-| Worker | `worker/` (`sealpod_worker`) | `sealpod-worker` |
-| Shared core | `core/` (`sealpod_core`) | library |
-| Spec primitives, SDK | `sdk/python/` (`sealpod`) | library + `sealpod` CLI |
+| API, MCP server, console hosting | `api/` (`padhoc_api`) | `padhoc-server serve` |
+| Worker | `worker/` (`padhoc_worker`) | `padhoc-worker` |
+| Shared core | `core/` (`padhoc_core`) | library |
+| Spec primitives, SDK | `sdk/python/` (`padhoc`) | library + `padhoc` CLI |
 | Console | `console/` | static files served by the API |
 
 The API and the worker share one Postgres database (metadata, audit log, notifications, job

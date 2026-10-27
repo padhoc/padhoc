@@ -1,12 +1,12 @@
 [project]
-name = "sealpod"
+name = "padhoc"
 version = "0.1.0"
-description = "Sealpod SDK: fetch and verify sealed snapshots, and the snapshot spec primitives"
+description = "Padhoc SDK: fetch and verify sealed snapshots, and the snapshot spec primitives"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
-authors = [{ name = "Sealpod contributors" }]
-keywords = ["sealpod", "snapshot", "provenance", "parquet", "agents", "mcp"]
+authors = [{ name = "Padhoc contributors" }]
+keywords = ["padhoc", "snapshot", "provenance", "parquet", "agents", "mcp"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "License :: OSI Approved :: Apache Software License",
@@ -25,16 +25,16 @@ phone = ["phonenumbers>=8.13"]
 all = ["pyarrow>=17.0", "phonenumbers>=8.13"]
 
 [project.scripts]
-sealpod = "sealpod.cli:main"
+padhoc = "padhoc.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/sealpod/sealpod"
-Documentation = "https://github.com/sealpod/sealpod/tree/main/docs"
-Spec = "https://github.com/sealpod/sealpod/tree/main/spec"
+Homepage = "https://github.com/padhoc/padhoc"
+Documentation = "https://github.com/padhoc/padhoc/tree/main/docs"
+Spec = "https://github.com/padhoc/padhoc/tree/main/spec"
 
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["sealpod"]
+packages = ["padhoc"]

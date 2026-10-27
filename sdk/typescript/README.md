@@ -1,6 +1,6 @@
-# @sealpod/sdk
+# @padhoc/sdk
 
-Fetch and verify [Sealpod](https://github.com/sealpod/sealpod) snapshots from TypeScript or
+Fetch and verify [Padhoc](https://github.com/padhoc/padhoc) snapshots from TypeScript or
 JavaScript, and the reference implementation of the snapshot spec primitives: canonical JSON,
 fingerprint, Ed25519 signature, key normalization and the membership index.
 
@@ -19,7 +19,7 @@ Requires Node 20 or newer. The spec primitives and the HTTP client also run in b
 ## Install
 
 ```bash
-npm install @sealpod/sdk
+npm install @padhoc/sdk
 ```
 
 ESM and CommonJS builds are included, with type declarations.
@@ -27,7 +27,7 @@ ESM and CommonJS builds are included, with type declarations.
 ## Verify a snapshot offline
 
 ```ts
-import { verifySnapshotDir } from "@sealpod/sdk";
+import { verifySnapshotDir } from "@padhoc/sdk";
 
 const result = await verifySnapshotDir("./snapshot-dir", {
   publicKey: "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=", // base64 workspace key
@@ -48,7 +48,7 @@ index remain.
 To verify a manifest and signature you already hold in memory (in a browser, for example):
 
 ```ts
-import { verifySignature } from "@sealpod/sdk";
+import { verifySignature } from "@padhoc/sdk";
 
 const fingerprint = verifySignature(manifest, signatureDocument, { publicKey });
 ```
@@ -56,9 +56,9 @@ const fingerprint = verifySignature(manifest, signatureDocument, { publicKey });
 ## Fetch through a grant (service token)
 
 ```ts
-import { Client } from "@sealpod/sdk";
+import { Client } from "@padhoc/sdk";
 
-const client = new Client("https://sealpod.example.com", process.env.SEALPOD_TOKEN);
+const client = new Client("https://padhoc.example.com", process.env.PADHOC_TOKEN);
 const snapshot = await client.fetchSnapshot("5b1e…", "./out", { publicKey });
 console.log(snapshot.fingerprint, snapshot.manifest.rows.count);
 ```
@@ -77,19 +77,19 @@ the `{ "error": { … } }` envelope.
 
 ## MCP configuration helper
 
-Agents talk to Sealpod over MCP. `mcpServerConfig` returns the block to drop into an MCP host's
+Agents talk to Padhoc over MCP. `mcpServerConfig` returns the block to drop into an MCP host's
 configuration (Claude Code, Cursor, …):
 
 ```ts
-import { mcpServerConfig } from "@sealpod/sdk";
+import { mcpServerConfig } from "@padhoc/sdk";
 
-mcpServerConfig("https://sealpod.example.com", "sp_agent_…");
+mcpServerConfig("https://padhoc.example.com", "ph_agent_…");
 // {
 //   mcpServers: {
-//     sealpod: {
+//     padhoc: {
 //       type: "http",
-//       url: "https://sealpod.example.com/mcp",
-//       headers: { Authorization: "Bearer sp_agent_…" },
+//       url: "https://padhoc.example.com/mcp",
+//       headers: { Authorization: "Bearer ph_agent_…" },
 //     },
 //   },
 // }
@@ -109,7 +109,7 @@ import {
   maskKey, // "j***@gmail.com", "+3161*****78", "ab***"
   MembershipIndex, // fromBytes / contains / containsKey / diff / size
   membershipHmac, // HMAC-SHA256(secret, utf8(normalizedKey))
-} from "@sealpod/sdk";
+} from "@padhoc/sdk";
 
 normalizeKey("  Ada@Example.ORG ", "email"); // { value: "ada@example.org", valid: true }
 normalizeKey("06 1234 5678", "phone", { defaultCountry: "NL" }); // { value: "+31612345678", valid: true }
@@ -127,7 +127,7 @@ the SDK ports the front end of Google's libphonenumber (the one the Python SDK u
 
 ## Node entry
 
-`@sealpod/sdk/node` re-exports everything from the main entry plus the lower-level file helpers
+`@padhoc/sdk/node` re-exports everything from the main entry plus the lower-level file helpers
 (`sha256File`, `safeJoin`) for code that wants to state its Node dependency explicitly.
 
 ## Development

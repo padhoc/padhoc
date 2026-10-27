@@ -35,7 +35,7 @@ import * as React from "react";
 
 const TYPE_HELP: Record<string, string> = {
   approval_requested: "A delivery is waiting for a human decision",
-  delivery_delivered: "A list left Sealpod for a destination",
+  delivery_delivered: "A list left Padhoc for a destination",
   delivery_failed: "A delivery could not be completed",
   snapshot_failed: "A snapshot query failed or was rejected while running",
   snapshot_expiring: "A snapshot's data is about to be deleted",
@@ -49,7 +49,7 @@ export function NotificationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Notifications"
-        description="Where Sealpod sends what. The inbox always works; e-mail, Slack and webhooks are extra."
+        description="Where Padhoc sends what. The inbox always works; e-mail, Slack and webhooks are extra."
       />
       <PreferencesCard ws={ws} />
       {canManage ? <ChannelsCard ws={ws} /> : null}
@@ -261,7 +261,7 @@ function ChannelsCard({ ws }: { ws: string }) {
                 id="c-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="#sealpod-approvals"
+                placeholder="#padhoc-approvals"
               />
             </FormField>
             <FormField id="c-url" label="URL" required>

@@ -151,7 +151,7 @@ export function DestinationConfigFields({
             onChange={(e) => set("list_id", e.target.value)}
           />
         </FormField>
-        <FormField id="d-folder" label="Folder id" hint="Folder for lists Sealpod creates.">
+        <FormField id="d-folder" label="Folder id" hint="Folder for lists Padhoc creates.">
           <Input
             id="d-folder"
             type="number"

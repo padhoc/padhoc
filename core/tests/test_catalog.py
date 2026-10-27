@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from sealpod_core.catalog.introspect import draft_from_rows, map_type
-from sealpod_core.catalog.schema import Catalog, catalog_from_yaml, catalog_to_yaml
+from padhoc_core.catalog.introspect import draft_from_rows, map_type
+from padhoc_core.catalog.schema import Catalog, catalog_from_yaml, catalog_to_yaml
 
 YAML = """
 name: Demo

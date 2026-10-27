@@ -1,6 +1,6 @@
-# Using Sealpod from an agent
+# Using Padhoc from an agent
 
-Sealpod exposes ten MCP tools over streamable HTTP at `/mcp`, authenticated with an agent
+Padhoc exposes ten MCP tools over streamable HTTP at `/mcp`, authenticated with an agent
 token in the `Authorization` header. The same functions exist as REST endpoints under
 `/api/v1/workspaces/{workspace_id}/…` with identical JSON shapes, idempotency keys and error
 codes; `GET /api/v1/me` tells a token which workspace it belongs to.
@@ -12,10 +12,10 @@ Claude Desktop / Claude Code / any MCP client that speaks streamable HTTP:
 ```json
 {
   "mcpServers": {
-    "sealpod": {
+    "padhoc": {
       "type": "http",
-      "url": "https://sealpod.example.com/mcp",
-      "headers": { "Authorization": "Bearer sp_agent_…" }
+      "url": "https://padhoc.example.com/mcp",
+      "headers": { "Authorization": "Bearer ph_agent_…" }
     }
   }
 }

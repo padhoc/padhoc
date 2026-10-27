@@ -1,5 +1,5 @@
 /**
- * Node-only entry (`@sealpod/sdk/node`).
+ * Node-only entry (`@padhoc/sdk/node`).
  *
  * Everything from the main entry plus the file-system helpers. The main entry already exposes
  * `verifySnapshotDir` and `fetchSnapshot` (they load `node:fs` lazily); this entry exists for

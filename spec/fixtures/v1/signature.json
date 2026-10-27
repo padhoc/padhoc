@@ -1,8 +1,8 @@
 {
-  "sealpod_signature_version": "1.0",
+  "padhoc_signature_version": "1.0",
   "algorithm": "ed25519",
   "key_id": "56475aa75463474c",
   "public_key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
-  "fingerprint": "sha256:7564eb6f002944995739cb73732100f0ef7c24ca4080cb5b78d40700c359d516",
-  "signature": "2k4bjq4OuBXFtzXusb+ke/HD9I0r8Fg0ybsgTaHDA6P99pBRTSvfxCR4GA/gak82d2jnoHE1kMRgQOUv0tp7Bw=="
+  "fingerprint": "sha256:617660f8510b7e982140b2146e7bf5d4607f9c4867005690de775503506bed18",
+  "signature": "0zAnxQ+7HUT/L9Fk0VqbfRyEozHewJXKKKxuC8ErS3YIoquNPgl2Qu+TjQvZvNuAxiUwLaP8q6dW20weaxNiDw=="
 }

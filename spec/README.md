@@ -1,10 +1,10 @@
-# Sealpod snapshot specification
+# Padhoc snapshot specification
 
 **Version 1.0 · Apache-2.0**
 
-A Sealpod snapshot is a frozen list plus the proof of where it came from. This directory is
+A Padhoc snapshot is a frozen list plus the proof of where it came from. This directory is
 the normative description of the files a snapshot consists of, so that any system can store,
-transfer and verify one without trusting the Sealpod API, or even running Sealpod.
+transfer and verify one without trusting the Padhoc API, or even running Padhoc.
 
 | Document | What it defines |
 | --- | --- |
@@ -31,7 +31,7 @@ ws/{workspace_id}/snapshots/{snapshot_id}/
 
 The **fingerprint** is `sha256:` + the SHA-256 of the manifest's canonical bytes. The manifest
 lists the SHA-256 of every data file and of the membership index, so the fingerprint commits
-to every byte of the snapshot. A human approval in Sealpod binds to the fingerprint and to
+to every byte of the snapshot. A human approval in Padhoc binds to the fingerprint and to
 one destination: change one address and the fingerprint changes and the approval lapses.
 
 After the retention period the Parquet files are deleted; manifest, signature and membership
@@ -47,5 +47,5 @@ index remain, so "was this key in snapshot 123?" stays answerable without storin
 5. For every entry in `manifest.files`: the file's size and SHA-256 must match.
 6. The membership index's SHA-256 must match and its size must equal `entries × 32`.
 
-Reference implementations: `sdk/python` (`sealpod verify <dir>`) and `sdk/typescript`.
+Reference implementations: `sdk/python` (`padhoc verify <dir>`) and `sdk/typescript`.
 Both are exercised against [fixtures/v1](fixtures/v1).

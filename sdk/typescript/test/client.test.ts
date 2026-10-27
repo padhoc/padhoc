@@ -14,7 +14,7 @@ import {
 } from "../src/index.js";
 import { fixturePath, makeTempDir, readFixture, readJsonFixture, removeDir } from "./fixtures.js";
 
-const BASE = "https://sealpod.test";
+const BASE = "https://padhoc.test";
 const WS = "00000000-0000-4000-8000-0000000000aa";
 const SNAPSHOT = "00000000-0000-4000-8000-000000000001";
 const manifest = readJsonFixture<Manifest>("manifest.json");
@@ -94,7 +94,7 @@ describe("Client.fetchSnapshot", () => {
   it("requests a grant, downloads every file, verifies and returns", async () => {
     dir = await makeTempDir();
     const { fetchImpl, calls } = fakeFetch(snapshotRoutes(grantFor()));
-    const client = new Client(`${BASE}/`, "sp_service_x", { fetch: fetchImpl });
+    const client = new Client(`${BASE}/`, "ph_service_x", { fetch: fetchImpl });
 
     const out = path.join(dir, "snapshot");
     const fetched = await client.fetchSnapshot(SNAPSHOT, out, { publicKey });
@@ -121,7 +121,7 @@ describe("Client.fetchSnapshot", () => {
       "GET https://files.test/membership",
     ]);
     const grantCall = calls[1];
-    expect(grantCall?.headers.get("authorization")).toBe("Bearer sp_service_x");
+    expect(grantCall?.headers.get("authorization")).toBe("Bearer ph_service_x");
     expect(grantCall?.headers.get("content-type")).toBe("application/json");
     expect(grantCall?.body).toBe("{}");
     // Presigned download URLs must not receive the API token.
@@ -342,17 +342,17 @@ describe("Client API calls", () => {
 
 describe("mcpServerConfig", () => {
   it("builds the mcpServers block", () => {
-    expect(mcpServerConfig("https://sealpod.example.com", "sp_agent_1")).toEqual({
+    expect(mcpServerConfig("https://padhoc.example.com", "ph_agent_1")).toEqual({
       mcpServers: {
-        sealpod: {
+        padhoc: {
           type: "http",
-          url: "https://sealpod.example.com/mcp",
-          headers: { Authorization: "Bearer sp_agent_1" },
+          url: "https://padhoc.example.com/mcp",
+          headers: { Authorization: "Bearer ph_agent_1" },
         },
       },
     });
-    expect(mcpServerConfig("https://sealpod.example.com/", "t").mcpServers.sealpod.url).toBe(
-      "https://sealpod.example.com/mcp",
+    expect(mcpServerConfig("https://padhoc.example.com/", "t").mcpServers.padhoc.url).toBe(
+      "https://padhoc.example.com/mcp",
     );
   });
 });

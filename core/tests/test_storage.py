@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from sealpod_core.storage import (
+from padhoc_core.storage import (
     MemoryStorage,
     ObjectExists,
     ObjectMissing,
@@ -40,16 +40,16 @@ def test_key_layout() -> None:
 
 @pytest.mark.s3
 def test_s3_storage_never_overwrites(tmp_path: Path) -> None:
-    endpoint = os.environ.get("SEALPOD_TEST_S3_ENDPOINT")
+    endpoint = os.environ.get("PADHOC_TEST_S3_ENDPOINT")
     if not endpoint:
-        pytest.skip("SEALPOD_TEST_S3_ENDPOINT not set")
+        pytest.skip("PADHOC_TEST_S3_ENDPOINT not set")
     storage = S3Storage(
         S3Config(
             endpoint=endpoint,
             region="us-east-1",
-            bucket="sealpod-test",
-            access_key=os.environ.get("SEALPOD_TEST_S3_ACCESS_KEY", "sealpod"),
-            secret_key=os.environ.get("SEALPOD_TEST_S3_SECRET_KEY", "sealpod-secret"),
+            bucket="padhoc-test",
+            access_key=os.environ.get("PADHOC_TEST_S3_ACCESS_KEY", "padhoc"),
+            secret_key=os.environ.get("PADHOC_TEST_S3_SECRET_KEY", "padhoc-secret"),
             path_style=True,
         )
     )

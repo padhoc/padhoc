@@ -1,13 +1,13 @@
-# Sealpod console
+# Padhoc console
 
-The admin console for Sealpod: where humans configure sources, catalogs, destinations and tokens, and approve
+The admin console for Padhoc: where humans configure sources, catalogs, destinations and tokens, and approve
 deliveries of sealed snapshots. A Vite + React 18 + TypeScript single-page app, styled with Tailwind CSS and
 shadcn/ui-style components (Radix primitives) living in `src/components/ui/`.
 
 ## Develop
 
 Requires Node 22 and npm 10. The API must be running on `http://localhost:8000` (override with
-`SEALPOD_API_URL`); the dev server proxies `/api` and `/mcp` to it so the session cookie is same-origin.
+`PADHOC_API_URL`); the dev server proxies `/api` and `/mcp` to it so the session cookie is same-origin.
 
 ```sh
 cd console
@@ -61,7 +61,7 @@ src/
   done, a pulsing dot for in progress, a ring with a dashed outline for waiting and an inverted badge for
   failed.
 - The theme is applied before first paint by `public/theme-init.js` and managed by `ThemeProvider`
-  (`src/lib/theme.tsx`), stored per browser under `sealpod-theme`.
+  (`src/lib/theme.tsx`), stored per browser under `padhoc-theme`.
 - The sidebar has two menus. Settings pages are listed in `SETTINGS_NAV` in `components/layout/nav.ts`;
   any route whose first segment is in that list shows the settings menu, every other route the app menu.
 - Motion: pages fade up on navigation, the active nav item and tab pills glide, dialogs rise in place and

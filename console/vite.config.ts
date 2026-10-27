@@ -2,7 +2,7 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-const apiTarget = process.env.SEALPOD_API_URL ?? "http://localhost:8000";
+const apiTarget = process.env.PADHOC_API_URL ?? "http://localhost:8000";
 
 export default defineConfig({
   plugins: [react()],

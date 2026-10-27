@@ -24,7 +24,7 @@
   ],
   "fingerprint": {
     "manifest": "manifest.json",
-    "expected": "sha256:7564eb6f002944995739cb73732100f0ef7c24ca4080cb5b78d40700c359d516"
+    "expected": "sha256:617660f8510b7e982140b2146e7bf5d4607f9c4867005690de775503506bed18"
   },
   "key_normalization": [
     {
@@ -98,28 +98,28 @@
     }
   ],
   "membership_hmac": {
-    "secret_hex": "ae578e8de4a638a7e36d80ad5168436dc500a06697f4c3a09ac326f23c26c3fa",
+    "secret_hex": "1efc9a11ffe5ad4ff7a14ca3c6deea80cebc2dc264e108ab0b2e7184c7479bdb",
     "entries": [
       {
         "key": "ada@example.org",
-        "hmac_hex": "684bb4d4e7446bad75575def2e1a6e4ebb826c114b3e99529feba2f6552d9b8a"
+        "hmac_hex": "35d83f716006bc86c56a72cdd998008af9f04cc815b9638340490cb6e31f9a89"
       },
       {
         "key": "grace@example.org",
-        "hmac_hex": "137a44f09389ca09ffc2da9ce066d141e76a0ee055faf57fadcf4f7cc65006ea"
+        "hmac_hex": "3d6482840831e368feb11bbc883bd3b1b9dfab6a1046a267b2129645a72a42c4"
       },
       {
         "key": "linus@example.org",
-        "hmac_hex": "b3ec8e93bfd41a7215fa0df3988d47a02fa8d021629222dd0646bd6932bb1e01"
+        "hmac_hex": "f4972228d25e8ab2dea716eaf35b364b5da39afd31d0dff919144dafe92be6b4"
       },
       {
         "key": "ümlaut@example.org",
-        "hmac_hex": "23c761fe2f61878268074d91d2ddc6859c598c75c85d594452ee4da1e4b706aa"
+        "hmac_hex": "4ccf8bd4f353d82fdcfd9bf4a1bf832b0674a1f1560a458cdf731773ac573b38"
       }
     ],
     "not_member": {
       "key": "nobody@example.org",
-      "hmac_hex": "1ce9b49062424c83949bcb6f20f36317c0069a037b8f40e5c6ac28d1165ed273"
+      "hmac_hex": "747ca170ff018a6676b0ef6999488752cbab7e17e9665963a8a8b131f5dd1389"
     }
   }
 }

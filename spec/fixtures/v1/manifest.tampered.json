@@ -1,5 +1,5 @@
 {
-  "sealpod_manifest_version": "1.0",
+  "padhoc_manifest_version": "1.0",
   "snapshot_id": "00000000-0000-4000-8000-000000000001",
   "snapshot_number": 1,
   "workspace_id": "00000000-0000-4000-8000-0000000000aa",
@@ -26,7 +26,7 @@
   "query": {
     "language": "sql",
     "text": "SELECT email, first_name, country FROM marketing_contacts WHERE {{segment:active_fan}}",
-    "resolved": "SELECT email, first_name, country FROM sealpod.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T10:00:00+00:00' AS TIMESTAMPTZ) - INTERVAL '365 DAYS')",
+    "resolved": "SELECT email, first_name, country FROM padhoc.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T10:00:00+00:00' AS TIMESTAMPTZ) - INTERVAL '365 DAYS')",
     "sha256": "dc676b42859915c826f8bbaef6511998f7aedbd6e332565faeda17fc33ec6320",
     "parameters": {
       "asof": "2026-10-27T10:00:00+00:00"
@@ -80,7 +80,7 @@
     "path": "membership.bin",
     "algorithm": "hmac-sha256",
     "entries": 4,
-    "sha256": "624ddb0489318b4ba2a7e4e97b92302f5d748856fd78cfcb760839f16ac6faee"
+    "sha256": "f6f75bd1e61c491aed0056d37921af6c85923bf69fb1618bcfbc9876c0cc1455"
   },
   "retention": {
     "ttl_days": 7,

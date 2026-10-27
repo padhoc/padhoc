@@ -1,7 +1,7 @@
 # Versioning
 
-The spec is versioned independently of the Sealpod code, in `sealpod_manifest_version` and
-`sealpod_signature_version`.
+The spec is versioned independently of the Padhoc code, in `padhoc_manifest_version` and
+`padhoc_signature_version`.
 
 - **Minor** (`1.0` → `1.1`): adds optional fields or new enumerated values. A 1.0 verifier
   must accept a 1.1 manifest (unknown fields are included in the canonical form and otherwise

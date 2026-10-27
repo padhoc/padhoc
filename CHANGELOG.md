@@ -1,10 +1,20 @@
 # Changelog
 
-All notable changes to Sealpod are recorded here. The format follows
+All notable changes to Padhoc are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 The snapshot spec has its own version (see `spec/versioning.md`).
 
 ## [Unreleased]
+
+### Changed
+- Renamed the project from Sealpod to Padhoc. Packages are now `padhoc` (SDK), `padhoc-core`,
+  `padhoc-api` and `padhoc-worker`, the commands `padhoc-server` and `padhoc-worker`, the npm
+  package `@padhoc/sdk`, and every environment variable starts with `PADHOC_`. Manifests carry
+  `padhoc_manifest_version` and signatures `padhoc_signature_version`; webhooks are signed in
+  `X-Padhoc-Signature`. New API tokens start with `ph_`; `sp_` tokens issued earlier keep working.
+  New source templates default to a views schema named `padhoc`.
+- Console redesign: monochrome light and dark themes, workspace settings behind one Settings
+  entry that slides the menu, and transitions throughout.
 
 ### Added
 - Workspaces with per-workspace keys (HMAC, Ed25519, data-encryption key) encrypted under one
@@ -28,8 +38,8 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 - Retention: scheduled cleanup removes data files and keeps manifest, signature and index;
   deletion requests search every membership index and derive children for active snapshots.
 - Console (Vite + React + Tailwind + shadcn/ui) served by the API.
-- Python SDK (`sealpod`) and TypeScript SDK (`@sealpod/sdk`) with offline verification, grant
-  fetching and shared spec fixtures; `sealpod verify` CLI.
+- Python SDK (`padhoc`) and TypeScript SDK (`@padhoc/sdk`) with offline verification, grant
+  fetching and shared spec fixtures; `padhoc verify` CLI.
 - Docker image, Compose quickstart with a demo database, DigitalOcean App Platform spec, CI
   with lint, types, tests against Postgres and S3, image build, compose smoke test, zizmor,
   pip-audit, npm audit, trivy; signed releases.

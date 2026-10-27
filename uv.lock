@@ -9,11 +9,11 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "sealpod",
-    "sealpod-api",
-    "sealpod-core",
-    "sealpod-monorepo",
-    "sealpod-worker",
+    "padhoc",
+    "padhoc-api",
+    "padhoc-core",
+    "padhoc-monorepo",
+    "padhoc-worker",
 ]
 
 [[package]]
@@ -1227,6 +1227,152 @@ wheels = [
 ]
 
 [[package]]
+name = "padhoc"
+version = "0.1.0"
+source = { editable = "sdk/python" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "httpx" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "phonenumbers" },
+    { name = "pyarrow" },
+]
+arrow = [
+    { name = "pyarrow" },
+]
+phone = [
+    { name = "phonenumbers" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=43.0" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "phonenumbers", marker = "extra == 'all'", specifier = ">=8.13" },
+    { name = "phonenumbers", marker = "extra == 'phone'", specifier = ">=8.13" },
+    { name = "pyarrow", marker = "extra == 'all'", specifier = ">=17.0" },
+    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=17.0" },
+]
+provides-extras = ["arrow", "phone", "all"]
+
+[[package]]
+name = "padhoc-api"
+version = "0.1.0"
+source = { editable = "api" }
+dependencies = [
+    { name = "click" },
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "padhoc-core" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "click", specifier = ">=8.1" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "mcp", specifier = ">=1.12" },
+    { name = "padhoc-core", editable = "core" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
+name = "padhoc-core"
+version = "0.1.0"
+source = { editable = "core" }
+dependencies = [
+    { name = "aiosmtplib" },
+    { name = "alembic" },
+    { name = "argon2-cffi" },
+    { name = "boto3" },
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "padhoc", extra = ["all"] },
+    { name = "phonenumbers" },
+    { name = "procrastinate" },
+    { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "pyarrow" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "pyyaml" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "sqlglot" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiosmtplib", specifier = ">=3.0" },
+    { name = "alembic", specifier = ">=1.14" },
+    { name = "argon2-cffi", specifier = ">=23.1" },
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "cryptography", specifier = ">=43.0" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "padhoc", extras = ["all"], editable = "sdk/python" },
+    { name = "phonenumbers", specifier = ">=8.13" },
+    { name = "procrastinate", specifier = ">=3.0" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
+    { name = "pyarrow", specifier = ">=17.0" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "sqlglot", specifier = ">=25.0" },
+]
+
+[[package]]
+name = "padhoc-monorepo"
+version = "0.1.0"
+source = { virtual = "." }
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
+    { name = "mypy" },
+    { name = "padhoc" },
+    { name = "padhoc-api" },
+    { name = "padhoc-core" },
+    { name = "padhoc-worker" },
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "types-pyyaml" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "padhoc", editable = "sdk/python" },
+    { name = "padhoc-api", editable = "api" },
+    { name = "padhoc-core", editable = "core" },
+    { name = "padhoc-worker", editable = "worker" },
+    { name = "pre-commit", specifier = ">=4.0" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "pytest-cov", specifier = ">=5.0" },
+    { name = "ruff", specifier = ">=0.8" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20260906" },
+]
+
+[[package]]
+name = "padhoc-worker"
+version = "0.1.0"
+source = { editable = "worker" }
+dependencies = [
+    { name = "padhoc-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "padhoc-core", editable = "core" }]
+
+[[package]]
 name = "pathspec"
 version = "1.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1906,152 +2052,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/49/c5/0a5ce655109cb96b8
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e2/a4/88f9e10498759121060b8050a1554753dfc04df39bbbcc7aad9ecc8d9440/s3transfer-0.19.3-py3-none-any.whl", hash = "sha256:24eb7535804306355e31c952a90022bf5b2f9d760f9a11062c7493a217c08553", size = 90252, upload-time = "2026-10-19T19:19:48.309Z" },
 ]
-
-[[package]]
-name = "sealpod"
-version = "0.1.0"
-source = { editable = "sdk/python" }
-dependencies = [
-    { name = "cryptography" },
-    { name = "httpx" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "phonenumbers" },
-    { name = "pyarrow" },
-]
-arrow = [
-    { name = "pyarrow" },
-]
-phone = [
-    { name = "phonenumbers" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cryptography", specifier = ">=43.0" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "phonenumbers", marker = "extra == 'all'", specifier = ">=8.13" },
-    { name = "phonenumbers", marker = "extra == 'phone'", specifier = ">=8.13" },
-    { name = "pyarrow", marker = "extra == 'all'", specifier = ">=17.0" },
-    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=17.0" },
-]
-provides-extras = ["arrow", "phone", "all"]
-
-[[package]]
-name = "sealpod-api"
-version = "0.1.0"
-source = { editable = "api" }
-dependencies = [
-    { name = "click" },
-    { name = "fastapi" },
-    { name = "mcp" },
-    { name = "sealpod-core" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "click", specifier = ">=8.1" },
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "mcp", specifier = ">=1.12" },
-    { name = "sealpod-core", editable = "core" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
-]
-
-[[package]]
-name = "sealpod-core"
-version = "0.1.0"
-source = { editable = "core" }
-dependencies = [
-    { name = "aiosmtplib" },
-    { name = "alembic" },
-    { name = "argon2-cffi" },
-    { name = "boto3" },
-    { name = "cryptography" },
-    { name = "httpx" },
-    { name = "phonenumbers" },
-    { name = "procrastinate" },
-    { name = "psycopg", extra = ["binary", "pool"] },
-    { name = "pyarrow" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "pyyaml" },
-    { name = "sealpod", extra = ["all"] },
-    { name = "sqlalchemy", extra = ["asyncio"] },
-    { name = "sqlglot" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiosmtplib", specifier = ">=3.0" },
-    { name = "alembic", specifier = ">=1.14" },
-    { name = "argon2-cffi", specifier = ">=23.1" },
-    { name = "boto3", specifier = ">=1.35" },
-    { name = "cryptography", specifier = ">=43.0" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "phonenumbers", specifier = ">=8.13" },
-    { name = "procrastinate", specifier = ">=3.0" },
-    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
-    { name = "pyarrow", specifier = ">=17.0" },
-    { name = "pydantic", specifier = ">=2.9" },
-    { name = "pydantic-settings", specifier = ">=2.6" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "sealpod", extras = ["all"], editable = "sdk/python" },
-    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
-    { name = "sqlglot", specifier = ">=25.0" },
-]
-
-[[package]]
-name = "sealpod-monorepo"
-version = "0.1.0"
-source = { virtual = "." }
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx" },
-    { name = "mypy" },
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-    { name = "ruff" },
-    { name = "sealpod" },
-    { name = "sealpod-api" },
-    { name = "sealpod-core" },
-    { name = "sealpod-worker" },
-    { name = "types-pyyaml" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "mypy", specifier = ">=1.13" },
-    { name = "pre-commit", specifier = ">=4.0" },
-    { name = "pytest", specifier = ">=8.3" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "pytest-cov", specifier = ">=5.0" },
-    { name = "ruff", specifier = ">=0.8" },
-    { name = "sealpod", editable = "sdk/python" },
-    { name = "sealpod-api", editable = "api" },
-    { name = "sealpod-core", editable = "core" },
-    { name = "sealpod-worker", editable = "worker" },
-    { name = "types-pyyaml", specifier = ">=6.0.12.20260906" },
-]
-
-[[package]]
-name = "sealpod-worker"
-version = "0.1.0"
-source = { editable = "worker" }
-dependencies = [
-    { name = "sealpod-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "sealpod-core", editable = "core" }]
 
 [[package]]
 name = "six"

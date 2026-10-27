@@ -91,7 +91,7 @@ export function CreateTokenDialog({
             <DialogHeader>
               <DialogTitle>Token created</DialogTitle>
               <DialogDescription>
-                Copy it now. For security Sealpod only stores a hash and cannot show it again.
+                Copy it now. For security Padhoc only stores a hash and cannot show it again.
               </DialogDescription>
             </DialogHeader>
             <div className="flex animate-fade-up items-center gap-2 rounded-xl border border-foreground/25 bg-muted/60 p-3">

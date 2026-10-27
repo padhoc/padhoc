@@ -147,7 +147,7 @@ describe("verifySnapshotDir", () => {
 describe("node helpers", () => {
   it("hashes files in chunks", async () => {
     expect(await sha256File(fixturePath("membership.bin"))).toBe(
-      "624ddb0489318b4ba2a7e4e97b92302f5d748856fd78cfcb760839f16ac6faee",
+      "f6f75bd1e61c491aed0056d37921af6c85923bf69fb1618bcfbc9876c0cc1455",
     );
   });
 

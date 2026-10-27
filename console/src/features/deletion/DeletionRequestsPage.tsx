@@ -45,7 +45,7 @@ export function DeletionRequestsPage() {
         onSuccess: (req) => {
           toast({
             title: "Deletion request accepted",
-            description: "Sealpod scans every sealed snapshot in the background.",
+            description: "Padhoc scans every sealed snapshot in the background.",
             variant: "success",
           });
           setOpen(false);

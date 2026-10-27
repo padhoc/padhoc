@@ -5,8 +5,8 @@ import base64
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from sealpod_core import crypto
-from sealpod_core.crypto import WorkspaceKeyring
+from padhoc_core import crypto
+from padhoc_core.crypto import WorkspaceKeyring
 
 MASTER = bytes(range(32))
 
@@ -45,7 +45,7 @@ def test_keys_are_unique_per_workspace() -> None:
 
 def test_tokens() -> None:
     token, digest, prefix = crypto.generate_api_token("agent")
-    assert token.startswith("sp_agent_") and len(token) > 40
+    assert token.startswith("ph_agent_") and len(token) > 40
     assert digest == crypto.hash_token(token) and len(digest) == 64
     assert token.startswith(prefix)
     other, _ = crypto.generate_opaque_token()

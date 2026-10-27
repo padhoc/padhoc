@@ -109,7 +109,7 @@ export function ConnectionTestBadge({
   }
   const checks: [string, boolean | undefined][] = [
     ["read-only transaction", result.transaction_read_only],
-    ["sealpod schema present", result.has_sealpod_schema],
+    ["padhoc schema present", result.has_padhoc_schema],
     ["cannot write temp tables", result.can_write_temp === false],
   ];
   return (

@@ -8,8 +8,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sealpod import Client, VerificationError
-from sealpod.errors import ApiError
+from padhoc import Client, VerificationError
+from padhoc.errors import ApiError
 
 
 def _grant_payload(fixtures_dir: Path, manifest: dict, signature: dict) -> dict:
@@ -61,7 +61,7 @@ def test_fetch_snapshot_verifies(
     fixtures_dir: Path, manifest: dict, signature: dict, tmp_path: Path
 ) -> None:
     transport = _transport(fixtures_dir, manifest, signature)
-    client = Client("https://sealpod.test", "sp_service_x", transport=transport)
+    client = Client("https://padhoc.test", "ph_service_x", transport=transport)
     fetched = client.fetch_snapshot("snap", tmp_path / "out", public_key=signature["public_key"])
     assert fetched.fingerprint == signature["fingerprint"]
     assert (tmp_path / "out" / "manifest.json").is_file()
@@ -73,7 +73,7 @@ def test_fetch_snapshot_rejects_corrupt_download(
     fixtures_dir: Path, manifest: dict, signature: dict, tmp_path: Path
 ) -> None:
     transport = _transport(fixtures_dir, manifest, signature, corrupt=True)
-    client = Client("https://sealpod.test", "sp_service_x", transport=transport)
+    client = Client("https://padhoc.test", "ph_service_x", transport=transport)
     with pytest.raises(VerificationError, match="hash mismatch"):
         client.fetch_snapshot("snap", tmp_path / "out")
     assert not (tmp_path / "out" / "data" / "part-00000.parquet").exists()
@@ -81,8 +81,8 @@ def test_fetch_snapshot_rejects_corrupt_download(
 
 def test_api_error_envelope(fixtures_dir: Path, manifest: dict, signature: dict) -> None:
     client = Client(
-        "https://sealpod.test",
-        "sp_agent_x",
+        "https://padhoc.test",
+        "ph_agent_x",
         workspace_id="ws1",
         transport=_transport(fixtures_dir, manifest, signature),
     )

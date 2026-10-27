@@ -1,12 +1,12 @@
 # Security policy
 
-Sealpod exists to keep personal data out of places it should not be. A vulnerability in it is
+Padhoc exists to keep personal data out of places it should not be. A vulnerability in it is
 not a formality; please report it, and please report it privately.
 
 ## Reporting a vulnerability
 
-- Preferred: a [private security advisory on GitHub](https://github.com/sealpod/sealpod/security/advisories/new).
-- Alternative: security@sealpod.dev. Ask for a PGP key in a first message if you need one.
+- Preferred: a [private security advisory on GitHub](https://github.com/padhoc/padhoc/security/advisories/new).
+- Alternative: security@padhoc.dev. Ask for a PGP key in a first message if you need one.
 - Do **not** open a public issue for anything that could let someone read data, bypass an
   approval, forge a signature or escalate a token.
 
@@ -34,10 +34,10 @@ Pre-1.0: the latest release and `main`. Fixes are not backported.
 ## Hardening checklist for operators
 
 - Run the source connection as a dedicated read-only role on a schema of views.
-- Keep `SEALPOD_MASTER_KEY` in a secret store, never in the database or in git.
-- Set `SEALPOD_SECURE_COOKIES=true` and serve over HTTPS; put the API behind a reverse proxy
+- Keep `PADHOC_MASTER_KEY` in a secret store, never in the database or in git.
+- Set `PADHOC_SECURE_COOKIES=true` and serve over HTTPS; put the API behind a reverse proxy
   that sets `X-Forwarded-For`.
-- Pin the workspace public key in consumers (`sealpod fetch --public-key`).
+- Pin the workspace public key in consumers (`padhoc fetch --public-key`).
 - Keep retention short; the default is 7 days.
 - Review the audit log; everything a token or user does is in it.
 

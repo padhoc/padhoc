@@ -4,14 +4,14 @@ from datetime import datetime
 
 import pytest
 
-from sealpod_core.catalog.schema import Catalog
-from sealpod_core.errors import QueryRejected
-from sealpod_core.sqlcheck import validate_query
+from padhoc_core.catalog.schema import Catalog
+from padhoc_core.errors import QueryRejected
+from padhoc_core.sqlcheck import validate_query
 
 
 def check(catalog: Catalog, asof: datetime, sql: str, purpose: str = "marketing"):
     return validate_query(
-        sql, catalog=catalog, views_schema="sealpod", purpose=purpose, key_column="email", asof=asof
+        sql, catalog=catalog, views_schema="padhoc", purpose=purpose, key_column="email", asof=asof
     )
 
 
@@ -28,7 +28,7 @@ def test_segment_expansion_and_qualification(catalog: Catalog, asof: datetime) -
         "SELECT email, first_name FROM marketing_contacts WHERE {{segment:active_fan}} AND country = 'NL'",
     )
     assert result.resolved.startswith(
-        "SELECT email, first_name FROM sealpod.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T12:00:00+00:00' AS TIMESTAMPTZ)"
+        "SELECT email, first_name FROM padhoc.marketing_contacts WHERE (last_event_at >= CAST('2026-10-27T12:00:00+00:00' AS TIMESTAMPTZ)"
     )
     assert result.datasets == ["marketing_contacts"]
     assert result.output_columns == ["email", "first_name"]
@@ -38,7 +38,7 @@ def test_segment_expansion_and_qualification(catalog: Catalog, asof: datetime) -
         == validate_query(
             result.original,
             catalog=catalog,
-            views_schema="sealpod",
+            views_schema="padhoc",
             purpose="marketing",
             key_column="email",
             asof=asof,
@@ -77,7 +77,7 @@ def test_ctes_and_subqueries(catalog: Catalog, asof: datetime) -> None:
         asof,
         "SELECT email FROM marketing_contacts WHERE fan_id IN (SELECT fan_id FROM fan_orders WHERE amount > 10)",
     )
-    assert "sealpod.fan_orders" in result.resolved
+    assert "padhoc.fan_orders" in result.resolved
 
 
 def test_current_date_and_limit_warning(catalog: Catalog, asof: datetime) -> None:

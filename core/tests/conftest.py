@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sealpod_core.catalog.schema import Catalog
-from sealpod_core.crypto import WorkspaceKeyring, generate_workspace_keys, open_workspace_keys
+from padhoc_core.catalog.schema import Catalog
+from padhoc_core.crypto import WorkspaceKeyring, generate_workspace_keys, open_workspace_keys
 
 MASTER = bytes(range(32))
 

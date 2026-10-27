@@ -1,4 +1,4 @@
-import { SealLogo } from "@/components/SealLogo";
+import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/lib/auth";
@@ -41,7 +41,7 @@ export function AuthLayout({
       <div className="flex flex-1 flex-col items-center justify-center px-5 py-16">
         <div className="stagger w-full max-w-[360px]">
           <div className="mb-10 flex justify-center">
-            <SealLogo size={40} />
+            <Logo size={40} />
           </div>
           <div className="mb-8 text-center" style={{ "--i": 1 } as React.CSSProperties}>
             <h1 className="text-2xl font-semibold tracking-[-0.022em]">{title}</h1>
@@ -53,7 +53,7 @@ export function AuthLayout({
         </div>
       </div>
       <footer className="pb-6 text-center text-xs text-subtle-foreground">
-        Sealpod{status?.version ? ` ${status.version}` : ""} · sealed snapshots for agents
+        Padhoc{status?.version ? ` ${status.version}` : ""} · sealed snapshots for agents
       </footer>
     </div>
   );

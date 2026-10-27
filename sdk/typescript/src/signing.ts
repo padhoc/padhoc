@@ -10,7 +10,7 @@ export const SIGNATURE_VERSION = "1.0";
 export const ALGORITHM = "ed25519";
 
 export interface SignatureDocument {
-  sealpod_signature_version: string;
+  padhoc_signature_version: string;
   algorithm: string;
   /** First 16 hex characters of SHA-256 over the raw public key. */
   key_id: string;
@@ -73,7 +73,7 @@ export function signManifest(manifest: unknown, privateKey: Uint8Array): Signatu
   const signature = ed.sign(payload, privateKey);
   const publicKey = ed.getPublicKey(privateKey);
   return {
-    sealpod_signature_version: SIGNATURE_VERSION,
+    padhoc_signature_version: SIGNATURE_VERSION,
     algorithm: ALGORITHM,
     key_id: keyIdFor(publicKey),
     public_key: base64Encode(publicKey),

@@ -6,11 +6,11 @@ real data.
 
 | File | Purpose |
 | --- | --- |
-| `sql/01_demo_schema.sql` | Creates the `demo` database: raw tables (`demo.*`, 25,000 fans with ~70% marketing consent, events, attendance, orders), the Sealpod views (`sealpod.*`) and the read-only role `sealpod_reader` (password `reader`). Loaded automatically by the Postgres containers in `deploy/`. |
-| `catalog.yaml` | The catalog for the `sealpod.*` views: datasets, columns with exportable/pii flags, segments (`active_fan`, `gold_tier`, `recent_signup`), glossary and example queries. Published by `sealpod-server demo-seed`. |
+| `sql/01_demo_schema.sql` | Creates the `demo` database: raw tables (`demo.*`, 25,000 fans with ~70% marketing consent, events, attendance, orders), the Padhoc views (`padhoc.*`) and the read-only role `padhoc_reader` (password `reader`). Loaded automatically by the Postgres containers in `deploy/`. |
+| `catalog.yaml` | The catalog for the `padhoc.*` views: datasets, columns with exportable/pii flags, segments (`active_fan`, `gold_tier`, `recent_signup`), glossary and example queries. Published by `padhoc-server demo-seed`. |
 
-The views are the policy. `sealpod.marketing_contacts` only contains fans with marketing
-consent; `sealpod.service_contacts` contains everyone and is released only for the `service`
+The views are the policy. `padhoc.marketing_contacts` only contains fans with marketing
+consent; `padhoc.service_contacts` contains everyone and is released only for the `service`
 and `legal_notice` purposes; `internal_score` is in the view (so it can be filtered on) but
 marked non-exportable in the catalog. A few generated rows have invalid e-mail addresses or
 differ only in case and whitespace, so previews and snapshots show invalid and duplicate counts.

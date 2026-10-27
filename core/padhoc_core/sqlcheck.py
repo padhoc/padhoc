@@ -1,0 +1,463 @@
+"""Structural SQL validation: the second lock next to the read-only database role.
+
+The agent writes ordinary SQL. The rules live around it, not in a custom language:
+
+1. Exactly one ``SELECT`` (CTEs and subqueries allowed; no ``UNION``, no ``INTO``, no locks).
+2. Every table is a dataset of the catalog, in the views schema; unknown names are rejected.
+3. Every dataset used is released for the requested purpose.
+4. The key column is in the output; every output column is marked exportable.
+5. No non-deterministic functions. ``now()``, ``CURRENT_TIMESTAMP`` and the ``:asof``
+   parameter all become one literal that Padhoc fills in and records, so the query can be
+   replayed exactly.
+6. ``{{segment:slug}}`` macros expand server-side from the catalog.
+
+The validator returns a rewritten, fully-qualified query and the datasets and output columns
+it uses. Anything it does not understand is rejected with a readable explanation.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+
+import sqlglot
+from sqlglot import exp
+from sqlglot.errors import ParseError
+
+from padhoc_core.catalog.schema import Catalog, Dataset
+from padhoc_core.errors import QueryRejected
+
+DIALECT = "postgres"
+SEGMENT_RE = re.compile(r"\{\{\s*segment\s*:\s*([A-Za-z0-9_]+)\s*\}\}")
+
+# Functions that make a query non-reproducible or reach outside the data.
+FORBIDDEN_FUNCTIONS = frozenset(
+    {
+        "random",
+        "setseed",
+        "gen_random_uuid",
+        "uuid_generate_v1",
+        "uuid_generate_v4",
+        "gen_random_bytes",
+        "now",
+        "clock_timestamp",
+        "statement_timestamp",
+        "transaction_timestamp",
+        "timeofday",
+        "localtimestamp",
+        "localtime",
+        "pg_sleep",
+        "pg_sleep_for",
+        "pg_sleep_until",
+        "pg_read_file",
+        "pg_read_binary_file",
+        "pg_ls_dir",
+        "pg_stat_file",
+        "lo_import",
+        "lo_export",
+        "lo_get",
+        "dblink",
+        "dblink_connect",
+        "dblink_exec",
+        "nextval",
+        "setval",
+        "currval",
+        "lastval",
+        "pg_terminate_backend",
+        "pg_cancel_backend",
+        "pg_notify",
+        "set_config",
+        "current_setting",
+        "query_to_xml",
+        "table_to_xml",
+        "pg_advisory_lock",
+        "pg_try_advisory_lock",
+        "txid_current",
+        "pg_backend_pid",
+        "inet_client_addr",
+        "inet_server_addr",
+        "version",
+        "pg_current_wal_lsn",
+        "to_regclass",
+        "pg_get_viewdef",
+        "pg_get_functiondef",
+    }
+)
+
+FORBIDDEN_NODE_TYPES: tuple[type[exp.Expression], ...] = (
+    exp.Into,
+    exp.Lock,
+    exp.Rand,
+    exp.Uuid,
+    exp.CurrentTime,
+    exp.Command,
+    exp.Transaction,
+    exp.Commit,
+    exp.Rollback,
+    exp.Set,
+    exp.Copy,
+)
+
+
+@dataclass(slots=True)
+class ValidatedQuery:
+    original: str
+    resolved: str
+    datasets: list[str]
+    output_columns: list[str]
+    asof: datetime
+    segments_used: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.resolved.encode("utf-8")).hexdigest()
+
+
+@dataclass(slots=True)
+class _Problem:
+    code: str
+    message: str
+    hint: str | None = None
+
+
+class _Checker:
+    def __init__(
+        self, catalog: Catalog, *, views_schema: str, purpose: str, key_column: str, asof: datetime
+    ) -> None:
+        self.catalog = catalog
+        self.views_schema = views_schema
+        self.purpose = purpose
+        self.key_column = key_column
+        self.asof = asof
+        self.problems: list[_Problem] = []
+        self.warnings: list[str] = []
+        self.datasets_used: set[str] = set()
+        self.segments_used: list[str] = []
+
+    # -- helpers -------------------------------------------------------------------------------
+
+    def fail(self, code: str, message: str, hint: str | None = None) -> None:
+        self.problems.append(_Problem(code, message, hint))
+
+    def expand_segments(self, sql: str) -> str:
+        def replace(match: re.Match[str]) -> str:
+            slug = match.group(1)
+            segment = self.catalog.segment(slug)
+            if segment is None:
+                known = ", ".join(s.slug for s in self.catalog.segments) or "none"
+                self.fail(
+                    "unknown_segment",
+                    f"segment {slug!r} is not in the catalog",
+                    f"known segments: {known}",
+                )
+                return "TRUE"
+            self.segments_used.append(slug)
+            return f"({segment.definition})"
+
+        expanded = SEGMENT_RE.sub(replace, sql)
+        if SEGMENT_RE.search(expanded):
+            self.fail("nested_segment", "segments may not reference other segments")
+        return expanded
+
+    def asof_literal(self, *, as_date: bool = False) -> exp.Expression:
+        literal = exp.Literal.string(self.asof.isoformat())
+        target = exp.DataType.build("date" if as_date else "timestamptz", dialect=DIALECT)
+        return exp.Cast(this=literal, to=target)
+
+    # -- passes --------------------------------------------------------------------------------
+
+    def parse(self, sql: str) -> exp.Select | None:
+        try:
+            statements = [s for s in sqlglot.parse(sql, read=DIALECT) if s is not None]
+        except ParseError as exc:
+            self.fail("parse_error", f"could not parse SQL: {exc}")
+            return None
+        if len(statements) != 1:
+            self.fail(
+                "single_statement", f"exactly one statement is allowed, got {len(statements)}"
+            )
+            return None
+        statement = statements[0]
+        if isinstance(statement, exp.SetOperation):
+            self.fail(
+                "set_operation",
+                "UNION/INTERSECT/EXCEPT are not supported in v1",
+                "combine conditions with OR, or use a CTE",
+            )
+            return None
+        if not isinstance(statement, exp.Select):
+            self.fail(
+                "not_a_select",
+                f"only SELECT statements are allowed, got {type(statement).__name__.upper()}",
+            )
+            return None
+        return statement
+
+    def check_forbidden(self, tree: exp.Expression) -> None:
+        for node in tree.walk():
+            if isinstance(node, FORBIDDEN_NODE_TYPES):
+                label = node.sql(dialect=DIALECT)[:60]
+                if isinstance(node, exp.Rand | exp.Uuid):
+                    self.fail(
+                        "non_deterministic",
+                        f"{label} is not deterministic",
+                        "snapshots must be reproducible",
+                    )
+                elif isinstance(node, exp.Into | exp.Lock | exp.Copy):
+                    self.fail("forbidden_clause", f"{label} is not allowed")
+                else:
+                    self.fail("forbidden_clause", f"{type(node).__name__} is not allowed")
+            elif isinstance(node, exp.Anonymous):
+                name = str(node.name).lower()
+                if name in FORBIDDEN_FUNCTIONS:
+                    self.fail(
+                        "forbidden_function",
+                        f"{name}() is not allowed",
+                        "use :asof for the current time",
+                    )
+            elif isinstance(node, exp.Func) and not isinstance(node, exp.Anonymous):
+                sql_name = node.sql_name().lower() if hasattr(node, "sql_name") else ""
+                if sql_name in FORBIDDEN_FUNCTIONS and not isinstance(
+                    node, exp.CurrentTimestamp | exp.CurrentDate
+                ):
+                    self.fail("forbidden_function", f"{sql_name}() is not allowed")
+            elif isinstance(node, exp.Placeholder | exp.Parameter):
+                name = str(node.name).lower()
+                if name != "asof":
+                    self.fail(
+                        "unknown_parameter", f"unknown parameter :{name}", "only :asof is available"
+                    )
+
+    def rewrite_time(self, tree: exp.Expression) -> exp.Expression:
+        def transform(node: exp.Expression) -> exp.Expression:
+            if isinstance(node, exp.CurrentTimestamp):
+                return self.asof_literal()
+            if isinstance(node, exp.CurrentDate):
+                return self.asof_literal(as_date=True)
+            if (
+                isinstance(node, exp.Placeholder | exp.Parameter)
+                and str(node.name).lower() == "asof"
+            ):
+                return self.asof_literal()
+            return node
+
+        return tree.transform(transform)
+
+    def check_tables(self, tree: exp.Select) -> dict[str, Dataset]:
+        """Validate and qualify every table reference. Returns alias → dataset for the outer scope."""
+        cte_names = {cte.alias_or_name for cte in tree.find_all(exp.CTE)}
+        aliases: dict[str, Dataset] = {}
+        for table in list(tree.find_all(exp.Table)):
+            if not isinstance(table.this, exp.Identifier):
+                self.fail(
+                    "table_function",
+                    f"{table.sql(dialect=DIALECT)[:60]} is not a dataset",
+                    "only catalog datasets can appear in FROM",
+                )
+                continue
+            name = table.name
+            if table.catalog:
+                self.fail(
+                    "unknown_dataset", f"{table.sql(dialect=DIALECT)} uses a database qualifier"
+                )
+                continue
+            if not table.db and name in cte_names:
+                continue
+            if table.db and table.db != self.views_schema:
+                self.fail(
+                    "unknown_dataset",
+                    f"schema {table.db!r} is not available",
+                    f"datasets live in {self.views_schema!r}",
+                )
+                continue
+            dataset = self.catalog.dataset(name)
+            if dataset is None:
+                known = (
+                    ", ".join(d.name for d in self.catalog.datasets_for_purpose(self.purpose))
+                    or "none"
+                )
+                self.fail(
+                    "unknown_dataset",
+                    f"dataset {name!r} is not in the catalog",
+                    f"datasets for purpose {self.purpose!r}: {known}",
+                )
+                continue
+            if self.purpose not in dataset.purposes:
+                self.fail(
+                    "purpose_not_allowed",
+                    f"dataset {name!r} is not released for purpose {self.purpose!r}",
+                    f"allowed purposes: {', '.join(dataset.purposes) or 'none'}",
+                )
+            self.datasets_used.add(name)
+            table.set("db", exp.Identifier(this=self.views_schema))
+            # Only the outermost FROM/JOIN tables feed the alias map used for output checks.
+            if table.find_ancestor(exp.Select) is tree:
+                aliases[table.alias_or_name] = dataset
+                aliases.setdefault(name, dataset)
+        return aliases
+
+    def check_scope_outputs(self, select: exp.Select, is_outer: bool) -> list[str]:
+        """Check the output columns of one SELECT scope. Returns the output column names."""
+        tables: dict[str, Dataset] = {}
+        derived: dict[str, list[str]] = {}
+        for cte in select.find_all(exp.CTE):
+            inner = cte.this
+            if isinstance(inner, exp.Select):
+                derived[cte.alias_or_name] = self.check_scope_outputs(inner, False)
+        for table in select.find_all(exp.Table):
+            if table.find_ancestor(exp.Select) is not select:
+                continue
+            if isinstance(table.this, exp.Identifier):
+                dataset = self.catalog.dataset(table.name)
+                if dataset is not None and table.name not in derived:
+                    tables[table.alias_or_name] = dataset
+                    tables.setdefault(table.name, dataset)
+                elif table.name in derived:
+                    derived.setdefault(table.alias_or_name, derived[table.name])
+        for subquery in select.find_all(exp.Subquery):
+            if subquery.find_ancestor(exp.Select) is select and isinstance(
+                subquery.this, exp.Select
+            ):
+                derived[subquery.alias_or_name] = self.check_scope_outputs(subquery.this, False)
+
+        def exportable(column: exp.Column) -> bool | None:
+            """True/False for catalog columns, None when the column cannot be resolved."""
+            qualifier = column.table
+            if qualifier:
+                if qualifier in derived:
+                    return column.name in derived[qualifier] or None
+                dataset = tables.get(qualifier)
+                if dataset is None:
+                    return None
+                col = dataset.column(column.name)
+                return None if col is None else col.exportable
+            matches = [d.column(column.name) for d in tables.values()]
+            found = [m for m in matches if m is not None]
+            if found:
+                return all(m.exportable for m in found)
+            if any(column.name in cols for cols in derived.values()):
+                return True
+            return None
+
+        outputs: list[str] = []
+        single_dataset = (
+            next(iter(tables.values())) if len({id(d) for d in tables.values()}) == 1 else None
+        )
+        new_expressions: list[exp.Expression] = []
+        for expression in select.expressions:
+            if isinstance(expression, exp.Star) or (
+                isinstance(expression, exp.Column) and isinstance(expression.this, exp.Star)
+            ):
+                qualifier = expression.table if isinstance(expression, exp.Column) else ""
+                dataset = tables.get(qualifier) if qualifier else single_dataset
+                if dataset is None:
+                    self.fail(
+                        "star_not_allowed",
+                        "SELECT * is only allowed from a single dataset",
+                        "list the columns you need",
+                    )
+                    new_expressions.append(expression)
+                    continue
+                for col in dataset.exportable_columns:
+                    new_expressions.append(exp.column(col.name, table=qualifier or None))
+                    outputs.append(col.name)
+                continue
+            new_expressions.append(expression)
+            name = expression.alias_or_name
+            outputs.append(name)
+            columns = (
+                list(expression.find_all(exp.Column))
+                if not isinstance(expression, exp.Column)
+                else [expression]
+            )
+            for column in columns:
+                status = exportable(column)
+                if status is False:
+                    self.fail(
+                        "column_not_exportable",
+                        f"column {column.sql(dialect=DIALECT)} is not exportable",
+                        "it can be used in WHERE but not in the output",
+                    )
+                elif status is None and not column.find_ancestor(exp.Subquery):
+                    self.fail(
+                        "unknown_column",
+                        f"column {column.sql(dialect=DIALECT)} is not in the catalog",
+                    )
+        select.set("expressions", new_expressions)
+
+        if is_outer and self.key_column not in outputs:
+            self.fail(
+                "key_column_missing",
+                f"the key column {self.key_column!r} must be in the output",
+                f"add {self.key_column} to the SELECT list",
+            )
+        if is_outer:
+            duplicates = {name for name in outputs if outputs.count(name) > 1}
+            if duplicates:
+                self.fail(
+                    "duplicate_output",
+                    f"output columns must be unique: {sorted(duplicates)}",
+                    "use aliases",
+                )
+            if select.args.get("limit") and not select.args.get("order"):
+                self.warnings.append(
+                    "LIMIT without ORDER BY: the selected rows are not deterministic"
+                )
+        return outputs
+
+
+def validate_query(
+    sql: str,
+    *,
+    catalog: Catalog,
+    views_schema: str,
+    purpose: str,
+    key_column: str,
+    asof: datetime,
+) -> ValidatedQuery:
+    """Validate and rewrite ``sql``. Raises ``QueryRejected`` listing every problem found."""
+    checker = _Checker(
+        catalog, views_schema=views_schema, purpose=purpose, key_column=key_column, asof=asof
+    )
+    if not sql or not sql.strip():
+        raise QueryRejected(
+            "query is empty", details={"problems": [{"code": "empty", "message": "query is empty"}]}
+        )
+    expanded = checker.expand_segments(sql.strip().rstrip(";"))
+    tree = checker.parse(expanded)
+    if tree is None or checker.problems:
+        _raise(checker)
+    assert tree is not None
+    checker.check_forbidden(tree)
+    rewritten = checker.rewrite_time(tree)
+    assert isinstance(rewritten, exp.Select)
+    tree = rewritten
+    checker.check_tables(tree)
+    outputs = checker.check_scope_outputs(tree, True)
+    if checker.problems:
+        _raise(checker)
+    return ValidatedQuery(
+        original=sql,
+        resolved=tree.sql(dialect=DIALECT, pretty=False),
+        datasets=sorted(checker.datasets_used),
+        output_columns=outputs,
+        asof=asof,
+        segments_used=checker.segments_used,
+        warnings=checker.warnings,
+    )
+
+
+def _raise(checker: _Checker) -> None:
+    problems = [
+        {"code": p.code, "message": p.message, **({"hint": p.hint} if p.hint else {})}
+        for p in checker.problems
+    ]
+    summary = (
+        problems[0]["message"]
+        if len(problems) == 1
+        else f"{len(problems)} problems: " + "; ".join(p["message"] for p in problems[:3])
+    )
+    raise QueryRejected(summary, details={"problems": problems})

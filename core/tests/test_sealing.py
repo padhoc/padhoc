@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from sealpod import MembershipIndex, VerificationError, verify_signature, verify_snapshot_dir
-from sealpod_core.adapters.base import ColumnInfo, StreamHeader
-from sealpod_core.catalog.schema import Catalog
-from sealpod_core.crypto import WorkspaceKeyring
-from sealpod_core.errors import ValidationFailed
-from sealpod_core.sealing import SealInput, filter_rows, rows_from_parquet, seal
-from sealpod_core.storage import MemoryStorage, snapshot_prefix
+from padhoc import MembershipIndex, VerificationError, verify_signature, verify_snapshot_dir
+from padhoc_core.adapters.base import ColumnInfo, StreamHeader
+from padhoc_core.catalog.schema import Catalog
+from padhoc_core.crypto import WorkspaceKeyring
+from padhoc_core.errors import ValidationFailed
+from padhoc_core.sealing import SealInput, filter_rows, rows_from_parquet, seal
+from padhoc_core.storage import MemoryStorage, snapshot_prefix
 
 WS = "00000000-0000-4000-8000-000000000001"
 COLUMNS = [
@@ -52,7 +52,7 @@ def _spec(
         catalog=catalog,
         purpose="marketing",
         query_text="SELECT email, first_name, country, fan_id FROM marketing_contacts",
-        resolved_query="SELECT email, first_name, country, fan_id FROM sealpod.marketing_contacts",
+        resolved_query="SELECT email, first_name, country, fan_id FROM padhoc.marketing_contacts",
         query_sha256="0" * 64,
         key_column="email",
         key_type="email",

@@ -1,6 +1,6 @@
-# Sealpod: one image for the API (+ console + MCP) and the worker.
-#   docker run ghcr.io/sealpod/sealpod sealpod-server serve
-#   docker run ghcr.io/sealpod/sealpod sealpod-worker
+# Padhoc: one image for the API (+ console + MCP) and the worker.
+#   docker run ghcr.io/padhoc/padhoc padhoc-server serve
+#   docker run ghcr.io/padhoc/padhoc padhoc-worker
 
 # --- console --------------------------------------------------------------------------------
 FROM node:22-alpine AS console
@@ -32,19 +32,19 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- runtime --------------------------------------------------------------------------------
 FROM python:3.12-slim
-LABEL org.opencontainers.image.source="https://github.com/sealpod/sealpod" \
+LABEL org.opencontainers.image.source="https://github.com/padhoc/padhoc" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
-      org.opencontainers.image.description="Sealpod: sealed snapshots for agents"
-RUN groupadd --gid 1000 sealpod && useradd --uid 1000 --gid sealpod --create-home sealpod \
+      org.opencontainers.image.description="Padhoc: sealed snapshots for agents"
+RUN groupadd --gid 1000 padhoc && useradd --uid 1000 --gid padhoc --create-home padhoc \
     && apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY --from=python --chown=sealpod:sealpod /app /app
-COPY --from=console --chown=sealpod:sealpod /console/dist /app/console
-COPY --chown=sealpod:sealpod examples /app/examples
+COPY --from=python --chown=padhoc:padhoc /app /app
+COPY --from=console --chown=padhoc:padhoc /console/dist /app/console
+COPY --chown=padhoc:padhoc examples /app/examples
 ENV PATH="/app/.venv/bin:$PATH" \
-    SEALPOD_CONSOLE_DIR=/app/console \
+    PADHOC_CONSOLE_DIR=/app/console \
     PYTHONUNBUFFERED=1
-USER sealpod
+USER padhoc
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 CMD curl -fsS http://localhost:8000/healthz || exit 1
-CMD ["sealpod-server", "serve"]
+CMD ["padhoc-server", "serve"]

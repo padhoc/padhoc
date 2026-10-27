@@ -1,63 +1,63 @@
-# DigitalOcean App Platform spec for Sealpod (API + console + MCP as a web service, the worker
+# DigitalOcean App Platform spec for Padhoc (API + console + MCP as a web service, the worker
 # as a worker component, migrations as a pre-deploy job). Create with:
 #
 #   doctl apps create --spec deploy/digitalocean/app.yaml
 #
 # Before that:
-#   1. Managed Postgres: create a user for Sealpod and give it a schema to own, e.g. as doadmin:
-#        GRANT CREATE ON SCHEMA public TO sealpod;   -- or: CREATE SCHEMA sealpod AUTHORIZATION sealpod;
+#   1. Managed Postgres: create a user for Padhoc and give it a schema to own, e.g. as doadmin:
+#        GRANT CREATE ON SCHEMA public TO padhoc;   -- or: CREATE SCHEMA padhoc AUTHORIZATION padhoc;
 #      Connect directly or through a session-mode pooler (LISTEN/NOTIFY is used by the job queue).
 #   2. Spaces: a private bucket in AMS3 and an access key scoped to it (readwrite).
-#   3. A master key: `sealpod-server keygen` (or `openssl rand -base64 32`), stored as a SECRET.
-#   4. Outbound SMTP is blocked on many DO accounts: use SEALPOD_RESEND_API_KEY for e-mail.
+#   3. A master key: `padhoc-server keygen` (or `openssl rand -base64 32`), stored as a SECRET.
+#   4. Outbound SMTP is blocked on many DO accounts: use PADHOC_RESEND_API_KEY for e-mail.
 #   5. Fixed egress IPs for customer firewalls are a paid App Platform feature ("dedicated egress").
-name: sealpod
+name: padhoc
 region: ams
 features:
   - buildpack-stack=ubuntu-22
 
 envs:
-  - key: SEALPOD_DATABASE_URL
+  - key: PADHOC_DATABASE_URL
     scope: RUN_AND_BUILD_TIME
-    value: ${sealpod-db.DATABASE_URL}
-  - key: SEALPOD_MASTER_KEY
+    value: ${padhoc-db.DATABASE_URL}
+  - key: PADHOC_MASTER_KEY
     scope: RUN_TIME
     type: SECRET
     value: REPLACE_ME
-  - key: SEALPOD_BASE_URL
+  - key: PADHOC_BASE_URL
     scope: RUN_TIME
     value: ${APP_URL}
-  - key: SEALPOD_ENVIRONMENT
+  - key: PADHOC_ENVIRONMENT
     value: production
-  - key: SEALPOD_SECURE_COOKIES
+  - key: PADHOC_SECURE_COOKIES
     value: "true"
-  - key: SEALPOD_S3_ENDPOINT
+  - key: PADHOC_S3_ENDPOINT
     value: https://ams3.digitaloceanspaces.com
-  - key: SEALPOD_S3_REGION
+  - key: PADHOC_S3_REGION
     value: ams3
-  - key: SEALPOD_S3_BUCKET
-    value: sealpod-storage
-  - key: SEALPOD_S3_PATH_STYLE
+  - key: PADHOC_S3_BUCKET
+    value: padhoc-storage
+  - key: PADHOC_S3_PATH_STYLE
     value: "false"
-  - key: SEALPOD_S3_ACCESS_KEY
+  - key: PADHOC_S3_ACCESS_KEY
     type: SECRET
     value: REPLACE_ME
-  - key: SEALPOD_S3_SECRET_KEY
+  - key: PADHOC_S3_SECRET_KEY
     type: SECRET
     value: REPLACE_ME
-  - key: SEALPOD_RESEND_API_KEY
+  - key: PADHOC_RESEND_API_KEY
     type: SECRET
     value: ""
-  - key: SEALPOD_EMAIL_FROM
-    value: "Sealpod <sealpod@example.com>"
+  - key: PADHOC_EMAIL_FROM
+    value: "Padhoc <padhoc@example.com>"
 
 databases:
-  - name: sealpod-db
+  - name: padhoc-db
     engine: PG
     production: true
-    cluster_name: sealpod      # existing managed cluster
+    cluster_name: padhoc      # existing managed cluster
     db_name: defaultdb
-    db_user: sealpod
+    db_user: padhoc
 
 jobs:
   - name: migrate
@@ -65,10 +65,10 @@ jobs:
     dockerfile_path: Dockerfile
     source_dir: /
     github:
-      repo: sealpod/sealpod
+      repo: padhoc/padhoc
       branch: main
       deploy_on_push: true
-    run_command: sealpod-server migrate
+    run_command: padhoc-server migrate
     instance_size_slug: basic-xxs
 
 services:
@@ -76,10 +76,10 @@ services:
     dockerfile_path: Dockerfile
     source_dir: /
     github:
-      repo: sealpod/sealpod
+      repo: padhoc/padhoc
       branch: main
       deploy_on_push: true
-    run_command: sealpod-server serve --no-migrate
+    run_command: padhoc-server serve --no-migrate
     http_port: 8000
     instance_count: 1
     instance_size_slug: basic-xs
@@ -94,9 +94,9 @@ workers:
     dockerfile_path: Dockerfile
     source_dir: /
     github:
-      repo: sealpod/sealpod
+      repo: padhoc/padhoc
       branch: main
       deploy_on_push: true
-    run_command: sealpod-worker --concurrency 2
+    run_command: padhoc-worker --concurrency 2
     instance_count: 1
     instance_size_slug: basic-xs

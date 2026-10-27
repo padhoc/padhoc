@@ -1,5 +1,5 @@
 # Catalog for the Fanalists-style demo source. This is both documentation for the agent and
-# policy for Sealpod: what is not here does not exist for the agent.
+# policy for Padhoc: what is not here does not exist for the agent.
 name: Fanalists demo club
 description: >
   Fan data of a fictitious football club. Marketing views only contain fans with marketing

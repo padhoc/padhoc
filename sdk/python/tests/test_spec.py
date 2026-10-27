@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from sealpod import (
+from padhoc import (
     MembershipIndex,
     VerificationError,
     canonical_json,
@@ -20,8 +20,8 @@ from sealpod import (
     verify_signature,
     verify_snapshot_dir,
 )
-from sealpod.cli import main as cli_main
-from sealpod.keys import mask_key, mask_value
+from padhoc.cli import main as cli_main
+from padhoc.keys import mask_key, mask_value
 
 
 def test_canonical_vectors(vectors: dict) -> None:

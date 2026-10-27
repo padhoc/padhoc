@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
- * Sealpod console design tokens.
+ * Padhoc console design tokens.
  * Monochrome on purpose: black, white and greys only. Meaning is carried by weight, shape,
  * icons and contrast, never by hue. Values are HSL channels so Tailwind can add alpha.
  */
