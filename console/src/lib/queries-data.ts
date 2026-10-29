@@ -261,6 +261,16 @@ export function useUpdateDestination(ws: string, id: string) {
   });
 }
 
+export function useRotateFeedSecret(ws: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<Destination>(wsPath(ws, `/destinations/${id}/feed-secret`), {}),
+    onSuccess: (data) => {
+      qc.setQueryData(dataKeys.destination(ws, id), data);
+    },
+  });
+}
+
 // --- snapshots ---------------------------------------------------------------------------------
 
 export interface SnapshotFilters {

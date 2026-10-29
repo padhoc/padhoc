@@ -659,8 +659,12 @@ async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
         "request_delivery_grant",
         "confirm_delivery",
         "propose_destination",
+        "save_list",
+        "list_lists",
+        "get_list",
+        "refresh_list",
     ]
-    assert not any(n in names for n in ("download", "approve", "grant"))
+    assert not any(n in names for n in ("download", "approve", "grant", "feed"))
     assert not any("redeem" in n for n in names), "redeeming is REST-only, for the SDK"
     call = await world.client.post(
         "/mcp",

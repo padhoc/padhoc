@@ -26,11 +26,11 @@ import { MappingEditor, mappingToRows, rowsToMapping } from "@/features/destinat
 import { errorMessage } from "@/lib/api";
 import { usePermissions, useWorkspaceId } from "@/lib/auth";
 import { usePurposes } from "@/lib/queries";
-import { useDestination, useUpdateDestination } from "@/lib/queries-data";
+import { useDestination, useRotateFeedSecret, useUpdateDestination } from "@/lib/queries-data";
 import { type Destination, KEY_TYPES, type KeyType } from "@/lib/types";
 import { KeyRound, Power } from "lucide-react";
 import * as React from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 
 export function DestinationDetailPage() {
   const ws = useWorkspaceId();
@@ -143,6 +143,8 @@ function DestinationDetail({ destination: d }: { destination: Destination }) {
           ) : null
         }
       />
+
+      {d.type === "feed" ? <FeedAddressCard destination={d} canManage={canManage} /> : null}
 
       <form onSubmit={saveGeneral}>
         <Card>
@@ -283,5 +285,70 @@ function DestinationDetail({ destination: d }: { destination: Destination }) {
         onConfirm={toggle}
       />
     </div>
+  );
+}
+
+/** A feed's address carries a secret that is shown once, when it is issued. */
+function FeedAddressCard({ destination: d, canManage }: { destination: Destination; canManage: boolean }) {
+  const ws = useWorkspaceId();
+  const { toast } = useToast();
+  const location = useLocation();
+  const rotate = useRotateFeedSecret(ws, d.id);
+  const [confirm, setConfirm] = React.useState(false);
+  const issued = (location.state as { feedAddress?: string | null } | null)?.feedAddress ?? null;
+  const address = rotate.data?.feed_address ?? issued;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Feed address</CardTitle>
+        <CardDescription>
+          A platform fetches the latest approved file of a list at{" "}
+          <Mono>&lt;address&gt;/&lt;list-name&gt;.csv</Mono>. Each fetch is in the audit log. The address
+          contains a secret: whoever has it can fetch what you approved.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {address ? (
+          <div className="space-y-1">
+            <p className="text-xs font-medium">Copy it now; it is not shown again.</p>
+            <Input
+              readOnly
+              value={address}
+              className="font-mono text-xs"
+              onFocus={(e) => e.target.select()}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            The address was shown when it was issued. Issue a new one if you lost it; the old one stops
+            working.
+          </p>
+        )}
+        {canManage ? (
+          <Button variant="outline" size="sm" onClick={() => setConfirm(true)} disabled={rotate.isPending}>
+            <KeyRound /> New address
+          </Button>
+        ) : null}
+      </CardContent>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Issue a new feed address?"
+        description="Platforms using the current address stop receiving files until you give them the new one."
+        confirmLabel="Issue new address"
+        loading={rotate.isPending}
+        onConfirm={() =>
+          rotate.mutate(undefined, {
+            onSuccess: () => setConfirm(false),
+            onError: (err) =>
+              toast({
+                title: "Could not issue an address",
+                description: errorMessage(err),
+                variant: "error",
+              }),
+          })
+        }
+      />
+    </Card>
   );
 }

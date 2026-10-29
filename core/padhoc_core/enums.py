@@ -60,6 +60,7 @@ class DestinationType(StrEnum):
     S3 = "s3"
     PULL = "pull"
     AGENT = "agent"
+    FEED = "feed"
 
 
 class DestinationState(StrEnum):

@@ -416,5 +416,128 @@
       "type": "object"
     },
     "name": "propose_destination"
+  },
+  {
+    "description": "Save a living list: a validated query, purpose and list name, optionally with a destination. Saving moves no data. Saving again under the same name changes the definition (the version goes up). Refresh it with refresh_list whenever your schedule says so; Padhoc keeps no schedule.",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "ttl_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ttl Days"
+        }
+      },
+      "required": [
+        "source",
+        "purpose",
+        "query",
+        "name"
+      ],
+      "title": "save_listArguments",
+      "type": "object"
+    },
+    "name": "save_list"
+  },
+  {
+    "description": "The living lists of this workspace: name, purpose, destination, last refresh.",
+    "inputSchema": {
+      "properties": {},
+      "title": "list_listsArguments",
+      "type": "object"
+    },
+    "name": "list_lists"
+  },
+  {
+    "description": "One living list: its definition, its last refreshes with row counts, who entered and left, and how each delivery was approved (person or rule), the destination's rules, and the person-approved delivery that max_change is measured against.",
+    "inputSchema": {
+      "properties": {
+        "list": {
+          "title": "List",
+          "type": "string"
+        }
+      },
+      "required": [
+        "list"
+      ],
+      "title": "get_listArguments",
+      "type": "object"
+    },
+    "name": "get_list"
+  },
+  {
+    "description": "Seal the list's query again as a child of its last snapshot (the report shows who entered and left). If the list has a destination, the delivery is requested once it is sealed, and the destination's rules or a person decide on that exact file. Returns the queued snapshot; poll get_snapshot or get_list.",
+    "inputSchema": {
+      "properties": {
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idempotency Key"
+        },
+        "list": {
+          "title": "List",
+          "type": "string"
+        }
+      },
+      "required": [
+        "list"
+      ],
+      "title": "refresh_listArguments",
+      "type": "object"
+    },
+    "name": "refresh_list"
   }
 ]

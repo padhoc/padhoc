@@ -17,7 +17,17 @@ from starlette.staticfiles import StaticFiles
 
 from padhoc_api import __version__
 from padhoc_api.mcp_server import PadhocMCP
-from padhoc_api.routers import admin, agent, approvals, auth, grants, sources, workspaces
+from padhoc_api.routers import (
+    admin,
+    agent,
+    approvals,
+    auth,
+    feeds,
+    grants,
+    lists,
+    sources,
+    workspaces,
+)
 from padhoc_core.config import Settings, get_settings
 from padhoc_core.db import Database, get_database
 from padhoc_core.errors import PadhocError
@@ -86,6 +96,8 @@ def create_app(
     app.include_router(approvals.router, prefix=api)
     app.include_router(admin.router, prefix=api)
     app.include_router(grants.router, prefix=api)
+    app.include_router(feeds.router, prefix=api)
+    app.include_router(lists.router, prefix=api)
     # /api/v1/me is the documented alias of /api/v1/auth/me (what the SDKs call).
     app.add_api_route(f"{api}/me", auth.me, methods=["GET"], tags=["auth"])
 

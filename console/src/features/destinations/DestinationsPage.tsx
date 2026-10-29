@@ -16,6 +16,7 @@ export const DESTINATION_TYPE_LABELS: Record<string, string> = {
   resend: "Resend",
   s3: "S3 bucket",
   pull: "Pull via grant",
+  feed: "Feed (platform pulls)",
 };
 
 export function DestinationsPage() {
@@ -91,7 +92,7 @@ export function DestinationsPage() {
                         )}
                       </td>
                       <td className="text-xs">
-                        {d.type === "pull" ? (
+                        {d.type === "pull" || d.type === "feed" ? (
                           <span className="text-muted-foreground">n/a</span>
                         ) : d.has_credentials ? (
                           "set"

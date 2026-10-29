@@ -52,9 +52,11 @@ cd sdk/typescript && npm run check && npm test && npm run build
 - Approvals are made by logged-in humans, or by rules that owners and admins set on a
   destination; a rule decides on one sealed file, never on a definition. Tokens cannot approve
   or set rules. Do not add a tool for either.
-- Padhoc does not sync. A delivery moves one approved file once. New platforms get a skill
-  that agents run, not a worker that pushes rows; Padhoc-run transports only hand over a
-  reference or drop a file.
+- Padhoc does not sync. A delivery moves one approved file once. A list stays current because
+  the agent refreshes a living list (each refresh is a new sealed snapshot and a new approval)
+  and a feed serves the latest approved file; Padhoc keeps no schedule (ADR 0011). New
+  platforms get a skill that agents run, not a worker that pushes rows; Padhoc-run transports
+  only hand over a reference or drop a file.
 - Nothing in storage is ever overwritten.
 - No personal data, tokens or links in tests, fixtures, logs or commit messages.
 

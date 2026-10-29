@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core import audit, renditions
 from padhoc_core.audit import Actor
-from padhoc_core.crypto import WorkspaceKeyring
+from padhoc_core.crypto import WorkspaceKeyring, generate_opaque_token
 from padhoc_core.db.models import Destination, Snapshot, Workspace
 from padhoc_core.enums import DestinationState, DestinationType
 from padhoc_core.errors import Conflict, NotFound, ValidationFailed
@@ -28,6 +28,7 @@ DEFAULT_ACCEPTED: dict[str, list[str]] = {
     DestinationType.RESEND: ["email"],
     DestinationType.S3: ["email", "phone", "id"],
     DestinationType.PULL: ["email", "phone", "id"],
+    DestinationType.FEED: ["email", "phone", "id"],
 }
 PlatformName = Literal["meta", "google", "klaviyo", "activecampaign", "linkedin", "tiktok", "other"]
 RecipeName = Literal["plain_csv", "meta_hashed_csv", "google_hashed_csv", "sha256_csv"]
@@ -81,6 +82,14 @@ class PullConfig(BaseModel):
     description: str = ""
 
 
+class FeedConfig(BaseModel):
+    """A stable address a platform pulls on its own schedule (ADR 0011). It serves the latest
+    approved CSV per list name; the secret in the address is shown to the admin once."""
+
+    model_config = ConfigDict(extra="forbid")
+    description: str = Field(default="", max_length=1000)
+
+
 class AgentConfig(BaseModel):
     """A platform account an agent delivers into with credentials that live in its runtime."""
 
@@ -104,6 +113,7 @@ CONFIG_MODELS: dict[str, type[BaseModel]] = {
     DestinationType.S3: S3Config,
     DestinationType.PULL: PullConfig,
     DestinationType.AGENT: AgentConfig,
+    DestinationType.FEED: FeedConfig,
 }
 CREDENTIAL_MODELS: dict[str, type[BaseModel] | None] = {
     DestinationType.BREVO: BrevoCredentials,
@@ -111,6 +121,7 @@ CREDENTIAL_MODELS: dict[str, type[BaseModel] | None] = {
     DestinationType.S3: S3Credentials,
     DestinationType.PULL: None,
     DestinationType.AGENT: None,
+    DestinationType.FEED: None,
 }
 
 
@@ -309,6 +320,29 @@ async def update_destination(
     return destination
 
 
+def issue_feed_secret(session: AsyncSession, destination: Destination, actor: Actor) -> str:
+    """A new secret for a feed's address; the old address stops working. Only the hash is
+    stored, so the caller shows the secret once."""
+    if destination.type != DestinationType.FEED:
+        raise ValidationFailed("only feed destinations have an address", code="not_a_feed")
+    secret, destination.feed_secret_hash = generate_opaque_token(32)
+    audit.record(
+        session,
+        workspace_id=destination.workspace_id,
+        actor=actor,
+        action="destination.feed_secret_issued",
+        object_type="destination",
+        object_id=destination.id,
+        details={"slug": destination.slug},
+    )
+    return secret
+
+
+def feed_address(base_url: str, secret: str) -> str:
+    """Where a platform fetches a list: append ``/<list-slug>.csv``."""
+    return f"{base_url.rstrip('/')}/api/v1/feeds/{secret}"
+
+
 def recipe_for(destination: Destination, snapshot: Snapshot) -> renditions.Recipe | None:
     """How this destination renders this snapshot, or ``None`` when the Parquet files leave as-is."""
     return renditions.recipe_for(
@@ -357,7 +391,11 @@ def public_view(destination: Destination) -> dict[str, Any]:
         "slug": destination.slug,
         "name": destination.name,
         "type": destination.type,
-        "transport": "agent" if agent else "padhoc",
+        "transport": "agent"
+        if agent
+        else "feed"
+        if destination.type == DestinationType.FEED
+        else "padhoc",
         "state": destination.state,
         "accepted_key_types": destination.accepted_key_types,
         "requires_approval": not any(
@@ -377,9 +415,13 @@ def public_view(destination: Destination) -> dict[str, Any]:
     }
 
 
-def admin_view(destination: Destination) -> dict[str, Any]:
+def admin_view(
+    destination: Destination, *, base_url: str | None = None, feed_secret: str | None = None
+) -> dict[str, Any]:
+    """A freshly issued ``feed_secret`` adds the feed's address, which is shown this once."""
     return {
         **public_view(destination),
+        "feed_address": feed_address(base_url, feed_secret) if feed_secret and base_url else None,
         "config": destination.config,
         "has_credentials": bool(destination.credentials_enc),
         "proposed_by_token_id": str(destination.proposed_by_token_id)

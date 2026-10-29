@@ -112,6 +112,12 @@ def recipe_for(
         names = [[key_column, "email"]]
         names += [[c, t] for c, t in mapped if t in ("first_name", "last_name")]
         return _plain(names, single_file=True)
+    if dest_type == DestinationType.FEED:
+        if mapping:
+            return _plain(
+                [[key_column, mapping.get(key_column, key_column)], *mapped], single_file=True
+            )
+        return _plain([[c, c] for c in columns], single_file=True)
     if dest_type == DestinationType.S3:
         if config.get("format") == "csv":
             return _plain([[c, c] for c in columns])

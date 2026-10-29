@@ -602,7 +602,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
         <article class="route">
           <div class="route-top"><span class="label">Agent to system</span><span class="pill pill-ok">Available</span></div>
           <h3>The platform fetches it</h3>
-          <p>After approval, Padhoc gives Brevo a link to the file or drops it in your bucket. Platforms that pull on a schedule, like Google's Data Manager, will read from a feed.</p>
+          <p>After approval, Padhoc gives Brevo a link to the file or drops it in your bucket. Platforms that pull on a schedule, like Google's Data Manager, read the latest approved file from a feed address.</p>
           <div class="path"><b>Padhoc</b>&rarr;<b>Brevo</b><span aria-hidden="true">&middot;</span><b>S3</b></div>
         </article>
         <article class="route">
@@ -717,6 +717,12 @@ section { padding-block: clamp(72px, 10vw, 120px); }
           <div class="keys"><span class="chip">key: email</span></div>
         </article>
         <article class="case">
+          <span class="label">Marketing</span>
+          <h3>Segments that stay current</h3>
+          <p>Your agent saves a segment and refreshes it on its own schedule. Every refresh is a sealed file; a rule you set lets small changes through and sends the rest to a person.</p>
+          <div class="keys"><span class="chip">any key</span></div>
+        </article>
+        <article class="case">
           <div class="case-top"><span class="label">Marketing</span><span class="pill pill-next">Next</span></div>
           <h3>Ad audiences</h3>
           <p>Hand Meta or Google a hashed audience once it is approved, so you can show later which list fed which campaign.</p>
@@ -761,7 +767,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
       </div>
       <div class="next">
         <span class="label">On the roadmap</span>
-        <span>Agent-carried deliveries with single-use grants, files rendered per destination and hashed for ad platforms, skills for Meta, Klaviyo and ActiveCampaign, and a feed for Google Data Manager.</span>
+        <span>Agent-carried deliveries with single-use grants, files rendered per destination and hashed for ad platforms, skills for Meta, Klaviyo and ActiveCampaign, and lakehouse sources.</span>
       </div>
     </div>
   </section>

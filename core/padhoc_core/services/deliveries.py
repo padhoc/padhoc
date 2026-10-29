@@ -43,8 +43,9 @@ from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal, parse_uuid, workspace_policy
 from padhoc_core.storage import Storage
 
-# Destinations Padhoc does not push to: a consumer pulls, or the agent carries the file.
-NOT_PUSHED = (DestinationType.PULL, DestinationType.AGENT)
+# Destinations Padhoc does not push to: a consumer pulls, the agent carries the file, or a
+# platform fetches it from a feed.
+NOT_PUSHED = (DestinationType.PULL, DestinationType.AGENT, DestinationType.FEED)
 
 
 def _now() -> datetime:
@@ -333,6 +334,8 @@ async def _start_delivery(
     by the worker."""
     if destination.type in NOT_PUSHED:
         delivery.status = DeliveryStatus.APPROVED
+        if destination.type == DestinationType.FEED:
+            await _replace_in_feed(session, delivery)
         return
     delivery.status = DeliveryStatus.QUEUED
     outbox.enqueue(
@@ -342,6 +345,37 @@ async def _start_delivery(
         lock=f"delivery:{delivery.id}",
         delivery_id=str(delivery.id),
     )
+
+
+async def _replace_in_feed(session: AsyncSession, delivery: Delivery) -> None:
+    """A feed serves one file per list name. The newly approved one replaces the one before:
+    that delivery counts as delivered if a platform fetched it, else it expires unseen."""
+    result = await session.execute(
+        select(Delivery).where(
+            Delivery.destination_id == delivery.destination_id,
+            Delivery.list_name == delivery.list_name,
+            Delivery.status == DeliveryStatus.APPROVED,
+            Delivery.id != delivery.id,
+        )
+    )
+    for previous in result.scalars():
+        fetched = int((previous.result or {}).get("fetches", 0))
+        previous.result = {**(previous.result or {}), "replaced_by": str(delivery.id)}
+        if fetched:
+            previous.status = DeliveryStatus.DELIVERED
+            previous.delivered_at = previous.delivered_at or _now()
+        else:
+            previous.status = DeliveryStatus.EXPIRED
+            previous.error = "replaced in the feed before any fetch"
+        audit.record(
+            session,
+            workspace_id=previous.workspace_id,
+            actor=Actor.system("feed"),
+            action="delivery.replaced_in_feed",
+            object_type="delivery",
+            object_id=previous.id,
+            details={"by": str(delivery.id), "fetches": fetched, "status": previous.status},
+        )
 
 
 async def approved_fingerprint(

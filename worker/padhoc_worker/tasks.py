@@ -72,6 +72,7 @@ from padhoc_core.services import approval_rules, outbox
 from padhoc_core.services import deletion as deletion_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
+from padhoc_core.services import living_lists as lists_service
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
@@ -192,6 +193,7 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
         snapshot = await session.get(Snapshot, uuid.UUID(snapshot_id))
         assert snapshot is not None
         _apply_seal_result(snapshot, result)
+        workspace_row = await session.get(Workspace, snapshot.workspace_id)
         audit.record(
             session,
             workspace_id=snapshot.workspace_id,
@@ -208,6 +210,10 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
                 "files": len(result.files),
             },
         )
+        if snapshot.list_id is not None and workspace_row is not None:
+            await lists_service.deliver_after_seal(
+                session, settings, runtime.storage, keyring, workspace_row, snapshot
+            )
         await runtime.commit(session)
     log.info(
         "snapshot #%s (%s) sealed: %s rows, %s",

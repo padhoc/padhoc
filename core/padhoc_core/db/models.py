@@ -285,6 +285,7 @@ class Destination(Base):
         )
     )
     proposal_note: Mapped[str | None] = mapped_column(Text)
+    feed_secret_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     activated_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
@@ -350,6 +351,13 @@ class Snapshot(Base):
     superseded_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("snapshots.id", ondelete="SET NULL")
     )
+    list_id: Mapped[uuid.UUID | None] = mapped_column(
+        # living_lists.last_snapshot_id points the other way; use_alter breaks the cycle.
+        ForeignKey(
+            "living_lists.id", ondelete="SET NULL", use_alter=True, name="snapshots_list_id_fkey"
+        ),
+        index=True,
+    )
 
     ttl_days: Mapped[int] = mapped_column(Integer)
     expires_at: Mapped[datetime]
@@ -365,6 +373,44 @@ class Snapshot(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     idempotency_key: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class LivingList(Base):
+    """A saved definition an agent refreshes (ADR 0011): every refresh seals a new snapshot of
+    the stored query, child of the previous one, and delivers it under ``name`` when the list
+    names a destination. The schedule lives with the agent, not here."""
+
+    __tablename__ = "living_lists"
+    __table_args__ = (UniqueConstraint("workspace_id", "slug"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    slug: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(Text)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id", ondelete="RESTRICT"))
+    purpose: Mapped[str] = mapped_column(String(64))
+    query: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    destination_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("destinations.id", ondelete="SET NULL")
+    )
+    ttl_days: Mapped[int | None] = mapped_column(Integer)
+    last_snapshot_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("snapshots.id", ondelete="SET NULL")
+    )
+    refreshed_at: Mapped[datetime | None]
+    archived_at: Mapped[datetime | None]
+    created_by_token_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="SET NULL")
+    )
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

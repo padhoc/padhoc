@@ -6,6 +6,23 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 
 ## [Unreleased]
 
+### Added
+- Living lists (ADR 0011): `save_list`, `list_lists`, `get_list` and `refresh_list`. A refresh
+  seals the stored query as a child of the list's last snapshot and, when the list names a
+  destination, requests the delivery once sealed with the refresher's scopes.
+- Feed destinations (ADR 0011): a stable address per list name that serves the latest approved
+  CSV, with a secret shown once, an audit entry per fetch and the fingerprint as ETag.
+- Approval rules that decide on one sealed file (ADR 0010): `min_rows` (defaults to the
+  k-threshold), `columns`, `max_change` against the last delivery a person approved,
+  `max_per_day`, ids and versions, the facts or failed conditions on every approval, and a
+  daily digest of rule approvals.
+
+### Security
+- The key column (e-mail, phone) and PII columns can no longer be compared with values the
+  agent chose, so a count cannot answer a question about one person; columns computed from PII
+  are masked; `VALUES` lists are rejected; previews below the k-threshold give a bound, not a
+  count.
+
 ### Changed
 - Renamed the project from Sealpod to Padhoc. Packages are now `padhoc` (SDK), `padhoc-core`,
   `padhoc-api` and `padhoc-worker`, the commands `padhoc-server` and `padhoc-worker`, the npm

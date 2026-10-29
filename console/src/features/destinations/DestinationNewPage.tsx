@@ -30,7 +30,7 @@ import { slugify } from "@/lib/utils";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-const TYPES: DestinationType[] = ["brevo", "resend", "s3", "pull"];
+const TYPES: DestinationType[] = ["brevo", "resend", "s3", "pull", "feed"];
 
 export function DestinationNewPage() {
   const ws = useWorkspaceId();
@@ -63,7 +63,7 @@ export function DestinationNewPage() {
       {
         onSuccess: (d) => {
           toast({ title: "Destination added", variant: "success" });
-          navigate(`/w/${ws}/destinations/${d.id}`);
+          navigate(`/w/${ws}/destinations/${d.id}`, { state: { feedAddress: d.feed_address ?? null } });
         },
       },
     );

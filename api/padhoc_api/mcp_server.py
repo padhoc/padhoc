@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core.config import Settings
 from padhoc_core.db import Database
-from padhoc_core.db.models import Snapshot, Source
+from padhoc_core.db.models import LivingList, Snapshot, Source
 from padhoc_core.enums import TokenKind
 from padhoc_core.errors import PadhocError, Unauthorized
 from padhoc_core.services import auth as auth_service
@@ -29,6 +29,7 @@ from padhoc_core.services import carry as carry_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import delivery_views, outbox
 from padhoc_core.services import destinations as destinations_service
+from padhoc_core.services import living_lists as lists_service
 from padhoc_core.services import proposals as proposals_service
 from padhoc_core.services import queries as queries_service
 from padhoc_core.services import snapshots as snapshots_service
@@ -61,6 +62,9 @@ Destinations with transport "agent" are yours to deliver: once approved, call re
 grant with the Padhoc SDK inside your sandbox (never paste file contents or URLs into this conversation), upload
 with the platform's API using credentials from your environment, then confirm_delivery with the platform's counts.
 If a destination you need does not exist, propose_destination; it does nothing until an admin activates it.
+
+To keep a list current, save_list once and call refresh_list on your own schedule: each refresh is a sealed child
+snapshot, delivered to the list's destination once sealed. get_list shows the series and how each file was approved.
 
 Rules the server enforces: one SELECT, only catalog datasets released for the purpose, the key column in the
 output, only exportable columns, no non-deterministic functions (use :asof), {{segment:slug}} macros, and no
@@ -487,6 +491,86 @@ class PadhocMCP:
                 )
                 return destinations_service.public_view(destination)
 
+        # -- living lists (ADR 0011) ------------------------------------------------------------
+
+        @tool(
+            "save_list",
+            "Save a living list: a validated query, purpose and list name, optionally with a destination. Saving moves no data. Saving again under the same name changes the definition (the version goes up). Refresh it with refresh_list whenever your schedule says so; Padhoc keeps no schedule.",
+        )
+        async def save_list(
+            ctx: Context[Any, Any],
+            source: str,
+            purpose: str,
+            query: str,
+            name: str,
+            destination: str | None = None,
+            description: str | None = None,
+            ttl_days: int | None = None,
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                src = await _source(t, source)
+                living = await lists_service.save_list(
+                    t.session,
+                    t.workspace,
+                    t.policy,
+                    t.principal,
+                    source=src,
+                    purpose=purpose,
+                    query=query,
+                    name=name,
+                    description=description,
+                    destination_ref=destination,
+                    ttl_days=ttl_days,
+                )
+                return await lists_service.describe_list(t.session, living)
+
+        @tool(
+            "list_lists",
+            "The living lists of this workspace: name, purpose, destination, last refresh.",
+        )
+        async def list_lists(ctx: Context[Any, Any]) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                t.principal.require_agent()
+                items = await lists_service.list_lists(t.session, t.workspace.id)
+                return {
+                    "lists": [
+                        lists_service.list_view(item)
+                        for item in items
+                        if t.principal.allowed_source(item.source_id)
+                    ]
+                }
+
+        @tool(
+            "get_list",
+            "One living list: its definition, its last refreshes with row counts, who entered and left, and how each delivery was approved (person or rule), the destination's rules, and the person-approved delivery that max_change is measured against.",
+        )
+        async def get_list(ctx: Context[Any, Any], list: str) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                t.principal.require_agent()
+                living = await _list(t, list)
+                return await lists_service.describe_list(t.session, living)
+
+        @tool(
+            "refresh_list",
+            "Seal the list's query again as a child of its last snapshot (the report shows who entered and left). If the list has a destination, the delivery is requested once it is sealed, and the destination's rules or a person decide on that exact file. Returns the queued snapshot; poll get_snapshot or get_list.",
+        )
+        async def refresh_list(
+            ctx: Context[Any, Any], list: str, idempotency_key: str | None = None
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                living = await _list(t, list)
+                snapshot = await lists_service.refresh_list(
+                    t.session,
+                    t.settings,
+                    t.workspace,
+                    t.policy,
+                    await t.keyring(),
+                    t.principal,
+                    living=living,
+                    idempotency_key=idempotency_key,
+                )
+                return {**snapshots_service.public_view(snapshot), "list_id": str(living.id)}
+
     # -- ASGI --------------------------------------------------------------------------------
 
     def build_transport(self) -> Any:
@@ -528,6 +612,13 @@ async def _source(t: ToolContext, ref: str) -> Source:
     if not t.principal.allowed_source(source.id):
         raise ToolError(f"unknown_source: {ref!r} not found")
     return source
+
+
+async def _list(t: ToolContext, ref: str) -> LivingList:
+    living = await lists_service.get_list(t.session, t.workspace.id, ref)
+    if not t.principal.allowed_source(living.source_id):
+        raise ToolError(f"unknown_list: {ref!r} not found")
+    return living
 
 
 def _format_error(exc: PadhocError) -> str:

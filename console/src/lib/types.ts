@@ -14,7 +14,7 @@ export type DeliveryStatus =
   | "rejected"
   | "expired";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "superseded";
-export type DestinationType = "brevo" | "resend" | "s3" | "pull";
+export type DestinationType = "brevo" | "resend" | "s3" | "pull" | "feed";
 export type ChannelType = "slack" | "webhook";
 export type NotificationType =
   | "approval_requested"
@@ -354,6 +354,8 @@ export interface Destination {
   enabled: boolean;
   config: Record<string, unknown>;
   has_credentials?: boolean;
+  /** Only in the response that issued a feed's secret: copy it then. */
+  feed_address?: string | null;
   created_at?: string;
 }
 

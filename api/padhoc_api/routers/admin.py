@@ -14,6 +14,7 @@ from padhoc_api.schemas import (
     DestinationCreate,
     DestinationUpdate,
 )
+from padhoc_core.enums import DestinationType
 from padhoc_core.services import deletion as deletion_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
@@ -41,7 +42,29 @@ async def create_destination(
         auto_approve=body.auto_approve,
         actor=ctx.principal.actor(),
     )
-    return destinations_service.admin_view(destination)
+    secret = (
+        destinations_service.issue_feed_secret(session, destination, ctx.principal.actor())
+        if destination.type == DestinationType.FEED
+        else None
+    )
+    return destinations_service.admin_view(
+        destination, base_url=ctx.settings.base_url, feed_secret=secret
+    )
+
+
+@router.post("/destinations/{destination_ref}/feed-secret")
+async def rotate_feed_secret(
+    destination_ref: str, ctx: WorkspaceDep, session: SessionDep
+) -> dict[str, Any]:
+    """A new address for a feed; the old one stops working. The address is shown once."""
+    ctx.principal.require_manage()
+    destination = await destinations_service.get_destination(
+        session, ctx.workspace.id, destination_ref
+    )
+    secret = destinations_service.issue_feed_secret(session, destination, ctx.principal.actor())
+    return destinations_service.admin_view(
+        destination, base_url=ctx.settings.base_url, feed_secret=secret
+    )
 
 
 @router.get("/destinations/{destination_ref}")

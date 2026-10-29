@@ -35,12 +35,29 @@ and purposes; an agent working for customer A then cannot see customer B.
 | `create_snapshot(source, query, purpose, ttl_days?, parent_id?, idempotency_key?)` | Materializes a sealed snapshot; returns `queued` |
 | `get_snapshot(snapshot_id)` | Status, report, deliveries, diff with the parent |
 | `list_snapshots(source?, status?, purpose?, limit?)` | Recent snapshots |
-| `list_destinations()` | Configured destinations with accepted key types and whether a human must approve |
-| `deliver_snapshot(snapshot_id, destination, list_name, idempotency_key?)` | Requests delivery; creates an approval request |
-| `get_delivery(delivery_id)` | `pending_approval`, `approved`, `queued`, `delivering`, `delivered`, `rejected`, `failed`, `expired` |
+| `list_destinations()` | Activated destinations with accepted key types, transport (`padhoc`, `agent`, `feed`) and their approval rules |
+| `deliver_snapshot(snapshot_id, destination, list_name, idempotency_key?)` | Requests delivery; renders the file when the destination has a format, then a rule or a person decides |
+| `get_delivery(delivery_id)` | `rendering`, `pending_approval`, `approved`, `queued`, `delivering`, `delivered`, `rejected`, `failed`, `expired`, with the rule check |
+| `request_delivery_grant(delivery_id)` | For approved deliveries to `agent` destinations: a single-use grant the SDK redeems in your sandbox |
+| `confirm_delivery(delivery_id, outcome, …)` | Records the platform's answer after you carried a delivery |
+| `propose_destination(…)` | Proposes a platform account; it does nothing until an admin activates it |
+| `save_list(source, purpose, query, name, destination?)` | Saves a living list; saving again under the same name changes it |
+| `list_lists()` / `get_list(list)` | Living lists; one list with its last refreshes, entered and left, and how each delivery was approved |
+| `refresh_list(list)` | Seals the list's query again as a child of its last snapshot; delivers it when sealed if the list has a destination |
 
-There is deliberately no tool to download data, to request a grant, to add a destination or
-to approve. Those happen with service tokens, admin tokens and logged-in humans.
+There is deliberately no tool to download data, to approve, to set approval rules, to activate
+a destination or to read a feed's address. Those belong to service tokens, admins and
+logged-in humans.
+
+### Keeping a list current
+
+Save the definition once with `save_list`, then call `refresh_list` whenever your own schedule
+says so: Padhoc keeps none. Each refresh is a sealed child snapshot; if the list names a
+destination, the delivery is requested as soon as it is sealed. Read the destination's rules in
+`list_destinations`: with `max_change`, the first delivery of a list waits for a person, and
+later refreshes pass by rule while they stay within that fraction of what the person approved.
+A refresh that moved too far, or a new list name, goes to a person again
+([ADR 0010](decisions/0010-approval-rules.md), [ADR 0011](decisions/0011-living-lists-and-feeds.md)).
 
 [ADR 0009](decisions/0009-agents-carry-deliveries.md) (accepted, not built yet) lets agents
 carry deliveries themselves: after a human approves a rendition, `get_delivery` returns a

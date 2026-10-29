@@ -69,7 +69,7 @@ export function configToValues(type: DestinationType, config: Record<string, unk
     v.prefix = str("prefix");
     v.path_style = config.path_style === true;
     v.format = config.format === "csv" ? "csv" : "parquet";
-  } else if (type === "pull") {
+  } else if (type === "pull" || type === "feed") {
     v.description = str("description");
   }
   return v;
@@ -106,6 +106,7 @@ export function valuesToConfig(type: DestinationType, v: ConfigValues): Record<s
         format: v.format,
       };
     case "pull":
+    case "feed":
       return { description: v.description.trim() };
   }
 }
@@ -119,7 +120,7 @@ export function valuesToCredentials(type: DestinationType, v: ConfigValues): Rec
 }
 
 export function hasCredentialFields(type: DestinationType): boolean {
-  return type !== "pull";
+  return type !== "pull" && type !== "feed";
 }
 
 export function DestinationConfigFields({

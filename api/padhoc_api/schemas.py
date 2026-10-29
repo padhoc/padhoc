@@ -215,12 +215,22 @@ class DeliveryConfirm(Strict):
 class DestinationCreate(Strict):
     name: str
     slug: str | None = None
-    type: Literal["brevo", "resend", "s3", "pull", "agent"]
+    type: Literal["brevo", "resend", "s3", "pull", "agent", "feed"]
     config: dict[str, Any] = Field(default_factory=dict)
     credentials: dict[str, Any] | None = None
     accepted_key_types: list[Literal["email", "phone", "id"]] | None = None
     attribute_mapping: dict[str, str] | None = None
     auto_approve: list[dict[str, Any]] | None = None
+
+
+class ListSave(Strict):
+    source_id: str
+    purpose: str
+    query: str = Field(min_length=1, max_length=20_000)
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    destination: str | None = None
+    ttl_days: int | None = Field(default=None, ge=1)
 
 
 class DestinationUpdate(Strict):
