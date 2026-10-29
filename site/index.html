@@ -528,7 +528,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
       </div>
       <div class="flow" aria-label="What happens to a file, in order">
         <code>create_snapshot</code><span aria-hidden="true">&rarr;</span>
-        <span>human approval</span><span aria-hidden="true">&rarr;</span>
+        <span>approval</span><span aria-hidden="true">&rarr;</span>
         <code>deliver_snapshot</code><span aria-hidden="true">&rarr;</span>
         <span>another agent or system</span>
       </div>
@@ -542,7 +542,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
         <p class="sub">Reports carry counts, distributions and five masked examples. Below 100 rows the agent gets only the count. To move a file, it passes on an ID.</p>
         <ul class="checks">
           <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>Read-only queries on views you define</li>
-          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>A person approves the exact file and where it goes</li>
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>A person, or a rule a person set, approves the exact file and where it goes</li>
           <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>Every file signed, every handoff in the audit log</li>
         </ul>
       </div>
@@ -636,7 +636,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
         <li class="step">
           <span class="num" aria-hidden="true">3</span>
           <h3>Approve</h3>
-          <p>A logged-in person approves that exact file for one destination. Agent tokens cannot approve.</p>
+          <p>A logged-in person approves that exact file for one destination, or a rule a person set does. Agent tokens cannot approve or set rules.</p>
         </li>
         <li class="step">
           <span class="num" aria-hidden="true">4</span>
@@ -669,7 +669,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
           <h3>An agent cannot</h3>
           <ul>
             <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">See a row in its context</span></li>
-            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Approve a delivery, its own or anyone's</span></li>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Approve a delivery or set an approval rule</span></li>
             <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Send data to an address it made up</span></li>
             <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Activate a destination</span></li>
             <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Change a sealed file</span></li>
@@ -719,7 +719,7 @@ section { padding-block: clamp(72px, 10vw, 120px); }
         <article class="case">
           <div class="case-top"><span class="label">Marketing</span><span class="pill pill-next">Next</span></div>
           <h3>Ad audiences</h3>
-          <p>Hand Meta or Google a hashed audience after a person approves it, so you can show later which list fed which campaign.</p>
+          <p>Hand Meta or Google a hashed audience once it is approved, so you can show later which list fed which campaign.</p>
           <div class="keys"><span class="chip">key: email</span><span class="chip">key: phone</span></div>
         </article>
         <article class="case">
