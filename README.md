@@ -117,9 +117,10 @@ The guarantees are in the system, not in instructions to the agent:
 - **Only destinations an admin activated.** A destination is a platform and account on an
   allowlist; an agent can pick one by name, or propose one that does nothing until an admin
   activates it. There is no "send to this URL".
-- **Approval by a human, in Padhoc, bound to the fingerprint and the destination.** Agent
-  tokens cannot approve; there is no tool for it. Auto-approval is an explicit per-destination,
-  per-purpose policy with a row cap.
+- **Approval by a human, or a rule a human set, bound to the fingerprint and the destination.**
+  Agent tokens cannot approve or set rules; there is no tool for it. A rule decides on one
+  sealed file: purpose, row bounds, columns, how far the list moved since a person last approved
+  it, and how many files a day ([ADR 0010](docs/decisions/0010-approval-rules.md)).
 - **Hash and signature checks on every transfer**, by consumers that need not trust the API.
 - **Short retention** (7 days by default); afterwards the data is gone and the proof stays.
 

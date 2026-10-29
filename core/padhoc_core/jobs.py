@@ -20,6 +20,7 @@ FORWARD_NOTIFICATION = "padhoc.forward_notification"
 PROCESS_DELETION_REQUEST = "padhoc.process_deletion_request"
 CLEANUP = "padhoc.cleanup"
 POLL_DELIVERIES = "padhoc.poll_deliveries"
+RULE_APPROVALS_DIGEST = "padhoc.rule_approvals_digest"
 
 QUEUE_EXPORTS = "exports"
 QUEUE_DELIVERIES = "deliveries"

@@ -43,6 +43,7 @@ def approval_view(approval: Approval) -> dict[str, Any]:
         else None,
         "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
         "comment": approval.comment,
+        "rule_check": approval.rule_check or None,
         "created_at": approval.created_at.isoformat(),
     }
 

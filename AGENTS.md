@@ -44,11 +44,14 @@ cd sdk/typescript && npm run check && npm test && npm run build
 
 - Rows never enter a language model's context. Tool results are counts, distributions, masked
   examples and identifiers. A file reaches an agent's sandbox only through a single-use
-  delivery grant that works after a human approved that exact rendition for that destination
+  delivery grant that works after a human, or a rule a human set (ADR 0010), approved that exact
+  rendition for that destination
   (ADR 0009). If a change would put a row in a tool result, stop.
 - Where data may go is an admin decision. Destinations are an allowlist of targets; an agent
   may propose one, only an admin activates it. There is no "deliver to this URL".
-- Approvals are made by logged-in humans only; tokens cannot approve. Do not add a tool for it.
+- Approvals are made by logged-in humans, or by rules that owners and admins set on a
+  destination; a rule decides on one sealed file, never on a definition. Tokens cannot approve
+  or set rules. Do not add a tool for either.
 - Padhoc does not sync. A delivery moves one approved file once. New platforms get a skill
   that agents run, not a worker that pushes rows; Padhoc-run transports only hand over a
   reference or drop a file.

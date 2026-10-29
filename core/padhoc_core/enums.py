@@ -107,11 +107,13 @@ class NotificationType(StrEnum):
     SNAPSHOT_EXPIRING = "snapshot_expiring"
     DELETION_REQUEST_COMPLETED = "deletion_request_completed"
     DESTINATION_PROPOSED = "destination_proposed"
+    RULE_APPROVALS_DIGEST = "rule_approvals_digest"
 
 
 DEFAULT_NOTIFICATION_CHANNELS: dict[str, list[str]] = {
     NotificationType.APPROVAL_REQUESTED: ["email"],
     NotificationType.DESTINATION_PROPOSED: ["email"],
+    NotificationType.RULE_APPROVALS_DIGEST: ["email"],
     NotificationType.DELIVERY_FAILED: ["email"],
     NotificationType.SNAPSHOT_FAILED: [],
     NotificationType.DELIVERY_DELIVERED: [],

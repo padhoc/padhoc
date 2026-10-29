@@ -79,7 +79,11 @@ export function DestinationsPage() {
                           <span>
                             auto for{" "}
                             {d.auto_approve
-                              .map((r) => `${r.purpose} ≤ ${formatNumber(r.max_rows)}`)
+                              .filter((r) => r.enabled !== false)
+                              .map(
+                                (r) =>
+                                  `${r.purpose} ≤ ${formatNumber(r.max_rows)}${r.max_change != null ? `, ≤${Math.round(r.max_change * 100)}% change` : ""}`,
+                              )
                               .join(", ")}
                           </span>
                         ) : (

@@ -165,3 +165,7 @@ async def world(databases: dict[str, str]) -> AsyncIterator[World]:
         finally:
             stop.set()
             await lifespan_task
+
+
+# Imported last: ``flows`` imports this module for ROOT and World.
+from .flows import setup  # noqa: E402, F401

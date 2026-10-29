@@ -215,7 +215,7 @@
     "name": "list_destinations"
   },
   {
-    "description": "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
+    "description": "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file, unless a rule an admin set on the destination holds for it (list_destinations shows the rules). Returns the delivery with its status; poll get_delivery.",
     "inputSchema": {
       "properties": {
         "destination": {

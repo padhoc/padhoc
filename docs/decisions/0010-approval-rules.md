@@ -1,6 +1,6 @@
 # 0010 — Approval rules decide on the frozen file, with more than purpose and size
 
-**Status:** proposed · **Date:** 2026-10-29 · **Amends:** [0002](0002-approval-in-padhoc.md)
+**Status:** accepted · **Date:** 2026-10-29 (built 2026-10-30) · **Amends:** [0002](0002-approval-in-padhoc.md)
 
 ## Context
 

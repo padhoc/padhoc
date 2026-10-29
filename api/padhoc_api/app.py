@@ -104,7 +104,12 @@ def create_app(
             return JSONResponse({"status": "degraded", "database": str(exc)[:200]}, status_code=503)
         return JSONResponse({"status": "ok"})
 
-    mcp = PadhocMCP(database or get_database(), settings, jobs or get_jobs_app())
+    mcp = PadhocMCP(
+        database or get_database(),
+        settings,
+        jobs or get_jobs_app(),
+        storage=lambda: getattr(app.state, "storage", None),
+    )
     app.state.mcp = mcp
     app.add_route("/mcp", mcp.build_transport(), methods=["GET", "POST", "DELETE"], name="mcp")
 

@@ -10,7 +10,7 @@ import { errorMessage } from "@/lib/api";
 import { usePermissions, useWorkspaceId } from "@/lib/auth";
 import { useWorkspaceUser } from "@/lib/queries";
 import { useDecideApproval } from "@/lib/queries-data";
-import type { ApprovalDetail } from "@/lib/types";
+import type { ApprovalDetail, RuleCheck } from "@/lib/types";
 import { Check, ShieldCheck, X } from "lucide-react";
 import * as React from "react";
 
@@ -20,6 +20,41 @@ function DecidedBy({ userId }: { userId: string | null }) {
   if (!userId) return <span>–</span>;
   if (user.data) return <span>{user.data.name || user.data.email}</span>;
   return <IdChip value={userId} />;
+}
+
+/** Why a rule approved this file, or why none did. */
+function RuleCheckSummary({ check }: { check: RuleCheck | null | undefined }) {
+  if (!check?.results?.length) return null;
+  const change = check.facts?.change;
+  if (check.approved_by) {
+    return (
+      <div>
+        <dt className="text-xs text-muted-foreground">Rule</dt>
+        <dd>
+          Rule {check.approved_by.rule_id} v{check.approved_by.version} held for{" "}
+          {check.facts?.rows.toLocaleString()} rows
+          {change?.fraction != null
+            ? `, ${(change.fraction * 100).toFixed(1)}% changed since the delivery of snapshot #${change.measured_against?.snapshot_number} a person approved`
+            : ""}
+          .
+        </dd>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-4 rounded-lg border bg-muted/40 p-3 text-xs">
+      <p className="mb-1 font-medium">No rule approved this file</p>
+      <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+        {check.results.flatMap((r) =>
+          r.failed.map((f) => (
+            <li key={`${r.rule_id}-${f.condition}`}>
+              Rule {r.rule_id}: {f.message}
+            </li>
+          )),
+        )}
+      </ul>
+    </div>
+  );
 }
 
 /** Approve / reject with an optional comment, or the decision that was taken. */
@@ -45,11 +80,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
           <div>
             <dt className="text-xs text-muted-foreground">By</dt>
             <dd>
-              {approval.auto ? (
-                "Policy rule (auto-approve)"
-              ) : (
-                <DecidedBy userId={approval.decided_by_user_id} />
-              )}
+              {approval.auto ? "A rule an admin set" : <DecidedBy userId={approval.decided_by_user_id} />}
             </dd>
           </div>
           <div>
@@ -68,6 +99,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
               )}
             </dd>
           </div>
+          {approval.auto ? <RuleCheckSummary check={approval.rule_check} /> : null}
           {approval.inherited_from_id ? (
             <div>
               <dt className="text-xs text-muted-foreground">Inherited from</dt>
@@ -116,6 +148,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
         </span>
         <h2 className="text-[15px] font-semibold">Your decision</h2>
       </div>
+      <RuleCheckSummary check={approval.rule_check} />
       <p className="mb-5 text-sm leading-relaxed text-muted-foreground">
         Approving sends exactly this snapshot (fingerprint above) to{" "}
         <strong className="font-medium text-foreground">{destination.name}</strong> as “{delivery.list_name}”.

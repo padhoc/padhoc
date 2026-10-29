@@ -56,6 +56,7 @@ from padhoc_core.jobs import (
     QUEUE_MAINTENANCE,
     QUEUE_NOTIFICATIONS,
     RENDER_DELIVERY,
+    RULE_APPROVALS_DIGEST,
     get_app,
 )
 from padhoc_core.renditions import Recipe, RenderInput, RenderResult, render
@@ -67,11 +68,11 @@ from padhoc_core.sealing import (
     rows_from_parquet,
     seal,
 )
+from padhoc_core.services import approval_rules, outbox
 from padhoc_core.services import deletion as deletion_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
-from padhoc_core.services import outbox
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services import sources as sources_service
@@ -571,6 +572,7 @@ async def render_delivery(rendition_id: str) -> None:
             snapshot=snapshot_row,
             rendition=rendition_row,
             inherited_from=inherited,
+            storage=runtime.storage,
         )
         await runtime.commit(session)
 
@@ -764,6 +766,20 @@ async def poll_deliveries(timestamp: int) -> None:
                     actor=SYSTEM,
                 )
         await runtime.commit(session)
+
+
+@app.periodic(cron="0 7 * * *", periodic_id="rule-approvals-digest")
+@app.task(
+    name=RULE_APPROVALS_DIGEST, queue=QUEUE_MAINTENANCE, queueing_lock="rule-approvals-digest"
+)
+async def rule_approvals_digest(timestamp: int) -> int:
+    """Once a day, tell approvers which deliveries rules approved (ADR 0010)."""
+    async with runtime.session() as session:
+        count = await approval_rules.send_digest(
+            session, runtime.settings, until=datetime.fromtimestamp(timestamp, UTC)
+        )
+        await runtime.commit(session)
+    return count
 
 
 # --- notifications --------------------------------------------------------------------------------

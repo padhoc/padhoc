@@ -48,8 +48,11 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
   it; a snapshot costs a rate-limited, audited request. Residual risk is real; choose k and the
   rate limits for your data.
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The
-  default of human approval per delivery is the mitigation; auto-approval is a deliberate,
-  per-destination, per-purpose policy with a row cap.
+  default of human approval per delivery is the mitigation. Approval rules are set by owners
+  and admins per destination, decide on one sealed file, never approve a list below k rows by
+  default, and with `max_change` measure against the last delivery a person approved, so
+  automatic refreshes cannot drift; `max_per_day` caps how many files a rule lets through, and a
+  daily digest names them.
 - **A compromised agent sandbox.** An agent-carried delivery hands the approved rendition to
   code in the agent's runtime; after redemption, Padhoc does not see where the bytes go.
   Mitigations: a human approves the exact rendition and destination first; the grant works

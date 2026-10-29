@@ -40,6 +40,7 @@ from padhoc_core.services.common import (
     get_workspace,
     workspace_policy,
 )
+from padhoc_core.storage import Storage
 
 log = logging.getLogger("padhoc.mcp")
 
@@ -51,7 +52,9 @@ Typical flow:
 2. preview_query to validate a query and see counts and masked examples (nothing is stored). Iterate here.
 3. create_snapshot to materialize. Poll get_snapshot until status is "sealed"; read the report.
 4. list_destinations, then deliver_snapshot(snapshot_id, destination, list_name). Destinations with their own
-   format render the snapshot first (status "rendering"); then a human approves exactly that file in Padhoc.
+   format render the snapshot first (status "rendering"); then a human approves exactly that file in Padhoc,
+   or a rule an admin set does. Rules are listed with each destination: a refresh of a list a person approved
+   may pass by rule while it stays close to that list (max_change); a new list name always meets a person.
 5. get_delivery to follow the status (rendering, pending_approval, approved, delivering, delivered, rejected, failed).
 
 Destinations with transport "agent" are yours to deliver: once approved, call request_delivery_grant, redeem the
@@ -60,7 +63,8 @@ with the platform's API using credentials from your environment, then confirm_de
 If a destination you need does not exist, propose_destination; it does nothing until an admin activates it.
 
 Rules the server enforces: one SELECT, only catalog datasets released for the purpose, the key column in the
-output, only exportable columns, no non-deterministic functions (use :asof), {{segment:slug}} macros.
+output, only exportable columns, no non-deterministic functions (use :asof), {{segment:slug}} macros, and no
+comparing the key column or PII columns with values you chose (IS NULL and joins between datasets are fine).
 Pass snapshot ids to other systems; rows never enter this conversation."""
 
 
@@ -71,16 +75,24 @@ class ToolContext:
     workspace: Any
     policy: WorkspacePolicy
     principal: Principal
+    storage: Storage | None = None
 
     async def keyring(self) -> Any:
         return await get_keyring(self.session, self.settings, self.workspace.id)
 
 
 class PadhocMCP:
-    def __init__(self, database: Database, settings: Settings, jobs: Any) -> None:
+    def __init__(
+        self,
+        database: Database,
+        settings: Settings,
+        jobs: Any,
+        storage: Callable[[], Storage | None] | None = None,
+    ) -> None:
         self.database = database
         self.settings = settings
         self.jobs = jobs
+        self.storage = storage or (lambda: None)
         self.server = MCPServer(
             name="padhoc",
             title="Padhoc",
@@ -114,6 +126,7 @@ class PadhocMCP:
                 workspace=workspace,
                 policy=workspace_policy(workspace, self.settings),
                 principal=principal,
+                storage=self.storage(),
             )
             try:
                 yield tool_ctx
@@ -359,7 +372,7 @@ class PadhocMCP:
 
         @tool(
             "deliver_snapshot",
-            "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
+            "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file, unless a rule an admin set on the destination holds for it (list_destinations shows the rules). Returns the delivery with its status; poll get_delivery.",
         )
         async def deliver_snapshot(
             ctx: Context[Any, Any],
@@ -388,6 +401,7 @@ class PadhocMCP:
                     list_name=list_name,
                     idempotency_key=idempotency_key,
                     remote_check=remote_check,
+                    storage=t.storage,
                 )
                 await t.session.flush()
                 return await delivery_views.describe_delivery(

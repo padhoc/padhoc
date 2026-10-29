@@ -20,6 +20,7 @@ from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Destination, Snapshot, Workspace
 from padhoc_core.enums import DestinationState, DestinationType
 from padhoc_core.errors import Conflict, NotFound, ValidationFailed
+from padhoc_core.services import approval_rules
 from padhoc_core.services.common import slugify, validate_slug
 
 DEFAULT_ACCEPTED: dict[str, list[str]] = {
@@ -97,12 +98,6 @@ class AgentConfig(BaseModel):
     notes: str = Field(default="", max_length=1000)
 
 
-class AutoApproveRule(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    purpose: str
-    max_rows: int = Field(ge=1)
-
-
 CONFIG_MODELS: dict[str, type[BaseModel]] = {
     DestinationType.BREVO: BrevoConfig,
     DestinationType.RESEND: ResendConfig,
@@ -157,11 +152,10 @@ def validate_credentials(
         ) from exc
 
 
-def validate_rules(rules: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    try:
-        return [AutoApproveRule.model_validate(rule).model_dump() for rule in rules or []]
-    except ValidationError as exc:
-        raise ValidationFailed(f"invalid auto_approve rule: {exc.errors()[0]['msg']}") from exc
+def validate_rules(
+    rules: list[dict[str, Any]] | None, previous: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    return approval_rules.normalize_rules(rules, previous)
 
 
 async def list_destinations(
@@ -296,8 +290,10 @@ async def update_destination(
         destination.attribute_mapping = dict(attribute_mapping)
         changes["attribute_mapping"] = attribute_mapping
     if auto_approve is not None:
-        destination.auto_approve = validate_rules(auto_approve)
-        changes["auto_approve"] = destination.auto_approve
+        before = list(destination.auto_approve or [])
+        destination.auto_approve = validate_rules(auto_approve, before)
+        if destination.auto_approve != before:
+            changes["auto_approve"] = {"before": before, "after": destination.auto_approve}
     if enabled is not None:
         destination.enabled = enabled
         changes["enabled"] = enabled
@@ -311,15 +307,6 @@ async def update_destination(
         details=changes,
     )
     return destination
-
-
-def auto_approve_rule(
-    destination: Destination, purpose: str, row_count: int
-) -> dict[str, Any] | None:
-    for rule in destination.auto_approve or []:
-        if rule.get("purpose") == purpose and row_count <= int(rule.get("max_rows", 0)):
-            return dict(rule)
-    return None
 
 
 def recipe_for(destination: Destination, snapshot: Snapshot) -> renditions.Recipe | None:
@@ -373,7 +360,9 @@ def public_view(destination: Destination) -> dict[str, Any]:
         "transport": "agent" if agent else "padhoc",
         "state": destination.state,
         "accepted_key_types": destination.accepted_key_types,
-        "requires_approval": not destination.auto_approve,
+        "requires_approval": not any(
+            rule.get("enabled", True) for rule in destination.auto_approve or []
+        ),
         "auto_approve": destination.auto_approve,
         "attribute_mapping": destination.attribute_mapping,
         "enabled": destination.enabled,

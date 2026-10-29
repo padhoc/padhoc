@@ -95,7 +95,7 @@ queue) and one bucket. They can scale independently; several workers can share t
 | Row limits, statement timeouts, default retention | Per source |
 | TTL bounds, k-anonymity, rate limits, audit retention | Per workspace (settings) with installation defaults |
 | Where data may go | Destinations: an allowlist of targets admins activate; agents may propose one (ADR 0009) |
-| Who may approve, and when it is automatic | Roles; per-destination auto-approve rules |
+| Who may approve, and when it is automatic | Roles; per-destination approval rules that decide on one file ([ADR 0010](decisions/0010-approval-rules.md)) |
 | What an agent token may touch | Token scopes: sources, purposes; with ADR 0009 also destinations, grant redemption and a row cap per delivery |
 
 ## Multi-tenancy

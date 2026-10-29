@@ -453,7 +453,10 @@ class Approval(Base):
     """A human decision about one fingerprint going to one destination."""
 
     __tablename__ = "approvals"
-    __table_args__ = (Index("ix_approvals_workspace_status", "workspace_id", "status"),)
+    __table_args__ = (
+        Index("ix_approvals_workspace_status", "workspace_id", "status"),
+        Index("ix_approvals_destination_auto_decided", "destination_id", "auto", "decided_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
@@ -480,6 +483,9 @@ class Approval(Base):
     )
     decided_at: Mapped[datetime | None]
     comment: Mapped[str | None] = mapped_column(Text)
+    rule_check: Mapped[dict[str, Any]] = mapped_column(
+        default=dict, server_default=text("'{}'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

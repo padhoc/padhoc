@@ -40,6 +40,7 @@ const TYPE_HELP: Record<string, string> = {
   snapshot_failed: "A snapshot query failed or was rejected while running",
   snapshot_expiring: "A snapshot's data is about to be deleted",
   deletion_request_completed: "A deletion request was processed",
+  rule_approvals_digest: "Once a day: the deliveries approval rules approved",
 };
 
 export function NotificationsPage() {

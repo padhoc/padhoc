@@ -149,7 +149,11 @@ async def list_destinations(ctx: WorkspaceDep, session: SessionDep) -> dict[str,
 
 @router.post("/deliveries", status_code=202)
 async def deliver_snapshot(
-    body: DeliveryCreate, ctx: WorkspaceDep, session: SessionDep, idempotency_key: IdempotencyDep
+    body: DeliveryCreate,
+    ctx: WorkspaceDep,
+    session: SessionDep,
+    storage: StorageDep,
+    idempotency_key: IdempotencyDep,
 ) -> dict[str, Any]:
     snapshot = await snapshots_service.get_snapshot(session, ctx.workspace.id, body.snapshot_id)
     if not ctx.principal.allowed_source(snapshot.source_id):
@@ -168,6 +172,7 @@ async def deliver_snapshot(
         list_name=body.list_name,
         idempotency_key=idempotency_key,
         remote_check=remote_check,
+        storage=storage,
     )
     await session.flush()
     return await delivery_views.describe_delivery(

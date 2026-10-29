@@ -22,7 +22,8 @@ export type NotificationType =
   | "delivery_failed"
   | "snapshot_failed"
   | "snapshot_expiring"
-  | "deletion_request_completed";
+  | "deletion_request_completed"
+  | "rule_approvals_digest";
 
 export const NOTIFICATION_TYPES: NotificationType[] = [
   "approval_requested",
@@ -31,6 +32,7 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   "snapshot_failed",
   "snapshot_expiring",
   "deletion_request_completed",
+  "rule_approvals_digest",
 ];
 
 export const ROLES: Role[] = ["owner", "admin", "approver", "viewer"];
@@ -310,8 +312,34 @@ export interface SourceDescription {
 }
 
 export interface AutoApproveRule {
+  id?: string | null;
+  version?: number;
+  enabled?: boolean;
   purpose: string;
   max_rows: number;
+  min_rows?: number | null;
+  columns?: string[] | null;
+  max_change?: number | null;
+  max_per_day?: number | null;
+}
+
+export interface RuleCheck {
+  facts?: {
+    rows: number;
+    columns: string[];
+    purpose: string;
+    change?: {
+      fraction: number | null;
+      entered?: number;
+      left?: number;
+      reason?: string;
+      approved_at?: string;
+      measured_against?: { delivery_id: string; snapshot_number: number; rows: number };
+    };
+    rule_approvals_24h?: number;
+  };
+  results?: { rule_id: string; version: number; failed: { condition: string; message: string }[] }[];
+  approved_by?: { rule_id: string; version: number };
 }
 
 export interface Destination {
@@ -440,6 +468,7 @@ export interface Approval {
   decided_by_user_id: string | null;
   decided_at: string | null;
   comment: string | null;
+  rule_check?: RuleCheck | null;
   created_at: string;
 }
 

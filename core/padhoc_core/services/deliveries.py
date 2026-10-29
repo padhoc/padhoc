@@ -3,8 +3,8 @@
 A delivery is one snapshot to one destination under one list name. When the destination needs
 its own format, the snapshot is rendered first and the approval binds to the rendition's
 fingerprint, so a person approves the bytes that leave (ADR 0009); otherwise it binds to the
-snapshot's fingerprint. Every delivery waits for a human unless an admin configured
-auto-approval for that destination and purpose, with a row cap.
+snapshot's fingerprint. Every delivery waits for a human unless a rule an admin set on the
+destination holds for that exact file (ADR 0010).
 """
 
 from __future__ import annotations
@@ -35,12 +35,13 @@ from padhoc_core.enums import (
     RenditionStatus,
 )
 from padhoc_core.errors import Forbidden, InvalidState, NotFound, ValidationFailed
+from padhoc_core.services import approval_rules, outbox
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
-from padhoc_core.services import outbox
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
-from padhoc_core.services.common import Principal, parse_uuid
+from padhoc_core.services.common import Principal, parse_uuid, workspace_policy
+from padhoc_core.storage import Storage
 
 # Destinations Padhoc does not push to: a consumer pulls, or the agent carries the file.
 NOT_PUSHED = (DestinationType.PULL, DestinationType.AGENT)
@@ -127,6 +128,7 @@ async def request_delivery(
     list_name: str,
     idempotency_key: str | None,
     remote_check: dict[str, Any] | None = None,
+    storage: Storage | None = None,
 ) -> tuple[Delivery, Approval | None]:
     """Create a delivery. Destinations with their own format start a rendition and get their
     approval request once it is sealed; the rest get it now (or are auto-approved)."""
@@ -212,6 +214,7 @@ async def request_delivery(
         destination=destination,
         snapshot=snapshot,
         rendition=None,
+        storage=storage,
     )
     return delivery, approval
 
@@ -226,11 +229,14 @@ async def open_approval(
     snapshot: Snapshot,
     rendition: Rendition | None,
     inherited_from: Approval | None = None,
+    storage: Storage | None = None,
 ) -> Approval:
     """Ask a human about this delivery, bound to the rendition's fingerprint when there is one.
 
     An approval that came from a parent whose child only removes rows carries over; otherwise
-    an auto-approval rule may decide; otherwise the approvers are notified.
+    a rule on the destination may decide on this file; otherwise the approvers are notified,
+    with the reason each rule did not hold. ``storage`` reads membership indexes for
+    ``max_change``; without it that condition cannot hold.
     """
     fingerprint = rendition.fingerprint if rendition is not None else snapshot.fingerprint
     if not fingerprint:
@@ -270,16 +276,22 @@ async def open_approval(
         await _start_delivery(session, delivery, destination)
         return approval
 
-    rule = destinations_service.auto_approve_rule(
-        destination, snapshot.purpose, snapshot.row_count or 0
+    decision = await approval_rules.decide(
+        session,
+        storage,
+        destination=destination,
+        delivery=delivery,
+        snapshot=snapshot,
+        rendition=rendition,
+        k_anonymity=workspace_policy(workspace, settings).k_anonymity,
     )
-    if rule is not None:
+    approval.rule_check = decision.check
+    if decision.rule is not None:
+        rule = decision.rule
         approval.status = ApprovalStatus.APPROVED
         approval.auto = True
         approval.decided_at = _now()
-        approval.comment = (
-            f"auto-approved by policy: purpose {rule['purpose']} up to {rule['max_rows']} rows"
-        )
+        approval.comment = f"approved by rule {rule.get('id')} v{rule.get('version', 1)}"
         audit.record(
             session,
             workspace_id=workspace.id,
@@ -287,7 +299,12 @@ async def open_approval(
             action="approval.auto_approved",
             object_type="approval",
             object_id=approval.id,
-            details={"delivery_id": str(delivery.id), "rule": rule, "fingerprint": fingerprint},
+            details={
+                "delivery_id": str(delivery.id),
+                "rule": rule,
+                "facts": decision.check.get("facts"),
+                "fingerprint": fingerprint,
+            },
         )
         await _start_delivery(session, delivery, destination)
         return approval
@@ -299,7 +316,8 @@ async def open_approval(
         workspace,
         type=NotificationType.APPROVAL_REQUESTED,
         title=f"Approval requested: snapshot #{snapshot.number}",
-        body=f"Snapshot #{snapshot.number}, {rows or 0:,} rows, purpose {snapshot.purpose}, to {destination.name} ({destination.type}) as {delivery.list_name!r}{shape}.",
+        body=f"Snapshot #{snapshot.number}, {rows or 0:,} rows, purpose {snapshot.purpose}, to {destination.name} ({destination.type}) as {delivery.list_name!r}{shape}."
+        + (f" No rule holds: {why}." if (why := decision.first_failure) else ""),
         link=f"{settings.base_url.rstrip('/')}/w/{workspace.id}/approvals/{approval.id}",
         snapshot_id=snapshot.id,
         delivery_id=delivery.id,
