@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Padhoc</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Padhoc is an open-source platform agents hand data through: to other agents and into the systems they work with. You host it, so you decide what an agent may do with every file. Rows never enter the model.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111111'/%3E%3Cg transform='translate(4 8) scale(0.1951)' fill='none' stroke='%23ffffff' stroke-width='10'%3E%3Cpath d='M48 77H82A36 36 0 0 0 82 5H5V82'/%3E%3Cpath d='M29 82V29H82A12 12 0 0 1 82 53H48'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one centred 1080px column on plain white, sections separated by space; cards only for things that are objects (a snapshot, a route, a use case, code) */
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --sunken: #f5f6f8;
+  --fg: #1a1a1a;
+  --muted: #505462;
+  --faint: #9a9ea8;
+  --line: rgba(17, 20, 28, 0.09);
+  --accent: #1a73e8;
+  --accent-fg: #ffffff;
+  --accent-soft: #e8f1fe;
+  --ok: #1e9e66;
+  --ok-soft: #e6f5ee;
+  --warn: #a8690f;
+  --warn-soft: #fcf1df;
+  --no: #b4373a;
+  --no-soft: #fbeaea;
+  --code-bg: #15171c;
+  --code-fg: #e6e8ee;
+  --code-dim: #8b91a0;
+  --shadow: 0 1px 2px rgba(17, 20, 28, 0.04), 0 12px 32px rgba(17, 20, 28, 0.07);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e0f12; --surface: #16181d; --sunken: #1c1f25; --fg: #f1f2f4; --muted: #a6abb7; --faint: #6f7480;
+    --line: rgba(255, 255, 255, 0.09); --accent: #5b9bff; --accent-fg: #0b1220; --accent-soft: rgba(91, 155, 255, 0.15);
+    --ok: #46c38d; --ok-soft: rgba(70, 195, 141, 0.14); --warn: #e3a94f; --warn-soft: rgba(227, 169, 79, 0.15);
+    --no: #f07a7c; --no-soft: rgba(240, 122, 124, 0.14);
+    --code-bg: #0a0b0e; --code-fg: #e6e8ee; --code-dim: #7d8392;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e0f12; --surface: #16181d; --sunken: #1c1f25; --fg: #f1f2f4; --muted: #a6abb7; --faint: #6f7480;
+  --line: rgba(255, 255, 255, 0.09); --accent: #5b9bff; --accent-fg: #0b1220; --accent-soft: rgba(91, 155, 255, 0.15);
+  --ok: #46c38d; --ok-soft: rgba(70, 195, 141, 0.14); --warn: #e3a94f; --warn-soft: rgba(227, 169, 79, 0.15);
+  --no: #f07a7c; --no-soft: rgba(240, 122, 124, 0.14);
+  --code-bg: #0a0b0e; --code-fg: #e6e8ee; --code-dim: #7d8392;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 30;
+  background: var(--bg);
+}
+a { color: inherit; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; }
+code, pre, .mono { font-family: var(--font-mono); }
+
+.wrap {
+  width: 100%;
+  max-width: 1112px;
+  margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.site-header .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 68px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 1.375rem;
+  letter-spacing: -0.035em;
+}
+.mark { display: block; flex: none; color: var(--fg); }
+.nav { display: flex; gap: 26px; font-size: 0.9375rem; font-weight: 500; }
+.nav a { text-decoration: none; color: var(--fg); opacity: 0.82; transition: opacity 0.15s; }
+.nav a:hover { opacity: 1; }
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 20px;
+  border-radius: 999px;
+  font: 500 0.9375rem/1 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.btn svg { width: 16px; height: 16px; flex: none; transition: transform 0.15s ease; }
+.btn:hover svg { transform: translateX(2px); }
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(26, 115, 232, 0.28);
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 16px rgba(26, 115, 232, 0.28); }
+.btn-ghost { background: var(--surface); color: var(--fg); border-color: var(--line); }
+.btn-ghost:hover { background: var(--sunken); }
+.btn-sm { min-height: 34px; padding-inline: 14px; font-size: 0.8125rem; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Type */
+.eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface);
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.display {
+  font-size: clamp(2.6rem, 6.6vw, 4.75rem);
+  line-height: 1.02;
+  letter-spacing: -0.048em;
+  font-weight: 700;
+}
+.h2 {
+  font-size: clamp(2rem, 4.4vw, 3.125rem);
+  line-height: 1.06;
+  letter-spacing: -0.042em;
+  font-weight: 700;
+}
+.dim { color: var(--faint); }
+.lead { font-size: clamp(1.0625rem, 1.6vw, 1.1875rem); color: var(--muted); max-width: 37em; }
+.sub { color: var(--muted); font-size: 1.0625rem; max-width: 36em; }
+.label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+section { padding-block: clamp(72px, 10vw, 120px); }
+.section-head { display: grid; justify-items: center; text-align: center; gap: 14px; margin-bottom: clamp(40px, 6vw, 64px); }
+
+/* Hero */
+.hero { padding-block: clamp(72px, 11vw, 132px) clamp(48px, 7vw, 88px); }
+.hero .wrap { display: grid; justify-items: center; text-align: center; gap: 24px; }
+.hero .lead { margin-inline: auto; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+  margin-top: 20px;
+  font-size: 0.8125rem;
+  color: var(--faint);
+}
+.flow code { color: var(--muted); }
+
+/* Split: what the agent sees */
+.split { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: clamp(40px, 6vw, 72px); align-items: center; }
+.split-copy { display: grid; gap: 22px; min-width: 0; }
+.checks { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 12px; }
+.checks li { display: flex; align-items: flex-start; gap: 12px; font-weight: 500; }
+.tick, .cross {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+}
+.tick { background: var(--accent-soft); }
+.tick svg { width: 12px; height: 12px; stroke: var(--accent); }
+.cross { background: var(--no-soft); }
+.cross svg { width: 10px; height: 10px; stroke: var(--no); }
+
+.snapshot {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: clamp(20px, 3vw, 30px);
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.snap-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.snap-id { font-weight: 600; letter-spacing: -0.01em; }
+.snap-fp { font-size: 0.75rem; color: var(--faint); margin-top: 2px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill-warn { color: var(--warn); background: var(--warn-soft); }
+.pill-ok { color: var(--ok); background: var(--ok-soft); }
+.pill-next { color: var(--accent); background: var(--accent-soft); }
+.snap-count { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.snap-count strong {
+  font-size: clamp(2rem, 4vw, 2.5rem);
+  letter-spacing: -0.04em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.snap-count span { color: var(--faint); font-size: 0.875rem; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.bars { display: grid; gap: 10px; }
+.bar {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) 4.5em;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+.bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.track { height: 8px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+.fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.snap-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+.snap-foot .to { color: var(--muted); }
+.snap-foot .to b { color: var(--fg); font-weight: 600; }
+.snap-foot .btns { display: flex; gap: 8px; }
+.snap-foot .btns .btn { cursor: default; }
+.caption { font-size: 0.8125rem; color: var(--faint); text-align: center; margin-top: 14px; }
+
+/* Handoff routes */
+.routes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.route {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  min-width: 0;
+}
+.route-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.route h3 { font-size: 1.25rem; letter-spacing: -0.025em; font-weight: 600; }
+.route p { color: var(--muted); font-size: 0.9375rem; }
+.path {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.path b { font-weight: 500; color: var(--fg); background: var(--sunken); padding: 3px 8px; border-radius: 6px; }
+.note {
+  margin-top: 16px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--sunken);
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.note b { color: var(--fg); font-weight: 600; }
+
+/* Steps */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(24px, 3vw, 36px); }
+.step { display: grid; justify-items: center; text-align: center; gap: 12px; align-content: start; min-width: 0; }
+.num {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.step h3 { font-size: 1.25rem; letter-spacing: -0.025em; font-weight: 600; margin-top: 4px; }
+.step p { color: var(--muted); font-size: 0.9375rem; max-width: 22em; }
+
+/* Rules */
+.can-cannot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.policy {
+  padding: clamp(22px, 3vw, 30px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+}
+.policy h3 { font-size: 1.125rem; letter-spacing: -0.02em; font-weight: 600; }
+.policy ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.policy li { display: flex; align-items: flex-start; gap: 12px; }
+.policy li span.txt { min-width: 0; }
+.policy .pill { margin-left: 6px; vertical-align: 1px; }
+.enforced { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px clamp(24px, 4vw, 48px); margin-top: clamp(36px, 5vw, 52px); }
+.rule { display: grid; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); align-content: start; min-width: 0; }
+.rule h3 { font-size: 1.0625rem; letter-spacing: -0.015em; font-weight: 600; }
+.rule p { color: var(--muted); font-size: 0.9375rem; }
+
+/* Use cases */
+.cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.case {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  min-width: 0;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.case:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); transform: translateY(-2px); }
+.case-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.case h3 { font-size: 1.125rem; letter-spacing: -0.02em; font-weight: 600; }
+.case p { color: var(--muted); font-size: 0.9375rem; }
+.case .keys { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.next {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--sunken);
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.next .label { color: var(--fg); }
+
+/* Open source */
+.licenses { display: grid; margin: 6px 0 0; }
+.licenses div { display: flex; justify-content: space-between; gap: 16px; padding-block: 12px; border-bottom: 1px solid var(--line); font-size: 0.9375rem; }
+.licenses dt { color: var(--muted); }
+.licenses dd { margin: 0; font-weight: 600; font-family: var(--font-mono); font-size: 0.875rem; }
+.installs { display: flex; flex-wrap: wrap; gap: 8px; }
+.code-card {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.code-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.8125rem;
+  color: var(--code-dim);
+}
+.copy {
+  font: 500 0.8125rem/1 var(--font-sans);
+  color: var(--code-fg);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.copy:hover { background: rgba(255, 255, 255, 0.14); }
+.code-scroll { overflow-x: auto; }
+.code-card pre { margin: 0; padding: 20px; font-size: 0.8125rem; line-height: 1.75; white-space: pre; }
+.code-card .c { color: var(--code-dim); }
+.ask {
+  margin: 0 20px 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.ask .label { color: var(--code-dim); display: block; margin-bottom: 6px; }
+
+/* CTA + footer */
+.cta .wrap { display: grid; justify-items: center; text-align: center; gap: 20px; }
+.site-footer { border-top: 1px solid var(--line); padding-block: 40px 48px; font-size: 0.875rem; color: var(--muted); }
+.site-footer .wrap { display: grid; gap: 24px; }
+.foot-top { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+.foot-top .brand { font-size: 1.125rem; color: var(--fg); }
+.foot-links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.foot-links a { text-decoration: none; }
+.foot-links a:hover { color: var(--fg); }
+.fine { color: var(--faint); font-size: 0.8125rem; }
+
+@media (max-width: 960px) {
+  .cases, .routes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 44px; }
+  .enforced { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .split, .can-cannot { grid-template-columns: minmax(0, 1fr); }
+  .nav { display: none; }
+}
+@media (max-width: 600px) {
+  .cases, .steps, .routes { grid-template-columns: minmax(0, 1fr); }
+  .snap-foot .btns { width: 100%; }
+  .snap-foot .btns .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Padhoc home">
+      <svg class="mark" viewBox="0 0 123 82" width="33" height="22" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="10"><path d="M48 77H82A36 36 0 0 0 82 5H5V82"></path><path d="M29 82V29H82A12 12 0 0 1 82 53H48"></path></g>
+      </svg>
+      Padhoc
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#handoffs">Handoffs</a>
+      <a href="#how">How it works</a>
+      <a href="#rules">Rules</a>
+      <a href="#use-cases">Use cases</a>
+      <a href="#open-source">Open source</a>
+    </nav>
+    <a class="btn btn-primary" href="https://github.com/padhoc/padhoc">
+      GitHub
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+    </a>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <div class="wrap">
+      <span class="eyebrow-pill"><span class="dot" aria-hidden="true"></span>Open source &middot; self-hosted &middot; alpha</span>
+      <h1 class="display">Data handoffs<br><span class="dim">for AI agents.</span></h1>
+      <p class="lead">Padhoc moves data from one agent to another, and from agents into the systems they work with: your e-mail platform, your CRM, an ad account. It runs on infrastructure you host, so you decide what an agent may do with every file. Rows never enter the model.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/padhoc/padhoc">
+          View on GitHub
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+        </a>
+        <a class="btn btn-ghost" href="#open-source">Run the quickstart</a>
+      </div>
+      <div class="flow" aria-label="What happens to a file, in order">
+        <code>create_snapshot</code><span aria-hidden="true">&rarr;</span>
+        <span>human approval</span><span aria-hidden="true">&rarr;</span>
+        <code>deliver_snapshot</code><span aria-hidden="true">&rarr;</span>
+        <span>another agent or system</span>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="sees-title">
+    <div class="wrap split">
+      <div class="split-copy">
+        <h2 class="h2" id="sees-title">Your agent works with the shape of the data. <span class="dim">The rows stay out of the model.</span></h2>
+        <p class="sub">Reports carry counts, distributions and five masked examples. Below 100 rows the agent gets only the count. To move a file, it passes on an ID.</p>
+        <ul class="checks">
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>Read-only queries on views you define</li>
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>A person approves the exact file and where it goes</li>
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span>Every file signed, every handoff in the audit log</li>
+        </ul>
+      </div>
+
+      <div>
+        <article class="snapshot" aria-label="Example approval request with demo data">
+          <div class="snap-top">
+            <div>
+              <div class="snap-id">Snapshot #1042</div>
+              <div class="snap-fp mono">sha256:9f3a&hellip;c41e</div>
+            </div>
+            <span class="pill pill-warn">Awaiting approval</span>
+          </div>
+          <div class="snap-count"><strong>12,431</strong><span>rows, one per e-mail address</span></div>
+          <div class="meta">
+            <span class="chip">source: demo-club</span>
+            <span class="chip">purpose: marketing</span>
+            <span class="chip">asof: 2026-10-28 09:00Z</span>
+          </div>
+          <div class="bars" aria-label="Distribution by loyalty tier">
+            <div class="label">tier</div>
+            <div class="bar"><span>bronze</span><span class="track"><span class="fill" style="width:100%"></span></span><span>5,457</span></div>
+            <div class="bar"><span>silver</span><span class="track"><span class="fill" style="width:89.2%"></span></span><span>4,870</span></div>
+            <div class="bar"><span>gold</span><span class="track"><span class="fill" style="width:38.6%"></span></span><span>2,104</span></div>
+          </div>
+          <div class="examples" aria-label="Masked examples">
+            <span class="chip">j***@example.org</span>
+            <span class="chip">m***@example.net</span>
+            <span class="chip">s***@example.com</span>
+          </div>
+          <div class="snap-foot">
+            <span class="to">To <b>Brevo</b> as &ldquo;October newsletter&rdquo;</span>
+            <span class="btns" aria-hidden="true">
+              <span class="btn btn-ghost btn-sm">Reject</span>
+              <span class="btn btn-primary btn-sm">Approve</span>
+            </span>
+          </div>
+        </article>
+        <p class="caption">An approval request in the Padhoc console, with demo data.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="handoffs" aria-labelledby="handoffs-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 class="h2" id="handoffs-title">Three ways a file moves</h2>
+        <p class="sub">You pick the route per destination. On every route the model sees identifiers and counts, never rows.</p>
+      </div>
+      <div class="routes">
+        <article class="route">
+          <div class="route-top"><span class="label">Agent to agent</span><span class="pill pill-ok">Available</span></div>
+          <h3>Pass an ID, not the data</h3>
+          <p>One agent seals a list and passes on its ID. Another agent reads the report and requests the delivery; a service picks the file up with a grant and checks the signature before it trusts a byte.</p>
+          <div class="path"><b>agent A</b>&rarr;<b>#1042</b>&rarr;<b>agent B</b></div>
+        </article>
+        <article class="route">
+          <div class="route-top"><span class="label">Agent to system</span><span class="pill pill-ok">Available</span></div>
+          <h3>The platform fetches it</h3>
+          <p>After approval, Padhoc gives Brevo a link to the file or drops it in your bucket. Platforms that pull on a schedule, like Google's Data Manager, will read from a feed.</p>
+          <div class="path"><b>Padhoc</b>&rarr;<b>Brevo</b><span aria-hidden="true">&middot;</span><b>S3</b></div>
+        </article>
+        <article class="route">
+          <div class="route-top"><span class="label">Agent's own tools</span><span class="pill pill-next">Next</span></div>
+          <h3>The agent carries it</h3>
+          <p>After approval the agent gets a single-use grant. Its sandbox redeems it and calls the platform's API, for Meta, Klaviyo or ActiveCampaign. The model sees the grant and the counts.</p>
+          <div class="path"><b>grant</b>&rarr;<b>sandbox</b>&rarr;<b>Meta API</b></div>
+        </article>
+      </div>
+      <p class="note"><b>Browser use</b> covers the one-time setup in a platform's interface, such as linking an ad account. When an upload happens there, the file goes from disk to the upload field, not through the model.</p>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 class="h2" id="how-title">How it works</h2>
+        <p class="sub">Four steps. Each one lands in the audit log.</p>
+      </div>
+      <ol class="steps">
+        <li class="step">
+          <span class="num" aria-hidden="true">1</span>
+          <h3>Ask</h3>
+          <p>Your agent explores the catalog and previews a query. Padhoc checks the SQL, runs it read-only and returns a count and a masked sample.</p>
+        </li>
+        <li class="step">
+          <span class="num" aria-hidden="true">2</span>
+          <h3>Seal</h3>
+          <p>The result is exported in one consistent read, written as Parquet and signed. Change one byte and the fingerprint changes.</p>
+        </li>
+        <li class="step">
+          <span class="num" aria-hidden="true">3</span>
+          <h3>Approve</h3>
+          <p>A logged-in person approves that exact file for one destination. Agent tokens cannot approve.</p>
+        </li>
+        <li class="step">
+          <span class="num" aria-hidden="true">4</span>
+          <h3>Hand off</h3>
+          <p>Padhoc hands the file over, or the agent carries it with a single-use grant. The platform's answer goes into the audit log.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="rules" aria-labelledby="rules-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 class="h2" id="rules-title">You decide what an agent may do</h2>
+        <p class="sub">Padhoc runs on your infrastructure, so the rules are yours. They hold whatever the agent is told, because they live in the system and not in the prompt.</p>
+      </div>
+      <div class="can-cannot">
+        <div class="policy">
+          <h3>An agent can</h3>
+          <ul>
+            <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span><span class="txt">Query the views and columns you published</span></li>
+            <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span><span class="txt">Preview counts, distributions and masked examples</span></li>
+            <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span><span class="txt">Seal snapshots for the purposes its token allows</span></li>
+            <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span><span class="txt">Request delivery to destinations an admin activated</span></li>
+            <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span><span class="txt">Propose a destination for an admin to review<span class="pill pill-next">Next</span></span></li>
+            <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg></span><span class="txt">Carry an approved file with a single-use grant, if its token allows it<span class="pill pill-next">Next</span></span></li>
+          </ul>
+        </div>
+        <div class="policy">
+          <h3>An agent cannot</h3>
+          <ul>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">See a row in its context</span></li>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Approve a delivery, its own or anyone's</span></li>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Send data to an address it made up</span></li>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Activate a destination</span></li>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Change a sealed file</span></li>
+            <li><span class="cross" aria-hidden="true"><svg viewBox="0 0 10 10" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"></path></svg></span><span class="txt">Export a column you marked as internal</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="enforced">
+        <div class="rule">
+          <span class="label">Enforced by your database</span>
+          <h3>A read-only role on views</h3>
+          <p>The views are the policy: consent filters and allowed columns live there, so a query can't forget them.</p>
+        </div>
+        <div class="rule">
+          <span class="label">Enforced by Padhoc</span>
+          <h3>Catalog, checks and approvals</h3>
+          <p>One <code>SELECT</code> on released datasets, token scopes per source and purpose, and human approval unless you set an auto-approval rule.</p>
+        </div>
+        <div class="rule">
+          <span class="label">Enforced by storage</span>
+          <h3>Sealed, signed, expiring</h3>
+          <p>Files are never overwritten and every byte is in the fingerprint. The data expires; the proof of who was on the list stays.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="use-cases" aria-labelledby="cases-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 class="h2" id="cases-title">Wherever a list drives an action</h2>
+        <p class="sub">E-mail audiences come first. The same handoff works for any list of people or records that feeds a decision.</p>
+      </div>
+      <div class="cases">
+        <article class="case">
+          <span class="label">Agents</span>
+          <h3>Agent-to-agent handoff</h3>
+          <p>One agent builds the list and another acts on it. They pass a snapshot ID between them, and the data stays put.</p>
+          <div class="keys"><span class="chip">any key</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Marketing</span>
+          <h3>E-mail campaigns</h3>
+          <p>Your agent builds an audience and hands it to Brevo or Resend as a fresh list, with proof of who was on it and why.</p>
+          <div class="keys"><span class="chip">key: email</span></div>
+        </article>
+        <article class="case">
+          <div class="case-top"><span class="label">Marketing</span><span class="pill pill-next">Next</span></div>
+          <h3>Ad audiences</h3>
+          <p>Hand Meta or Google a hashed audience after a person approves it, so you can show later which list fed which campaign.</p>
+          <div class="keys"><span class="chip">key: email</span><span class="chip">key: phone</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Marketing</span>
+          <h3>Audience research</h3>
+          <p>Ask how big a segment is, how it splits by country or tier, and how it overlaps with another. No row leaves the database.</p>
+          <div class="keys"><span class="chip">counts only</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Marketing</span>
+          <h3>Holdout groups</h3>
+          <p>Split an audience with a fixed rule and seal both halves. Months later you still know who got the campaign and who did not.</p>
+          <div class="keys"><span class="chip">key: id</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Marketing</span>
+          <h3>Agencies and partners</h3>
+          <p>Share the minimum dataset through a grant that expires, with a log of who fetched it and when.</p>
+          <div class="keys"><span class="chip">any key</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Operations</span>
+          <h3>Required notices</h3>
+          <p>Outage, recall, price change or data breach: record exactly who was affected at the moment you sent the notice.</p>
+          <div class="keys"><span class="chip">key: email</span><span class="chip">key: phone</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Operations</span>
+          <h3>Vouchers and payouts</h3>
+          <p>Hand finance a frozen, approved list of accounts, so the list that was approved is the list that gets paid.</p>
+          <div class="keys"><span class="chip">key: id</span></div>
+        </article>
+        <article class="case">
+          <span class="label">Data</span>
+          <h3>Reproducible datasets</h3>
+          <p>Rerun an analysis or a model evaluation on exactly the same rows, with a fingerprint to prove it.</p>
+          <div class="keys"><span class="chip">key: id</span></div>
+        </article>
+      </div>
+      <div class="next">
+        <span class="label">On the roadmap</span>
+        <span>Agent-carried deliveries with single-use grants, files rendered per destination and hashed for ad platforms, skills for Meta, Klaviyo and ActiveCampaign, and a feed for Google Data Manager.</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="open-source" aria-labelledby="oss-title">
+    <div class="wrap split">
+      <div class="split-copy">
+        <h2 class="h2" id="oss-title">Open source. <span class="dim">Hosted by you.</span></h2>
+        <p class="sub">Run Padhoc next to your data: one Docker Compose stack with the API, the console, the MCP server, a worker, Postgres and S3-compatible storage. Keys stay in your environment, and only approved files leave it. A demo database of a fictional football club is included.</p>
+        <dl class="licenses">
+          <div><dt>Server and console</dt><dd>AGPL-3.0</dd></div>
+          <div><dt>Snapshot spec and SDKs</dt><dd>Apache-2.0</dd></div>
+          <div><dt>Documentation</dt><dd>CC-BY-4.0</dd></div>
+        </dl>
+        <div class="installs">
+          <span class="chip">pip install padhoc</span>
+          <span class="chip">npm i @padhoc/sdk</span>
+        </div>
+      </div>
+
+      <div class="code-card">
+        <div class="code-bar">
+          <span>Quickstart</span>
+          <button class="copy" id="copy-quickstart" type="button">Copy</button>
+        </div>
+        <div class="code-scroll">
+<pre id="quickstart"><span class="c"># clone and start the stack</span>
+git clone https://github.com/padhoc/padhoc &amp;&amp; cd padhoc
+docker compose -f deploy/docker-compose.yml up -d --build
+
+<span class="c"># create the first admin, then seed the demo workspace</span>
+docker compose -f deploy/docker-compose.yml logs api | grep -A2 "one-time link"
+docker compose -f deploy/docker-compose.yml run --rm seed
+
+open http://localhost:8000</pre>
+        </div>
+        <div class="ask">
+          <span class="label">Then ask your agent</span>
+          &ldquo;Build an audience of active Dutch fans in the gold tier and deliver it to Brevo as &lsquo;October newsletter&rsquo;.&rdquo;
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta" aria-labelledby="cta-title">
+    <div class="wrap">
+      <h2 class="h2" id="cta-title">Give your agents a place to hand off data.</h2>
+      <p class="sub">Run the demo club, let your agent build a list, approve it, and watch it move.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/padhoc/padhoc">
+          View on GitHub
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/padhoc/padhoc/blob/main/docs/decisions/0009-agents-carry-deliveries.md">Read the design</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-top">
+      <a class="brand" href="#top" aria-label="Back to top">
+        <svg class="mark" viewBox="0 0 123 82" width="27" height="18" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="10"><path d="M48 77H82A36 36 0 0 0 82 5H5V82"></path><path d="M29 82V29H82A12 12 0 0 1 82 53H48"></path></g>
+        </svg>
+        Padhoc
+      </a>
+      <nav class="foot-links" aria-label="Project links">
+        <a href="https://github.com/padhoc/padhoc">GitHub</a>
+        <a href="https://github.com/padhoc/padhoc/blob/main/docs/architecture.md">Architecture</a>
+        <a href="https://github.com/padhoc/padhoc/blob/main/docs/threat-model.md">Threat model</a>
+        <a href="https://github.com/padhoc/padhoc/tree/main/spec">Snapshot spec</a>
+      </nav>
+    </div>
+    <p class="fine">&copy; 2026 Padhoc. Server AGPL-3.0, spec and SDKs Apache-2.0, docs CC-BY-4.0. &ldquo;Padhoc&rdquo; is a trademark of its maintainer.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var button = document.getElementById("copy-quickstart");
+  var block = document.getElementById("quickstart");
+  if (!button || !block) return;
+  function selectBlock() {
+    var range = document.createRange();
+    range.selectNodeContents(block);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  function flash(text) {
+    button.textContent = text;
+    setTimeout(function () { button.textContent = "Copy"; }, 1800);
+  }
+  button.addEventListener("click", function () {
+    var text = block.innerText;
+    try {
+      navigator.clipboard.writeText(text).then(function () { flash("Copied"); }, function () { selectBlock(); flash("Press ⌘C"); });
+    } catch (e) {
+      selectBlock();
+      flash("Press ⌘C");
+    }
+  });
+})();
+</script>
+</body>
+</html>
