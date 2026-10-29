@@ -35,6 +35,7 @@ class SnapshotStatus(StrEnum):
 
 
 class DeliveryStatus(StrEnum):
+    RENDERING = "rendering"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
     QUEUED = "queued"
@@ -58,6 +59,39 @@ class DestinationType(StrEnum):
     RESEND = "resend"
     S3 = "s3"
     PULL = "pull"
+    AGENT = "agent"
+
+
+class DestinationState(StrEnum):
+    """An agent may propose a destination; it does nothing until an admin activates it."""
+
+    ACTIVE = "active"
+    PROPOSED = "proposed"
+    DECLINED = "declined"
+
+
+class Platform(StrEnum):
+    """Platforms an agent-carried destination can name. ``other`` gets a plain CSV."""
+
+    META = "meta"
+    GOOGLE = "google"
+    KLAVIYO = "klaviyo"
+    ACTIVECAMPAIGN = "activecampaign"
+    LINKEDIN = "linkedin"
+    TIKTOK = "tiktok"
+    OTHER = "other"
+
+
+class RenditionStatus(StrEnum):
+    RENDERING = "rendering"
+    SEALED = "sealed"
+    FAILED = "failed"
+    SUPERSEDED = "superseded"
+
+
+class GrantKind(StrEnum):
+    PULL = "pull"
+    CARRY = "carry"
 
 
 class ChannelType(StrEnum):
@@ -72,10 +106,12 @@ class NotificationType(StrEnum):
     SNAPSHOT_FAILED = "snapshot_failed"
     SNAPSHOT_EXPIRING = "snapshot_expiring"
     DELETION_REQUEST_COMPLETED = "deletion_request_completed"
+    DESTINATION_PROPOSED = "destination_proposed"
 
 
 DEFAULT_NOTIFICATION_CHANNELS: dict[str, list[str]] = {
     NotificationType.APPROVAL_REQUESTED: ["email"],
+    NotificationType.DESTINATION_PROPOSED: ["email"],
     NotificationType.DELIVERY_FAILED: ["email"],
     NotificationType.SNAPSHOT_FAILED: [],
     NotificationType.DELIVERY_DELIVERED: [],

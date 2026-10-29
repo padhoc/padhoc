@@ -17,6 +17,7 @@ from padhoc_api.schemas import (
 from padhoc_core.services import deletion as deletion_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
+from padhoc_core.services import proposals as proposals_service
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["admin"])
 
@@ -54,6 +55,29 @@ async def get_destination(
     if ctx.principal.is_user and ctx.principal.role is not None and ctx.principal.role.can_manage:
         return destinations_service.admin_view(destination)
     return destinations_service.public_view(destination)
+
+
+@router.post("/destinations/{destination_ref}/activate")
+async def activate_destination(
+    destination_ref: str, ctx: WorkspaceDep, session: SessionDep
+) -> dict[str, Any]:
+    """Activate a destination an agent proposed. Until then nothing can be delivered there."""
+    destination = await destinations_service.get_destination(
+        session, ctx.workspace.id, destination_ref
+    )
+    await proposals_service.decide_proposal(session, destination, ctx.principal, activate=True)
+    return destinations_service.admin_view(destination)
+
+
+@router.post("/destinations/{destination_ref}/decline")
+async def decline_destination(
+    destination_ref: str, ctx: WorkspaceDep, session: SessionDep
+) -> dict[str, Any]:
+    destination = await destinations_service.get_destination(
+        session, ctx.workspace.id, destination_ref
+    )
+    await proposals_service.decide_proposal(session, destination, ctx.principal, activate=False)
+    return destinations_service.admin_view(destination)
 
 
 @router.patch("/destinations/{destination_ref}")

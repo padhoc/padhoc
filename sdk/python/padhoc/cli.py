@@ -80,7 +80,50 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--out", type=Path, required=True)
     fetch.add_argument("--public-key")
     fetch.set_defaults(func=_cmd_fetch)
+
+    redeem = sub.add_parser(
+        "redeem",
+        help="redeem a delivery grant in an agent's sandbox; prints counts, never rows",
+    )
+    redeem.add_argument("grant")
+    redeem.add_argument("--base-url", default=os.environ.get("PADHOC_URL", "http://localhost:8000"))
+    redeem.add_argument("--token", help="agent token allowed to carry deliveries (or PADHOC_TOKEN)")
+    redeem.add_argument("--out", type=Path, required=True)
+    redeem.add_argument("--public-key")
+    redeem.add_argument("--json", action="store_true")
+    redeem.set_defaults(func=_cmd_redeem)
     return parser
+
+
+def _cmd_redeem(args: argparse.Namespace) -> int:
+    token = args.token or os.environ.get("PADHOC_TOKEN")
+    if not token:
+        print("error: pass --token or set PADHOC_TOKEN", file=sys.stderr)
+        return 2
+    with Client(args.base_url, token) as client:
+        delivery = client.redeem_delivery_grant(args.grant, args.out, public_key=args.public_key)
+    summary = {
+        "ok": True,
+        "delivery_id": delivery.delivery_id,
+        "destination": delivery.destination,
+        "fingerprint": delivery.fingerprint,
+        "header": delivery.header,
+        "rows": delivery.row_count,
+        "hashed": bool(delivery.manifest.get("hashed")),
+        "files": [str(path) for path in delivery.files],
+    }
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(f"OK  delivery {delivery.delivery_id} → {delivery.directory}")
+        print(
+            f"    destination {delivery.destination.get('platform')} {delivery.destination.get('account')}"
+        )
+        print(f"    fingerprint {delivery.fingerprint}")
+        print(
+            f"    rows        {delivery.row_count} in {len(delivery.files)} file(s), columns {delivery.header}"
+        )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

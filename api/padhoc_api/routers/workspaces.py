@@ -216,6 +216,11 @@ async def create_token(body: TokenCreate, ctx: WorkspaceDep, session: SessionDep
         expires_at=body.expires_at,
         created_by=ctx.principal.user,
         actor=ctx.principal.actor(),
+        destination_ids=[parse_uuid(d, "destination") for d in body.destination_ids]
+        if body.destination_ids
+        else None,
+        carry_deliveries=body.carry_deliveries,
+        max_delivery_rows=body.max_delivery_rows,
     )
     return {
         **_token_view(token),

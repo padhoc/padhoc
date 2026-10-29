@@ -10,8 +10,10 @@ Two audiences use it:
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,7 @@ from padhoc.errors import ApiError, VerificationError
 from padhoc.signing import verify_signature
 
 DEFAULT_TIMEOUT = 60.0
+RENDITION_SPEC = "padhoc-rendition/1"
 
 
 @dataclass(slots=True)
@@ -47,6 +50,49 @@ class FetchedSnapshot:
 
     def to_pandas(self) -> Any:
         return self.to_arrow().to_pandas()
+
+
+@dataclass(slots=True)
+class RedeemedDelivery:
+    """An approved rendition, verified and on disk in the agent's sandbox (ADR 0009)."""
+
+    delivery_id: str
+    fingerprint: str
+    directory: Path
+    manifest: dict[str, Any]
+    destination: dict[str, Any]
+
+    @property
+    def files(self) -> list[Path]:
+        return [self.directory / entry["path"] for entry in self.manifest["files"]]
+
+    @property
+    def header(self) -> list[str]:
+        return list(self.manifest["header"])
+
+    @property
+    def row_count(self) -> int:
+        return int(self.manifest["rows"]["count"])
+
+    def iter_rows(self) -> Iterator[list[str]]:
+        """Every row of every part, without the header."""
+        for path in self.files:
+            with path.open(newline="", encoding="utf-8") as handle:
+                reader = csv.reader(handle)
+                next(reader, None)
+                yield from reader
+
+    def batches(self, size: int) -> Iterator[list[list[str]]]:
+        """Rows in batches of ``size`` (Meta takes 10,000 per request, Klaviyo 10,000 per job,
+        ActiveCampaign 250)."""
+        batch: list[list[str]] = []
+        for row in self.iter_rows():
+            batch.append(row)
+            if len(batch) >= size:
+                yield batch
+                batch = []
+        if batch:
+            yield batch
 
 
 class Client:
@@ -208,10 +254,22 @@ class Client:
         )
         (root / "signature.json").write_bytes(json.dumps(signature_doc, indent=2).encode())
 
-        urls: dict[str, str] = {entry["path"]: entry["url"] for entry in grant["files"]}
         expected = {entry["path"]: entry for entry in manifest["files"]}
         expected[manifest["membership_index"]["path"]] = manifest["membership_index"]
+        self._download_verified(grant["files"], expected, root)
 
+        return FetchedSnapshot(
+            snapshot_id=str(manifest["snapshot_id"]),
+            fingerprint=fp,
+            directory=root,
+            manifest=manifest,
+        )
+
+    def _download_verified(
+        self, files: list[dict[str, str]], expected: dict[str, dict[str, Any]], root: Path
+    ) -> None:
+        """Stream every expected file into ``root`` and check hash and size; delete on mismatch."""
+        urls: dict[str, str] = {entry["path"]: entry["url"] for entry in files}
         with httpx.Client(timeout=self._http.timeout, transport=self._transport) as downloader:
             for rel_path, entry in expected.items():
                 url = urls.get(rel_path)
@@ -234,9 +292,68 @@ class Client:
                     target.unlink(missing_ok=True)
                     raise VerificationError(f"size mismatch for {rel_path}")
 
-        return FetchedSnapshot(
-            snapshot_id=str(manifest["snapshot_id"]),
+    # -- agent-carried deliveries (ADR 0009) ----------------------------------------------
+
+    def request_delivery_grant(self, delivery_id: str) -> dict[str, Any]:
+        """A single-use grant for an approved delivery to an agent destination."""
+        return dict(self._request("POST", self._ws(f"/deliveries/{delivery_id}/grants"), json={}))
+
+    def redeem_delivery_grant(
+        self, grant: str, dest: str | Path, *, public_key: str | None = None
+    ) -> RedeemedDelivery:
+        """Redeem a delivery grant inside the agent's sandbox. Downloads the approved rendition,
+        checks signature, hashes and sizes, and raises before returning anything on mismatch.
+
+        Keep what this returns out of the model's context: report counts, not rows.
+        """
+        redeemed = self._request("POST", self._ws("/grants/redeem"), json={"grant": grant})
+        manifest = redeemed["manifest"]
+        signature_doc = redeemed["signature"]
+        if manifest.get("spec") != RENDITION_SPEC:
+            raise VerificationError(f"not a rendition manifest: {manifest.get('spec')!r}")
+        server_key = redeemed.get("public_key")
+        if public_key is None and server_key and signature_doc.get("public_key") != server_key:
+            raise VerificationError("rendition is not signed with the workspace key")
+        fp = verify_signature(manifest, signature_doc, public_key=public_key)
+        if fp != redeemed["fingerprint"]:
+            raise VerificationError("fingerprint does not match the approved rendition")
+
+        root = Path(dest)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "manifest.json").write_bytes(
+            json.dumps(manifest, indent=2, ensure_ascii=False).encode()
+        )
+        (root / "signature.json").write_bytes(json.dumps(signature_doc, indent=2).encode())
+        self._download_verified(
+            redeemed["files"], {entry["path"]: entry for entry in manifest["files"]}, root
+        )
+        return RedeemedDelivery(
+            delivery_id=str(redeemed["delivery_id"]),
             fingerprint=fp,
             directory=root,
             manifest=manifest,
+            destination=dict(redeemed.get("destination") or {}),
+        )
+
+    def confirm_delivery(
+        self,
+        delivery_id: str,
+        outcome: str,
+        *,
+        platform_ref: str | None = None,
+        counts: dict[str, int] | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Report the platform's answer: counts and a reference, never rows."""
+        return dict(
+            self._request(
+                "POST",
+                self._ws(f"/deliveries/{delivery_id}/confirm"),
+                json={
+                    "outcome": outcome,
+                    "platform_ref": platform_ref,
+                    "counts": counts,
+                    "note": note,
+                },
+            )
         )

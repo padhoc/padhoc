@@ -34,6 +34,9 @@ async def test_tool_manifest_matches_snapshot() -> None:
         "list_destinations",
         "deliver_snapshot",
         "get_delivery",
+        "request_delivery_grant",
+        "confirm_delivery",
+        "propose_destination",
     ]
     for tool in manifest:
         assert tool["description"], tool["name"]

@@ -274,6 +274,18 @@ class Destination(Base):
     attribute_mapping: Mapped[dict[str, Any]] = mapped_column(default=dict)
     auto_approve: Mapped[list[Any]] = mapped_column(default=list)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    state: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
+    proposed_by_token_id: Mapped[uuid.UUID | None] = mapped_column(
+        # api_tokens.destination_id points the other way; use_alter breaks the cycle.
+        ForeignKey(
+            "api_tokens.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="destinations_proposed_by_token_id_fkey",
+        )
+    )
+    proposal_note: Mapped[str | None] = mapped_column(Text)
+    activated_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -397,6 +409,46 @@ class Delivery(Base):
     delivered_at: Mapped[datetime | None]
 
 
+class Rendition(Base):
+    """A snapshot rendered into one destination's format before anyone approves it.
+
+    Sealed like a snapshot (files with hashes, a signed manifest), stored under the snapshot's
+    prefix and deleted with its data. The approval binds to the rendition's fingerprint, so a
+    person approves the bytes that leave (ADR 0009).
+    """
+
+    __tablename__ = "renditions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("snapshots.id", ondelete="CASCADE"), index=True
+    )
+    delivery_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("deliveries.id", ondelete="CASCADE"), index=True
+    )
+    destination_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("destinations.id", ondelete="RESTRICT")
+    )
+    recipe: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    recipe_sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="rendering")
+    files: Mapped[list[Any]] = mapped_column(default=list)
+    header: Mapped[list[Any]] = mapped_column(default=list)
+    row_count: Mapped[int | None] = mapped_column(BigInteger)
+    skipped_count: Mapped[int | None] = mapped_column(BigInteger)
+    manifest: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    fingerprint: Mapped[str | None] = mapped_column(String(80))
+    signature: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    context: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    sealed_at: Mapped[datetime | None]
+    data_deleted_at: Mapped[datetime | None]
+
+
 class Approval(Base):
     """A human decision about one fingerprint going to one destination."""
 
@@ -414,6 +466,9 @@ class Approval(Base):
     destination_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("destinations.id", ondelete="RESTRICT")
     )
+    rendition_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("renditions.id", ondelete="SET NULL")
+    )
     fingerprint: Mapped[str] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(20), default="pending")
     auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
@@ -429,12 +484,24 @@ class Approval(Base):
 
 
 class Grant(Base):
+    """Access to approved data. ``pull`` grants go to a service token bound to a destination;
+    ``carry`` grants are single-use secrets an agent redeems in its sandbox (ADR 0009)."""
+
     __tablename__ = "grants"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
+    kind: Mapped[str] = mapped_column(String(16), default="pull", server_default="pull")
+    secret_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    rendition_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("renditions.id", ondelete="SET NULL")
+    )
+    redeemed_at: Mapped[datetime | None]
+    redeemed_ip: Mapped[str | None] = mapped_column(String(64))
+    redeemed_user_agent: Mapped[str | None] = mapped_column(String(300))
+    revoked_at: Mapped[datetime | None]
     snapshot_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("snapshots.id", ondelete="CASCADE"), index=True
     )

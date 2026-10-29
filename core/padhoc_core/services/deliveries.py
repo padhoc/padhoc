@@ -1,9 +1,10 @@
 """Deliveries and approvals.
 
-A delivery is one snapshot to one destination under one list name. Every delivery waits for
-a human unless an admin configured auto-approval for that destination and purpose, with a
-row cap. The approval binds to the snapshot's fingerprint and the destination; a different
-fingerprint or destination needs a new decision.
+A delivery is one snapshot to one destination under one list name. When the destination needs
+its own format, the snapshot is rendered first and the approval binds to the rendition's
+fingerprint, so a person approves the bytes that leave (ADR 0009); otherwise it binds to the
+snapshot's fingerprint. Every delivery waits for a human unless an admin configured
+auto-approval for that destination and purpose, with a row cap.
 """
 
 from __future__ import annotations
@@ -18,14 +19,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from padhoc_core import audit, jobs
 from padhoc_core.audit import Actor
 from padhoc_core.config import Settings
-from padhoc_core.db.models import Approval, Delivery, Destination, Snapshot, Source, Workspace
-from padhoc_core.enums import ApprovalStatus, DeliveryStatus, DestinationType, NotificationType
+from padhoc_core.db.models import (
+    Approval,
+    Delivery,
+    Destination,
+    Rendition,
+    Snapshot,
+    Workspace,
+)
+from padhoc_core.enums import (
+    ApprovalStatus,
+    DeliveryStatus,
+    DestinationType,
+    NotificationType,
+    RenditionStatus,
+)
 from padhoc_core.errors import Forbidden, InvalidState, NotFound, ValidationFailed
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import outbox
+from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal, parse_uuid
+
+# Destinations Padhoc does not push to: a consumer pulls, or the agent carries the file.
+NOT_PUSHED = (DestinationType.PULL, DestinationType.AGENT)
 
 
 def _now() -> datetime:
@@ -109,8 +127,9 @@ async def request_delivery(
     list_name: str,
     idempotency_key: str | None,
     remote_check: dict[str, Any] | None = None,
-) -> tuple[Delivery, Approval]:
-    """Create a delivery plus its approval request (or auto-approve when policy allows)."""
+) -> tuple[Delivery, Approval | None]:
+    """Create a delivery. Destinations with their own format start a rendition and get their
+    approval request once it is sealed; the rest get it now (or are auto-approved)."""
     principal.require_agent()
     if idempotency_key:
         existing = await session.execute(
@@ -120,12 +139,20 @@ async def request_delivery(
         )
         found = existing.scalar_one_or_none()
         if found is not None:
-            approval = await approval_for_delivery(session, found.id)
-            if approval is not None:
-                return found, approval
+            return found, await approval_for_delivery(session, found.id)
     if not principal.allowed_purpose(snapshot.purpose):
         raise Forbidden(
             f"this token may not deliver purpose {snapshot.purpose!r}", code="purpose_not_allowed"
+        )
+    if not principal.allowed_destination(destination.id):
+        raise Forbidden(
+            f"this token may not deliver to {destination.slug!r}", code="destination_not_allowed"
+        )
+    cap = principal.max_delivery_rows
+    if cap is not None and (snapshot.row_count or 0) > cap:
+        raise Forbidden(
+            f"this token may deliver at most {cap:,} rows; the snapshot has {snapshot.row_count:,}",
+            code="row_cap_exceeded",
         )
     snapshots_service.require_deliverable(snapshot)
     destinations_service.check_compatibility(destination, snapshot)
@@ -135,13 +162,14 @@ async def request_delivery(
     if snapshot.fingerprint is None:
         raise InvalidState("snapshot has no fingerprint", code="snapshot_not_sealed")
 
+    recipe = destinations_service.recipe_for(destination, snapshot)
     delivery = Delivery(
         workspace_id=workspace.id,
         snapshot_id=snapshot.id,
         destination_id=destination.id,
         list_name=list_name,
         purpose=snapshot.purpose,
-        status=DeliveryStatus.PENDING_APPROVAL,
+        status=DeliveryStatus.RENDERING if recipe else DeliveryStatus.PENDING_APPROVAL,
         requested_by_token_id=principal.token.id if principal.token else None,
         requested_by_user_id=principal.user.id if principal.user else None,
         idempotency_key=idempotency_key,
@@ -149,16 +177,13 @@ async def request_delivery(
     )
     session.add(delivery)
     await session.flush()
-    approval = Approval(
-        workspace_id=workspace.id,
-        delivery_id=delivery.id,
-        snapshot_id=snapshot.id,
-        destination_id=destination.id,
-        fingerprint=snapshot.fingerprint,
-        status=ApprovalStatus.PENDING,
+    rendition = (
+        await renditions_service.start_rendition(
+            session, delivery=delivery, destination=destination, snapshot=snapshot, recipe=recipe
+        )
+        if recipe
+        else None
     )
-    session.add(approval)
-    await session.flush()
     audit.record(
         session,
         workspace_id=workspace.id,
@@ -173,8 +198,77 @@ async def request_delivery(
             "destination": destination.slug,
             "list_name": list_name,
             "rows": snapshot.row_count,
+            "rendition_id": str(rendition.id) if rendition else None,
+            "recipe": recipe.as_dict() if recipe else None,
         },
     )
+    if rendition is not None:
+        return delivery, None
+    approval = await open_approval(
+        session,
+        settings,
+        workspace,
+        delivery=delivery,
+        destination=destination,
+        snapshot=snapshot,
+        rendition=None,
+    )
+    return delivery, approval
+
+
+async def open_approval(
+    session: AsyncSession,
+    settings: Settings,
+    workspace: Workspace,
+    *,
+    delivery: Delivery,
+    destination: Destination,
+    snapshot: Snapshot,
+    rendition: Rendition | None,
+    inherited_from: Approval | None = None,
+) -> Approval:
+    """Ask a human about this delivery, bound to the rendition's fingerprint when there is one.
+
+    An approval that came from a parent whose child only removes rows carries over; otherwise
+    an auto-approval rule may decide; otherwise the approvers are notified.
+    """
+    fingerprint = rendition.fingerprint if rendition is not None else snapshot.fingerprint
+    if not fingerprint:
+        raise InvalidState("nothing sealed to approve", code="snapshot_not_sealed")
+    approval = Approval(
+        workspace_id=workspace.id,
+        delivery_id=delivery.id,
+        snapshot_id=snapshot.id,
+        destination_id=destination.id,
+        rendition_id=rendition.id if rendition is not None else None,
+        fingerprint=fingerprint,
+        status=ApprovalStatus.PENDING,
+    )
+    session.add(approval)
+    await session.flush()
+    delivery.status = DeliveryStatus.PENDING_APPROVAL
+
+    if inherited_from is not None and inherited_from.status in (
+        ApprovalStatus.APPROVED,
+        ApprovalStatus.SUPERSEDED,
+    ):
+        approval.status = ApprovalStatus.APPROVED
+        approval.auto = inherited_from.auto
+        approval.inherited_from_id = inherited_from.id
+        approval.decided_by_user_id = inherited_from.decided_by_user_id
+        approval.decided_at = _now()
+        approval.comment = f"inherited from approval {inherited_from.id} (child removes rows only)"
+        audit.record(
+            session,
+            workspace_id=workspace.id,
+            actor=Actor.system("erasure"),
+            action="approval.inherited",
+            object_type="approval",
+            object_id=approval.id,
+            details={"from": str(inherited_from.id), "fingerprint": fingerprint},
+        )
+        await _start_delivery(session, delivery, destination)
+        return approval
 
     rule = destinations_service.auto_approve_rule(
         destination, snapshot.purpose, snapshot.row_count or 0
@@ -193,33 +287,33 @@ async def request_delivery(
             action="approval.auto_approved",
             object_type="approval",
             object_id=approval.id,
-            details={
-                "delivery_id": str(delivery.id),
-                "rule": rule,
-                "fingerprint": snapshot.fingerprint,
-            },
+            details={"delivery_id": str(delivery.id), "rule": rule, "fingerprint": fingerprint},
         )
         await _start_delivery(session, delivery, destination)
-    else:
-        await notifications_service.emit(
-            session,
-            workspace,
-            type=NotificationType.APPROVAL_REQUESTED,
-            title=f"Approval requested: snapshot #{snapshot.number}",
-            body=f"Snapshot #{snapshot.number}, {snapshot.row_count or 0:,} rows, purpose {snapshot.purpose}, to {destination.name} ({destination.type}) as {list_name!r}.",
-            link=f"{settings.base_url.rstrip('/')}/w/{workspace.id}/approvals/{approval.id}",
-            snapshot_id=snapshot.id,
-            delivery_id=delivery.id,
-            approval_id=approval.id,
-        )
-    return delivery, approval
+        return approval
+
+    rows = rendition.row_count if rendition is not None else snapshot.row_count
+    shape = f", rendered as {(rendition.recipe or {}).get('name')}" if rendition else ""
+    await notifications_service.emit(
+        session,
+        workspace,
+        type=NotificationType.APPROVAL_REQUESTED,
+        title=f"Approval requested: snapshot #{snapshot.number}",
+        body=f"Snapshot #{snapshot.number}, {rows or 0:,} rows, purpose {snapshot.purpose}, to {destination.name} ({destination.type}) as {delivery.list_name!r}{shape}.",
+        link=f"{settings.base_url.rstrip('/')}/w/{workspace.id}/approvals/{approval.id}",
+        snapshot_id=snapshot.id,
+        delivery_id=delivery.id,
+        approval_id=approval.id,
+    )
+    return approval
 
 
 async def _start_delivery(
     session: AsyncSession, delivery: Delivery, destination: Destination
 ) -> None:
-    """After approval: pull destinations simply become available; the rest are pushed by the worker."""
-    if destination.type == DestinationType.PULL:
+    """After approval: pull and agent-carried deliveries become available; the rest are pushed
+    by the worker."""
+    if destination.type in NOT_PUSHED:
         delivery.status = DeliveryStatus.APPROVED
         return
     delivery.status = DeliveryStatus.QUEUED
@@ -230,6 +324,18 @@ async def _start_delivery(
         lock=f"delivery:{delivery.id}",
         delivery_id=str(delivery.id),
     )
+
+
+async def approved_fingerprint(
+    session: AsyncSession, approval: Approval, snapshot: Snapshot
+) -> str | None:
+    """The fingerprint the approval must still match: the rendition's when it has one."""
+    if approval.rendition_id is None:
+        return snapshot.fingerprint
+    rendition = await session.get(Rendition, approval.rendition_id)
+    if rendition is None or rendition.status != RenditionStatus.SEALED:
+        return None
+    return rendition.fingerprint
 
 
 # --- decide -----------------------------------------------------------------------------------
@@ -256,10 +362,10 @@ async def decide(
 
     if approve:
         snapshots_service.require_deliverable(snapshot)
-        if snapshot.fingerprint != approval.fingerprint:
+        if await approved_fingerprint(session, approval, snapshot) != approval.fingerprint:
             approval.status = ApprovalStatus.EXPIRED
             raise InvalidState(
-                "the snapshot's fingerprint changed since this approval was requested",
+                "what would leave changed since this approval was requested",
                 code="fingerprint_mismatch",
             )
         destinations_service.check_compatibility(destination, snapshot)
@@ -285,6 +391,7 @@ async def decide(
             "snapshot_id": str(snapshot.id),
             "snapshot_number": snapshot.number,
             "fingerprint": approval.fingerprint,
+            "rendition_id": str(approval.rendition_id) if approval.rendition_id else None,
             "destination": destination.slug,
             "list_name": delivery.list_name,
             "rows": snapshot.row_count,
@@ -386,126 +493,3 @@ async def mark_failed(
         snapshot_id=delivery.snapshot_id,
         delivery_id=delivery.id,
     )
-
-
-async def move_to_child(
-    session: AsyncSession, parent: Snapshot, child: Snapshot, actor: Actor
-) -> list[Delivery]:
-    """A system-made child that only removes rows inherits pending and approved deliveries."""
-    result = await session.execute(
-        select(Delivery).where(
-            Delivery.snapshot_id == parent.id,
-            Delivery.status.in_(
-                [DeliveryStatus.PENDING_APPROVAL, DeliveryStatus.APPROVED, DeliveryStatus.QUEUED]
-            ),
-        )
-    )
-    moved: list[Delivery] = []
-    for delivery in result.scalars():
-        delivery.snapshot_id = child.id
-        approval = await approval_for_delivery(session, delivery.id)
-        if approval is not None:
-            if approval.status == ApprovalStatus.APPROVED:
-                inherited = Approval(
-                    workspace_id=approval.workspace_id,
-                    delivery_id=delivery.id,
-                    snapshot_id=child.id,
-                    destination_id=approval.destination_id,
-                    fingerprint=child.fingerprint or "",
-                    status=ApprovalStatus.APPROVED,
-                    auto=approval.auto,
-                    inherited_from_id=approval.id,
-                    decided_by_user_id=approval.decided_by_user_id,
-                    decided_at=_now(),
-                    comment=f"inherited from approval {approval.id} (child removes rows only)",
-                )
-                approval.status = ApprovalStatus.SUPERSEDED
-                session.add(inherited)
-            else:
-                approval.snapshot_id = child.id
-                approval.fingerprint = child.fingerprint or ""
-        moved.append(delivery)
-        audit.record(
-            session,
-            workspace_id=parent.workspace_id,
-            actor=actor,
-            action="delivery.moved_to_child",
-            object_type="delivery",
-            object_id=delivery.id,
-            details={"from": str(parent.id), "to": str(child.id)},
-        )
-    return moved
-
-
-# --- views ------------------------------------------------------------------------------------
-
-
-def delivery_view(
-    delivery: Delivery,
-    *,
-    approval: Approval | None = None,
-    destination: Destination | None = None,
-    snapshot: Snapshot | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": str(delivery.id),
-        "snapshot_id": str(delivery.snapshot_id),
-        "snapshot_number": snapshot.number if snapshot else None,
-        "destination": {
-            "id": str(delivery.destination_id),
-            "slug": destination.slug if destination else None,
-            "name": destination.name if destination else None,
-            "type": destination.type if destination else None,
-        },
-        "list_name": delivery.list_name,
-        "purpose": delivery.purpose,
-        "status": delivery.status,
-        "approval": approval_view(approval) if approval else None,
-        "result": {k: v for k, v in (delivery.result or {}).items() if k != "remote_check"},
-        "error": delivery.error,
-        "created_at": delivery.created_at.isoformat(),
-        "delivered_at": delivery.delivered_at.isoformat() if delivery.delivered_at else None,
-    }
-
-
-def approval_view(approval: Approval) -> dict[str, Any]:
-    return {
-        "id": str(approval.id),
-        "delivery_id": str(approval.delivery_id),
-        "snapshot_id": str(approval.snapshot_id),
-        "destination_id": str(approval.destination_id),
-        "fingerprint": approval.fingerprint,
-        "status": approval.status,
-        "auto": approval.auto,
-        "inherited_from_id": str(approval.inherited_from_id)
-        if approval.inherited_from_id
-        else None,
-        "decided_by_user_id": str(approval.decided_by_user_id)
-        if approval.decided_by_user_id
-        else None,
-        "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
-        "comment": approval.comment,
-        "created_at": approval.created_at.isoformat(),
-    }
-
-
-async def approval_detail(
-    session: AsyncSession, workspace_id: uuid.UUID, approval: Approval
-) -> dict[str, Any]:
-    """Everything an approver needs: report, query, purpose, catalog version, destination, diff."""
-    delivery = await get_delivery(session, workspace_id, approval.delivery_id)
-    snapshot = await snapshots_service.get_snapshot(session, workspace_id, approval.snapshot_id)
-    destination = await destinations_service.get_destination(
-        session, workspace_id, approval.destination_id
-    )
-    source = await session.get(Source, snapshot.source_id)
-    parent = await session.get(Snapshot, snapshot.parent_id) if snapshot.parent_id else None
-    return {
-        "approval": approval_view(approval),
-        "delivery": delivery_view(
-            delivery, approval=approval, destination=destination, snapshot=snapshot
-        ),
-        "snapshot": snapshots_service.public_view(snapshot, source=source),
-        "parent": snapshots_service.summary_view(parent) if parent else None,
-        "destination": destinations_service.public_view(destination),
-    }

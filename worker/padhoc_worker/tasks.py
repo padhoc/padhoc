@@ -25,6 +25,7 @@ from padhoc_core.db.models import (
     MagicLink,
     Notification,
     NotificationChannel,
+    Rendition,
     Session,
     SetupToken,
     Snapshot,
@@ -38,6 +39,7 @@ from padhoc_core.enums import (
     DeliveryStatus,
     DestinationType,
     NotificationType,
+    RenditionStatus,
     SnapshotStatus,
 )
 from padhoc_core.errors import PadhocError, SourceUnavailable
@@ -53,8 +55,10 @@ from padhoc_core.jobs import (
     QUEUE_EXPORTS,
     QUEUE_MAINTENANCE,
     QUEUE_NOTIFICATIONS,
+    RENDER_DELIVERY,
     get_app,
 )
+from padhoc_core.renditions import Recipe, RenderInput, RenderResult, render
 from padhoc_core.sealing import (
     MEMBERSHIP_FILE,
     SealInput,
@@ -63,10 +67,12 @@ from padhoc_core.sealing import (
     rows_from_parquet,
     seal,
 )
+from padhoc_core.services import deletion as deletion_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import outbox
+from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services.common import get_keyring, next_snapshot_number, workspace_policy
@@ -412,7 +418,7 @@ async def derive_snapshot(
         child, parent = child_row, parent_row
         _apply_seal_result(child, result)
         parent.superseded_by_id = child.id
-        moved = await deliveries_service.move_to_child(session, parent, child, SYSTEM)
+        moved = await deletion_service.move_to_child(session, parent, child, SYSTEM)
         audit.record(
             session,
             workspace_id=child.workspace_id,
@@ -431,6 +437,148 @@ async def derive_snapshot(
         )
         await runtime.commit(session)
     return str(child.id)
+
+
+# --- renditions -----------------------------------------------------------------------------------
+
+
+@app.task(name=RENDER_DELIVERY, queue=QUEUE_EXPORTS, retry=RetryStrategy(max_attempts=3, wait=5))
+async def render_delivery(rendition_id: str) -> None:
+    """Render a snapshot into its destination's format, seal it, then ask for approval."""
+    settings = runtime.settings
+    async with runtime.session() as session:
+        rendition = await session.get(Rendition, uuid.UUID(rendition_id))
+        if rendition is None:
+            raise RuntimeError(f"rendition {rendition_id} not found yet")
+        if rendition.status != RenditionStatus.RENDERING:
+            log.info("rendition %s is %s; nothing to do", rendition_id, rendition.status)
+            return
+        snapshot = await session.get(Snapshot, rendition.snapshot_id)
+        destination = await session.get(Destination, rendition.destination_id)
+        assert snapshot is not None and destination is not None
+        keyring = await get_keyring(session, settings, rendition.workspace_id)
+        await session.commit()
+    if not snapshots_service.is_active(snapshot):
+        await _rendition_failed(rendition.id, "the snapshot is no longer active")
+        return
+
+    spec = RenderInput(
+        rendition_id=str(rendition.id),
+        workspace_id=str(rendition.workspace_id),
+        snapshot_id=str(snapshot.id),
+        snapshot_number=snapshot.number,
+        snapshot_fingerprint=snapshot.fingerprint or "",
+        delivery_id=str(rendition.delivery_id),
+        destination={
+            "id": str(destination.id),
+            "slug": destination.slug,
+            "type": destination.type,
+            "platform": (destination.config or {}).get("platform"),
+        },
+        recipe=Recipe.from_dict(rendition.recipe),
+        key_column=snapshot.key_column,
+        key_type=snapshot.key_type,
+        created_at=rendition.created_at,
+        expires_at=snapshot.expires_at,
+        part_rows=settings.export_part_rows,
+    )
+
+    def run() -> RenderResult:
+        rows = rows_from_parquet(
+            runtime.storage,
+            snapshot_prefix(str(snapshot.workspace_id), str(snapshot.id)),
+            snapshot.files or [],
+            list((snapshot.schema or {}).get("columns", [])),
+            executed_at=snapshot.executed_at or snapshot.sealed_at or snapshot.created_at,
+            chunk_rows=settings.export_chunk_rows,
+        )
+        return render(rows, spec=spec, storage=runtime.storage, keyring=keyring)
+
+    try:
+        result = await asyncio.to_thread(run)
+    except Exception as exc:
+        log.exception("rendering %s failed", rendition_id)
+        await _rendition_failed(rendition.id, f"{type(exc).__name__}: {exc}")
+        return
+
+    async with runtime.session() as session:
+        rendition_row = await session.get(Rendition, rendition.id)
+        assert rendition_row is not None
+        delivery = await session.get(Delivery, rendition_row.delivery_id)
+        workspace = await session.get(Workspace, rendition_row.workspace_id)
+        snapshot_row = await session.get(Snapshot, rendition_row.snapshot_id)
+        destination_row = await session.get(Destination, rendition_row.destination_id)
+        assert delivery is not None and workspace is not None
+        assert snapshot_row is not None and destination_row is not None
+        if (
+            rendition_row.status != RenditionStatus.RENDERING
+            or delivery.status != DeliveryStatus.RENDERING
+            or delivery.snapshot_id != rendition_row.snapshot_id
+        ):
+            # Superseded meanwhile (an erasure re-renders); the files expire with the snapshot.
+            if rendition_row.status == RenditionStatus.RENDERING:
+                rendition_row.status = RenditionStatus.SUPERSEDED
+            await runtime.commit(session)
+            return
+        rendition_row.status = RenditionStatus.SEALED
+        rendition_row.files = result.files
+        rendition_row.header = result.header
+        rendition_row.row_count = result.row_count
+        rendition_row.skipped_count = result.skipped_count
+        rendition_row.manifest = result.manifest
+        rendition_row.signature = result.signature
+        rendition_row.fingerprint = result.fingerprint
+        rendition_row.sealed_at = result.sealed_at
+        audit.record(
+            session,
+            workspace_id=workspace.id,
+            actor=SYSTEM,
+            action="rendition.sealed",
+            object_type="rendition",
+            object_id=rendition_row.id,
+            details={
+                "delivery_id": str(delivery.id),
+                "recipe": rendition_row.recipe,
+                "fingerprint": result.fingerprint,
+                "snapshot_fingerprint": snapshot_row.fingerprint,
+                "rows": result.row_count,
+                "skipped": result.skipped_count,
+            },
+        )
+        inherit_id = (rendition_row.context or {}).get("inherit_approval_id")
+        inherited = await session.get(Approval, uuid.UUID(inherit_id)) if inherit_id else None
+        await deliveries_service.open_approval(
+            session,
+            settings,
+            workspace,
+            delivery=delivery,
+            destination=destination_row,
+            snapshot=snapshot_row,
+            rendition=rendition_row,
+            inherited_from=inherited,
+        )
+        await runtime.commit(session)
+
+
+async def _rendition_failed(rendition_id: uuid.UUID, error: str) -> None:
+    async with runtime.session() as session:
+        rendition = await session.get(Rendition, rendition_id)
+        if rendition is None:
+            return
+        rendition.status = RenditionStatus.FAILED
+        rendition.error = error[:4000]
+        delivery = await session.get(Delivery, rendition.delivery_id)
+        workspace = await session.get(Workspace, rendition.workspace_id)
+        if delivery is not None and workspace is not None:
+            await deliveries_service.mark_failed(
+                session,
+                runtime.settings,
+                workspace,
+                delivery,
+                error=f"rendering failed: {error}",
+                actor=SYSTEM,
+            )
+        await runtime.commit(session)
 
 
 # --- deliveries -----------------------------------------------------------------------------------
@@ -455,10 +603,13 @@ async def deliver(delivery_id: str) -> None:
         destination = await session.get(Destination, delivery.destination_id)
         assert workspace is not None and snapshot is not None and destination is not None
         approval = await deliveries_service.approval_for_delivery(session, delivery.id)
+        rendition = await renditions_service.current_rendition(session, delivery.id)
         if (
             approval is None
             or approval.status != ApprovalStatus.APPROVED
-            or approval.fingerprint != snapshot.fingerprint
+            or approval.fingerprint
+            != await deliveries_service.approved_fingerprint(session, approval, snapshot)
+            or (rendition is not None and approval.rendition_id != rendition.id)
         ):
             await deliveries_service.mark_failed(
                 session,
@@ -500,6 +651,7 @@ async def deliver(delivery_id: str) -> None:
             delivery_id=str(delivery.id),
             snapshot=snapshot,
             destination=destination,
+            rendition=rendition,
             credentials=credentials,
             list_name=delivery.list_name,
             callback_secret=callback_secret,
@@ -742,10 +894,12 @@ async def process_deletion_request(request_id: str) -> None:
                 continue
             if digest not in MembershipIndex.from_bytes(data):
                 continue
+            # DELIVERING counts too: the data has left (a running import, a redeemed grant).
             delivered = await session.execute(
                 select(Delivery.id)
                 .where(
-                    Delivery.snapshot_id == snapshot.id, Delivery.status == DeliveryStatus.DELIVERED
+                    Delivery.snapshot_id == snapshot.id,
+                    Delivery.status.in_([DeliveryStatus.DELIVERED, DeliveryStatus.DELIVERING]),
                 )
                 .limit(1)
             )
@@ -848,8 +1002,19 @@ async def cleanup(timestamp: int) -> dict[str, int]:
         for snapshot in result.scalars():
             prefix = snapshot_prefix(str(snapshot.workspace_id), str(snapshot.id))
             data_keys = list(await asyncio.to_thread(runtime.storage.list_keys, prefix + "data/"))
+            rendition_keys = await asyncio.to_thread(
+                runtime.storage.list_keys, prefix + "renditions/"
+            )
+            data_keys += [key for key in rendition_keys if "/data/" in key]
             for key in data_keys:
                 await asyncio.to_thread(runtime.storage.delete, key)
+            renditions = await session.execute(
+                select(Rendition).where(
+                    Rendition.snapshot_id == snapshot.id, Rendition.data_deleted_at.is_(None)
+                )
+            )
+            for rendition in renditions.scalars():
+                rendition.data_deleted_at = now
             snapshot.data_deleted_at = now
             snapshot.status = SnapshotStatus.EXPIRED
             audit.record(

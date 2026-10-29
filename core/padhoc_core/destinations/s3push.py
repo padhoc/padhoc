@@ -21,6 +21,7 @@ def push(
     manifest: dict[str, Any],
     signature: dict[str, Any],
     tmp: Path,
+    rendition: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     target = S3Storage(
         S3Config(
@@ -37,7 +38,23 @@ def push(
         f"{prefix}/{snapshot_number}-{list_name}/" if prefix else f"{snapshot_number}-{list_name}/"
     )
     written: list[str] = []
-    if config.get("format", "parquet") == "csv":
+    if rendition is not None:
+        # Approved rendition parts leave byte for byte, with their own signed manifest.
+        for part in parts:
+            key = base + "data/" + part.name
+            target.put_file(key, part, "text/csv")
+            written.append(key)
+        for name, document in (
+            ("rendition.json", rendition["manifest"]),
+            ("rendition.signature.json", rendition["signature"]),
+        ):
+            target.put_bytes(
+                base + name,
+                json.dumps(document, indent=2, ensure_ascii=False).encode("utf-8"),
+                "application/json",
+            )
+            written.append(base + name)
+    elif config.get("format", "parquet") == "csv":
         out = tmp / "data.csv"
         write_csv(parts, columns=columns, header=columns, out=out)
         target.put_file(base + "data.csv", out, "text/csv")

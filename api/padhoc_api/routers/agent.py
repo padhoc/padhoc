@@ -7,14 +7,24 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
-from padhoc_api.deps import IdempotencyDep, SessionDep, WorkspaceDep
-from padhoc_api.schemas import DeliveryCreate, PreviewRequest, SnapshotCreate
+from padhoc_api.deps import IdempotencyDep, SessionDep, StorageDep, WorkspaceDep
+from padhoc_api.schemas import (
+    DeliveryConfirm,
+    DeliveryCreate,
+    DestinationProposal,
+    GrantRedeem,
+    PreviewRequest,
+    SnapshotCreate,
+)
 from padhoc_core.db.models import Snapshot, Source
 from padhoc_core.errors import Forbidden, NotFound
+from padhoc_core.services import carry as carry_service
 from padhoc_core.services import deliveries as deliveries_service
+from padhoc_core.services import delivery_views
 from padhoc_core.services import destinations as destinations_service
+from padhoc_core.services import proposals as proposals_service
 from padhoc_core.services import queries as queries_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services import sources as sources_service
@@ -108,9 +118,10 @@ async def get_snapshot(
         d.id: d for d in await destinations_service.list_destinations(session, ctx.workspace.id)
     }
     data["deliveries"] = [
-        deliveries_service.delivery_view(
+        await delivery_views.describe_delivery(
+            session,
+            ctx.workspace.id,
             d,
-            approval=await deliveries_service.approval_for_delivery(session, d.id),
             destination=destinations.get(d.destination_id),
             snapshot=snapshot,
         )
@@ -147,7 +158,7 @@ async def deliver_snapshot(
         session, ctx.workspace.id, body.destination
     )
     remote_check = await destinations_service.remote_precheck(await ctx.keyring(), destination)
-    delivery, approval = await deliveries_service.request_delivery(
+    delivery, _approval = await deliveries_service.request_delivery(
         session,
         ctx.settings,
         ctx.workspace,
@@ -158,8 +169,9 @@ async def deliver_snapshot(
         idempotency_key=idempotency_key,
         remote_check=remote_check,
     )
-    return deliveries_service.delivery_view(
-        delivery, approval=approval, destination=destination, snapshot=snapshot
+    await session.flush()
+    return await delivery_views.describe_delivery(
+        session, ctx.workspace.id, delivery, destination=destination, snapshot=snapshot
     )
 
 
@@ -191,9 +203,10 @@ async def list_deliveries(
         if not ctx.principal.allowed_source(snapshot.source_id):
             continue
         items.append(
-            deliveries_service.delivery_view(
+            await delivery_views.describe_delivery(
+                session,
+                ctx.workspace.id,
                 delivery,
-                approval=await deliveries_service.approval_for_delivery(session, delivery.id),
                 destination=destinations.get(delivery.destination_id),
                 snapshot=snapshot,
             )
@@ -208,10 +221,86 @@ async def get_delivery(delivery_id: str, ctx: WorkspaceDep, session: SessionDep)
     snapshot = await snapshots_service.get_snapshot(session, ctx.workspace.id, delivery.snapshot_id)
     if not ctx.principal.allowed_source(snapshot.source_id):
         raise Forbidden("this token may not see this delivery")
-    destination = await destinations_service.get_destination(
-        session, ctx.workspace.id, delivery.destination_id
+    return await delivery_views.describe_delivery(
+        session, ctx.workspace.id, delivery, snapshot=snapshot
     )
-    approval = await deliveries_service.approval_for_delivery(session, delivery.id)
-    return deliveries_service.delivery_view(
-        delivery, approval=approval, destination=destination, snapshot=snapshot
+
+
+@router.post("/deliveries/{delivery_id}/grants")
+async def request_delivery_grant(
+    delivery_id: str, ctx: WorkspaceDep, session: SessionDep
+) -> dict[str, Any]:
+    """A single-use grant for an approved, agent-carried delivery. Redeem it with the SDK."""
+    delivery = await deliveries_service.get_delivery(session, ctx.workspace.id, delivery_id)
+    await _visible(session, ctx, delivery.snapshot_id)
+    return await carry_service.request_delivery_grant(
+        session, ctx.settings, ctx.workspace, ctx.principal, delivery=delivery
     )
+
+
+@router.post("/grants/redeem")
+async def redeem_delivery_grant(
+    body: GrantRedeem,
+    request: Request,
+    ctx: WorkspaceDep,
+    session: SessionDep,
+    storage: StorageDep,
+) -> dict[str, Any]:
+    """For the SDK in the agent's sandbox only: short-lived URLs plus the signed rendition
+    manifest. There is deliberately no MCP tool for this."""
+    return await carry_service.redeem_delivery_grant(
+        session,
+        ctx.settings,
+        storage,
+        ctx.workspace,
+        ctx.principal,
+        secret=body.grant,
+        ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+@router.post("/deliveries/{delivery_id}/confirm")
+async def confirm_delivery(
+    delivery_id: str, body: DeliveryConfirm, ctx: WorkspaceDep, session: SessionDep
+) -> dict[str, Any]:
+    delivery = await deliveries_service.get_delivery(session, ctx.workspace.id, delivery_id)
+    await _visible(session, ctx, delivery.snapshot_id)
+    await carry_service.confirm_delivery(
+        session,
+        ctx.settings,
+        ctx.workspace,
+        ctx.principal,
+        delivery=delivery,
+        outcome=body.outcome,
+        platform_ref=body.platform_ref,
+        counts=body.counts,
+        note=body.note,
+    )
+    return await delivery_views.describe_delivery(session, ctx.workspace.id, delivery)
+
+
+@router.post("/destinations/proposals", status_code=201)
+async def propose_destination(
+    body: DestinationProposal, ctx: WorkspaceDep, session: SessionDep
+) -> dict[str, Any]:
+    destination = await proposals_service.propose_destination(
+        session,
+        ctx.settings,
+        ctx.workspace,
+        ctx.principal,
+        name=body.name,
+        platform=body.platform,
+        account=body.account,
+        accepted_key_types=list(body.accepted_key_types) if body.accepted_key_types else None,
+        attribute_mapping=body.attribute_mapping,
+        recipe=body.recipe,
+        note=body.note,
+    )
+    return destinations_service.public_view(destination)
+
+
+async def _visible(session: SessionDep, ctx: WorkspaceDep, snapshot_id: uuid.UUID) -> None:
+    snapshot = await snapshots_service.get_snapshot(session, ctx.workspace.id, snapshot_id)
+    if not ctx.principal.allowed_source(snapshot.source_id):
+        raise NotFound("delivery not found", code="unknown_delivery")

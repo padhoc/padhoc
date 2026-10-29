@@ -3,11 +3,15 @@ grant, deletion request, expiry. Jobs run in-process between steps."""
 
 from __future__ import annotations
 
+import csv
+import hashlib
+import io
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import pyarrow.parquet as pq
 import pytest
 
 from padhoc import MembershipIndex, verify_signature
@@ -790,8 +794,12 @@ async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
         "list_destinations",
         "deliver_snapshot",
         "get_delivery",
+        "request_delivery_grant",
+        "confirm_delivery",
+        "propose_destination",
     ]
     assert not any(n in names for n in ("download", "approve", "grant"))
+    assert not any("redeem" in n for n in names), "redeeming is REST-only, for the SDK"
     call = await world.client.post(
         "/mcp",
         headers=headers,
@@ -877,3 +885,261 @@ async def test_tokens_issued_before_the_rename_keep_working(
         ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots"))
     async with world.agent("sp_agent_unknown") as agent:
         assert (await agent.get(f"/api/v1/workspaces/{ws}/snapshots")).status_code == 401
+
+
+# --- agent-carried deliveries (ADR 0009) -------------------------------------------------------
+# In a workspace of their own. The agent's calls go to the REST endpoints behind the MCP tools
+# (same service functions, same JSON). The canary: everything the agent receives is collected,
+# and the test fails if any e-mail address from the snapshot, any hash from the rendition or
+# any download URL appears in it. Only the SDK's redemption call returns URLs.
+
+CARRY_QUERY = "SELECT email, first_name, tier FROM marketing_contacts WHERE {{segment:active_fan}} AND country = 'NL'"
+
+
+class McpAgent:
+    """The agent's tool calls, through the REST twins of the MCP tools, remembering everything
+    the model would have seen."""
+
+    def __init__(self, world: World, token: str, ws: str) -> None:
+        self.world, self.token, self.ws = world, token, ws
+        self.seen: list[str] = []
+
+    async def call(self, name: str, /, **args: Any) -> dict[str, Any]:
+        base = f"/api/v1/workspaces/{self.ws}"
+        routes: dict[str, tuple[str, str, dict[str, Any] | None]] = {
+            "create_snapshot": (
+                "POST",
+                "/snapshots",
+                {
+                    "source_id": args.get("source"),
+                    "query": args.get("query"),
+                    "purpose": args.get("purpose"),
+                },
+            ),
+            "get_snapshot": ("GET", f"/snapshots/{args.get('snapshot_id')}", None),
+            "list_destinations": ("GET", "/destinations", None),
+            "deliver_snapshot": ("POST", "/deliveries", args),
+            "get_delivery": ("GET", f"/deliveries/{args.get('delivery_id')}", None),
+            "request_delivery_grant": ("POST", f"/deliveries/{args.get('delivery_id')}/grants", {}),
+            "confirm_delivery": (
+                "POST",
+                f"/deliveries/{args.get('delivery_id')}/confirm",
+                {k: v for k, v in args.items() if k != "delivery_id"},
+            ),
+            "propose_destination": ("POST", "/destinations/proposals", args),
+        }
+        method, path, body = routes[name]
+        async with self.world.agent(self.token) as client:
+            response = await client.request(method, base + path, json=body)
+        self.seen.append(response.text)
+        data = response.json()
+        if response.status_code >= 400:
+            return {"error": f"{data['error']['code']}: {data['error']['message']}"}
+        if name == "list_destinations":
+            return {"destinations": data["items"]}
+        return dict(data)
+
+
+@pytest.fixture(scope="session")
+async def carry(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
+) -> dict[str, Any]:
+    client = world.client
+    ws = ok(await client.post("/api/v1/workspaces", json={"name": "Carry club"}))["id"]
+    template = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/templates",
+            json={"name": "Fanalists", "slug": "fanalists", "views_schema": "padhoc"},
+        )
+    )
+    draft = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/templates/{template['id']}/catalogs",
+            json={"yaml": CATALOG_YAML},
+        )
+    )
+    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/sources",
+            json={
+                "template_id": template["id"],
+                "name": "Demo club",
+                "slug": "demo-club",
+                "connection": demo_connection,
+                "key_column": "email",
+                "key_type": "email",
+                "default_ttl_days": 3,
+            },
+        )
+    )
+    meta = ok(
+        await client.post(
+            f"/api/v1/workspaces/{ws}/destinations",
+            json={
+                "name": "Fans on Meta",
+                "slug": "fans-meta",
+                "type": "agent",
+                "config": {"platform": "meta", "account": "act_1234567890"},
+            },
+        )
+    )
+
+    async def token(**body: Any) -> str:
+        created = ok(
+            await client.post(
+                f"/api/v1/workspaces/{ws}/tokens", json={"kind": "agent", "name": "t", **body}
+            )
+        )
+        return str(created["token"])
+
+    return {
+        "ws": ws,
+        "meta": meta,
+        "carrier": await token(carry_deliveries=True, purposes=["marketing"]),
+        "plain": await token(purposes=["marketing"]),
+        "capped": await token(max_delivery_rows=10, destination_ids=[meta["id"]]),
+    }
+
+
+async def _carry_sealed(world: World, agent: McpAgent) -> dict[str, Any]:
+    created = await agent.call(
+        "create_snapshot", source="demo-club", query=CARRY_QUERY, purpose="marketing"
+    )
+    assert created.get("status") == "queued", created
+    await world.drain()
+    snapshot = await agent.call("get_snapshot", snapshot_id=created["id"])
+    assert snapshot["status"] == "sealed", snapshot
+    return snapshot
+
+
+async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
+    world: World, carry: dict[str, Any]
+) -> None:
+    ws, client = carry["ws"], world.client
+    agent = McpAgent(world, carry["carrier"], carry["ws"])
+    snapshot = await _carry_sealed(world, agent)
+
+    listed = (await agent.call("list_destinations"))["destinations"]
+    meta = next(d for d in listed if d["slug"] == "fans-meta")
+    assert meta["transport"] == "agent" and meta["agent"]["recipe"] == "meta_hashed_csv"
+
+    delivery = await agent.call(
+        "deliver_snapshot", snapshot_id=snapshot["id"], destination="fans-meta", list_name="NL"
+    )
+    assert delivery["status"] == "rendering" and delivery["approval"] is None
+    early = await agent.call("request_delivery_grant", delivery_id=delivery["id"])
+    assert "delivery_not_approved" in early["error"]
+
+    await world.drain()
+    pending = await agent.call("get_delivery", delivery_id=delivery["id"])
+    rendition = pending["rendition"]
+    assert pending["status"] == "pending_approval" and rendition["status"] == "sealed"
+    assert rendition["hashed"] is True and rendition["header"] == ["EMAIL"]
+    assert rendition["rows"] == snapshot["rows"]["count"]
+    approval = pending["approval"]
+    assert approval["fingerprint"] == rendition["fingerprint"] != snapshot["fingerprint"]
+
+    detail = ok(await client.get(f"/api/v1/workspaces/{ws}/approvals/{approval['id']}"))
+    assert detail["rendition"]["fingerprint"] == approval["fingerprint"]
+    ok(await client.post(f"/api/v1/workspaces/{ws}/approvals/{approval['id']}/approve", json={}))
+    approved = await agent.call("get_delivery", delivery_id=delivery["id"])
+    assert approved["status"] == "approved", "Padhoc does not push to agent destinations"
+
+    plain = McpAgent(world, carry["plain"], carry["ws"])
+    refused = await plain.call("request_delivery_grant", delivery_id=delivery["id"])
+    assert "carry_not_allowed" in refused["error"]
+
+    grant = await agent.call("request_delivery_grant", delivery_id=delivery["id"])
+    assert (
+        grant["grant"].startswith("ph_grant_") and grant["rendition"]["rows"] == rendition["rows"]
+    )
+
+    # In the agent's sandbox: the SDK redeems over REST, never over MCP.
+    redeem = f"/api/v1/workspaces/{ws}/grants/redeem"
+    async with world.agent(carry["plain"]) as other:
+        err(await other.post(redeem, json={"grant": grant["grant"]}), 403, "carry_not_allowed")
+    async with world.agent(carry["carrier"]) as sandbox:
+        redeemed = ok(await sandbox.post(redeem, json={"grant": grant["grant"]}))
+        err(await sandbox.post(redeem, json={"grant": grant["grant"]}), 409, "grant_used")
+    public_key = ok(await client.get(f"/api/v1/workspaces/{ws}/public-key"))["public_key"]
+    assert (
+        verify_signature(redeemed["manifest"], redeemed["signature"], public_key=public_key)
+        == rendition["fingerprint"]
+    )
+    hashes: set[str] = set()
+    for entry, file in zip(redeemed["manifest"]["files"], redeemed["files"], strict=True):
+        data = world.storage.get_bytes(file["url"].removeprefix("memory://").split("?", 1)[0])
+        assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+        rows = list(csv.reader(io.StringIO(data.decode())))
+        assert rows[0] == ["EMAIL"]
+        hashes.update(row[0] for row in rows[1:])
+    assert len(hashes) == rendition["rows"]
+
+    confirmed = await agent.call(
+        "confirm_delivery",
+        delivery_id=delivery["id"],
+        outcome="delivered",
+        platform_ref="aud_42",
+        counts={"received": len(hashes), "matched": len(hashes) - 3},
+    )
+    assert confirmed["status"] == "delivered" and confirmed["carry"]["confirmed"] is True
+    assert confirmed["result"]["confirmation"]["rows_sent"] == len(hashes)
+
+    # The canary: nothing the model saw contains a row, a hash or a download URL.
+    prefix = snapshot_prefix(ws, snapshot["id"])
+    emails: set[str] = set()
+    for entry in json.loads(world.storage.get_bytes(prefix + "manifest.json"))["files"]:
+        table = pq.read_table(io.BytesIO(world.storage.get_bytes(prefix + entry["path"])))
+        emails.update(table.column("email").to_pylist())
+    assert len(emails) == snapshot["rows"]["count"]
+    transcript = "\n".join(agent.seen + plain.seen)
+    assert not [e for e in emails if e in transcript], "an e-mail address reached the model"
+    assert not [h for h in hashes if h in transcript], "a hashed key reached the model"
+    assert "memory://" not in transcript
+
+    audit = ok(await client.get(f"/api/v1/workspaces/{ws}/audit", params={"limit": 200}))["items"]
+    assert {"rendition.sealed", "grant.issued", "grant.redeemed", "delivery.confirmed"} <= {
+        a["action"] for a in audit
+    }
+
+
+async def test_proposed_destinations_and_delivery_scopes(
+    world: World, carry: dict[str, Any]
+) -> None:
+    ws, client = carry["ws"], world.client
+    agent = McpAgent(world, carry["carrier"], carry["ws"])
+    proposed = await agent.call(
+        "propose_destination",
+        name="Fans on Klaviyo",
+        platform="klaviyo",
+        account="list_ABC",
+        note="the club moved its newsletter",
+    )
+    assert proposed["state"] == "proposed" and proposed["enabled"] is False
+    slugs = {d["slug"] for d in (await agent.call("list_destinations"))["destinations"]}
+    assert "fans-on-klaviyo" not in slugs
+    snapshot = await _carry_sealed(world, agent)
+    refused = await agent.call(
+        "deliver_snapshot", snapshot_id=snapshot["id"], destination="fans-on-klaviyo", list_name="x"
+    )
+    assert "destination_not_active" in refused["error"]
+
+    ok(await client.post(f"/api/v1/workspaces/{ws}/destinations/fans-on-klaviyo/activate"))
+    delivery = await agent.call(
+        "deliver_snapshot", snapshot_id=snapshot["id"], destination="fans-on-klaviyo", list_name="x"
+    )
+    assert delivery["status"] == "rendering"
+    await world.drain()
+    rendered = await agent.call("get_delivery", delivery_id=delivery["id"])
+    assert rendered["rendition"]["header"] == ["email"] and rendered["rendition"]["hashed"] is False
+
+    capped = McpAgent(world, carry["capped"], carry["ws"])
+    too_many = await capped.call(
+        "deliver_snapshot", snapshot_id=snapshot["id"], destination="fans-meta", list_name="x"
+    )
+    assert "row_cap_exceeded" in too_many["error"]
+    elsewhere = await capped.call(
+        "deliver_snapshot", snapshot_id=snapshot["id"], destination="fans-on-klaviyo", list_name="x"
+    )
+    assert "destination_not_allowed" in elsewhere["error"]

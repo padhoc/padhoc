@@ -53,6 +53,15 @@ class Settings(BaseSettings):
         default=900, ge=60, le=3600, description="Lifetime of grant download URLs"
     )
     delivery_presign_ttl_seconds: int = Field(default=6 * 3600, ge=300, le=24 * 3600)
+    carry_grant_ttl_seconds: int = Field(
+        default=900,
+        ge=60,
+        le=3600,
+        description="How long a delivery grant can be redeemed after an agent asks for it",
+    )
+    carry_grants_per_delivery: int = Field(
+        default=5, ge=1, le=50, description="Delivery grants an agent may request per delivery"
+    )
 
     # --- policy defaults --------------------------------------------------------------
     default_ttl_days: int = Field(default=7, ge=1)

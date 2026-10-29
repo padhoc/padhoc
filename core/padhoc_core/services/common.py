@@ -127,6 +127,24 @@ class Principal:
         allowed = self.token.scopes.get("purposes") or []
         return not allowed or purpose in allowed
 
+    def allowed_destination(self, destination_id: uuid.UUID) -> bool:
+        if self.token is None:
+            return True
+        allowed = self.token.scopes.get("destination_ids") or []
+        return not allowed or str(destination_id) in allowed
+
+    @property
+    def may_carry(self) -> bool:
+        """Only tokens an admin explicitly allowed may redeem delivery grants (ADR 0009)."""
+        return self.token is not None and self.token.scopes.get("carry_deliveries") is True
+
+    @property
+    def max_delivery_rows(self) -> int | None:
+        if self.token is None:
+            return None
+        value = self.token.scopes.get("max_delivery_rows")
+        return int(value) if isinstance(value, int) and value > 0 else None
+
 
 # --- workspace helpers --------------------------------------------------------------------------
 

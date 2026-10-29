@@ -1,4 +1,5 @@
-"""The MCP server: ten tools, deliberately few. Nothing here moves data; nothing can approve.
+"""The MCP server: thirteen tools, deliberately few. No tool returns rows or URLs; nothing can
+approve. Redeeming a delivery grant is REST-only, for the SDK in the agent's sandbox (ADR 0009).
 
 Every tool authenticates with the agent token in the ``Authorization`` header of the HTTP
 request that carried the call, opens its own database session and calls the same service
@@ -24,9 +25,11 @@ from padhoc_core.db.models import Snapshot, Source
 from padhoc_core.enums import TokenKind
 from padhoc_core.errors import PadhocError, Unauthorized
 from padhoc_core.services import auth as auth_service
+from padhoc_core.services import carry as carry_service
 from padhoc_core.services import deliveries as deliveries_service
+from padhoc_core.services import delivery_views, outbox
 from padhoc_core.services import destinations as destinations_service
-from padhoc_core.services import outbox
+from padhoc_core.services import proposals as proposals_service
 from padhoc_core.services import queries as queries_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services import sources as sources_service
@@ -47,12 +50,18 @@ Typical flow:
 1. list_sources, then describe_source / get_dataset to learn datasets, columns, segments and example queries.
 2. preview_query to validate a query and see counts and masked examples (nothing is stored). Iterate here.
 3. create_snapshot to materialize. Poll get_snapshot until status is "sealed"; read the report.
-4. list_destinations, then deliver_snapshot(snapshot_id, destination, list_name). A human approves in Padhoc.
-5. get_delivery to follow the status (pending_approval, approved, delivering, delivered, rejected, failed).
+4. list_destinations, then deliver_snapshot(snapshot_id, destination, list_name). Destinations with their own
+   format render the snapshot first (status "rendering"); then a human approves exactly that file in Padhoc.
+5. get_delivery to follow the status (rendering, pending_approval, approved, delivering, delivered, rejected, failed).
+
+Destinations with transport "agent" are yours to deliver: once approved, call request_delivery_grant, redeem the
+grant with the Padhoc SDK inside your sandbox (never paste file contents or URLs into this conversation), upload
+with the platform's API using credentials from your environment, then confirm_delivery with the platform's counts.
+If a destination you need does not exist, propose_destination; it does nothing until an admin activates it.
 
 Rules the server enforces: one SELECT, only catalog datasets released for the purpose, the key column in the
 output, only exportable columns, no non-deterministic functions (use :asof), {{segment:slug}} macros.
-Pass snapshot ids to other systems; never ask for download links, there are none for agents."""
+Pass snapshot ids to other systems; rows never enter this conversation."""
 
 
 @dataclass(slots=True)
@@ -295,9 +304,10 @@ class PadhocMCP:
                 )
                 data["parent"] = snapshots_service.summary_view(parent) if parent else None
                 data["deliveries"] = [
-                    deliveries_service.delivery_view(
+                    await delivery_views.describe_delivery(
+                        t.session,
+                        t.workspace.id,
                         d,
-                        approval=await deliveries_service.approval_for_delivery(t.session, d.id),
                         destination=dests.get(d.destination_id),
                         snapshot=snapshot,
                     )
@@ -337,7 +347,7 @@ class PadhocMCP:
 
         @tool(
             "list_destinations",
-            "List the destinations an admin has configured (Brevo, Resend, S3 bucket, pull-by-grant), with accepted key types and whether a human must approve.",
+            "List the destinations an admin has activated, with accepted key types, whether a human must approve, and the transport: 'padhoc' (Padhoc delivers) or 'agent' (you deliver into the named platform account with request_delivery_grant).",
         )
         async def list_destinations(ctx: Context[Any, Any]) -> dict[str, Any]:
             async with tool_context(ctx) as t:
@@ -349,7 +359,7 @@ class PadhocMCP:
 
         @tool(
             "deliver_snapshot",
-            "Ask to deliver a sealed snapshot to a configured destination under a list name. Creates an approval request for a human (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
+            "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
         )
         async def deliver_snapshot(
             ctx: Context[Any, Any],
@@ -368,7 +378,7 @@ class PadhocMCP:
                     t.session, t.workspace.id, destination
                 )
                 remote_check = await destinations_service.remote_precheck(await t.keyring(), dest)
-                delivery, approval = await deliveries_service.request_delivery(
+                delivery, _approval = await deliveries_service.request_delivery(
                     t.session,
                     t.settings,
                     t.workspace,
@@ -379,32 +389,89 @@ class PadhocMCP:
                     idempotency_key=idempotency_key,
                     remote_check=remote_check,
                 )
-                return deliveries_service.delivery_view(
-                    delivery, approval=approval, destination=dest, snapshot=snapshot
+                await t.session.flush()
+                return await delivery_views.describe_delivery(
+                    t.session, t.workspace.id, delivery, destination=dest, snapshot=snapshot
                 )
 
         @tool(
             "get_delivery",
-            "Status of a delivery: pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision.",
+            "Status of a delivery: rendering, pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision and the shape of the rendered file.",
         )
         async def get_delivery(ctx: Context[Any, Any], delivery_id: str) -> dict[str, Any]:
             async with tool_context(ctx) as t:
                 t.principal.require_agent()
-                delivery = await deliveries_service.get_delivery(
-                    t.session, t.workspace.id, delivery_id
+                delivery = await _delivery(t, delivery_id)
+                return await delivery_views.describe_delivery(t.session, t.workspace.id, delivery)
+
+        @tool(
+            "request_delivery_grant",
+            "For an approved delivery to a destination with transport 'agent': a single-use grant, valid for minutes. Redeem it with the Padhoc SDK in your sandbox (padhoc redeem <grant>), never in this conversation; the SDK checks the signature and gives your code the approved file. Needs a token an admin allowed to carry deliveries.",
+        )
+        async def request_delivery_grant(
+            ctx: Context[Any, Any], delivery_id: str
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                delivery = await _delivery(t, delivery_id)
+                return await carry_service.request_delivery_grant(
+                    t.session, t.settings, t.workspace, t.principal, delivery=delivery
                 )
-                snapshot = await snapshots_service.get_snapshot(
-                    t.session, t.workspace.id, delivery.snapshot_id
+
+        @tool(
+            "confirm_delivery",
+            "After uploading a redeemed delivery to the platform, report its answer: outcome 'delivered' or 'failed', the platform's reference (audience or list id), and counts (received, matched, accepted, invalid, rejected, skipped). Never include addresses or other row data.",
+        )
+        async def confirm_delivery(
+            ctx: Context[Any, Any],
+            delivery_id: str,
+            outcome: str,
+            platform_ref: str | None = None,
+            counts: dict[str, int] | None = None,
+            note: str | None = None,
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                delivery = await _delivery(t, delivery_id)
+                await carry_service.confirm_delivery(
+                    t.session,
+                    t.settings,
+                    t.workspace,
+                    t.principal,
+                    delivery=delivery,
+                    outcome=outcome,
+                    platform_ref=platform_ref,
+                    counts=counts,
+                    note=note,
                 )
-                if not t.principal.allowed_source(snapshot.source_id):
-                    raise ToolError("unknown_delivery: delivery not found")
-                dest = await destinations_service.get_destination(
-                    t.session, t.workspace.id, delivery.destination_id
+                return await delivery_views.describe_delivery(t.session, t.workspace.id, delivery)
+
+        @tool(
+            "propose_destination",
+            "Propose a platform account you would deliver into with your own credentials (platform: meta, google, klaviyo, activecampaign, linkedin, tiktok or other). It stays inactive until an admin activates it in Padhoc; explain why in the note.",
+        )
+        async def propose_destination(
+            ctx: Context[Any, Any],
+            name: str,
+            platform: str,
+            account: str,
+            note: str | None = None,
+            accepted_key_types: list[str] | None = None,
+            attribute_mapping: dict[str, str] | None = None,
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                destination = await proposals_service.propose_destination(
+                    t.session,
+                    t.settings,
+                    t.workspace,
+                    t.principal,
+                    name=name,
+                    platform=platform,
+                    account=account,
+                    accepted_key_types=accepted_key_types,
+                    attribute_mapping=attribute_mapping,
+                    recipe=None,
+                    note=note,
                 )
-                approval = await deliveries_service.approval_for_delivery(t.session, delivery.id)
-                return deliveries_service.delivery_view(
-                    delivery, approval=approval, destination=dest, snapshot=snapshot
-                )
+                return destinations_service.public_view(destination)
 
     # -- ASGI --------------------------------------------------------------------------------
 
@@ -432,6 +499,14 @@ class PadhocMCP:
             {"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema}
             for tool in tools
         ]
+
+
+async def _delivery(t: ToolContext, ref: str) -> Any:
+    delivery = await deliveries_service.get_delivery(t.session, t.workspace.id, ref)
+    snapshot = await snapshots_service.get_snapshot(t.session, t.workspace.id, delivery.snapshot_id)
+    if not t.principal.allowed_source(snapshot.source_id):
+        raise ToolError("unknown_delivery: delivery not found")
+    return delivery
 
 
 async def _source(t: ToolContext, ref: str) -> Source:

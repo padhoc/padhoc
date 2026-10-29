@@ -6,7 +6,7 @@ They have no dependency on the Padhoc server and are licensed under Apache-2.0.
 """
 
 from padhoc.canonical import canonical_json, fingerprint
-from padhoc.client import Client, FetchedSnapshot
+from padhoc.client import Client, FetchedSnapshot, RedeemedDelivery
 from padhoc.errors import PadhocError, VerificationError
 from padhoc.keys import KeyType, normalize_key
 from padhoc.membership import MembershipIndex, membership_hmac
@@ -19,6 +19,7 @@ __all__ = [
     "KeyType",
     "MembershipIndex",
     "PadhocError",
+    "RedeemedDelivery",
     "VerificationError",
     "VerificationResult",
     "canonical_json",

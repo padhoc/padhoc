@@ -58,13 +58,17 @@ def write_csv(paths: list[Path], *, columns: list[str], header: list[str], out: 
         for batch in iter_records(paths, columns):
             for record in batch:
                 writer.writerow(
-                    ["" if record.get(name) is None else _text(record[name]) for name in columns]
+                    [
+                        "" if record.get(name) is None else text_value(record[name])
+                        for name in columns
+                    ]
                 )
                 rows += 1
     return rows
 
 
-def _text(value: Any) -> str:
+def text_value(value: Any) -> str:
+    """How a Parquet value is written into a CSV cell."""
     if isinstance(value, str):
         return value
     if isinstance(value, bool):

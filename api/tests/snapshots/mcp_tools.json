@@ -206,7 +206,7 @@
     "name": "list_snapshots"
   },
   {
-    "description": "List the destinations an admin has configured (Brevo, Resend, S3 bucket, pull-by-grant), with accepted key types and whether a human must approve.",
+    "description": "List the destinations an admin has activated, with accepted key types, whether a human must approve, and the transport: 'padhoc' (Padhoc delivers) or 'agent' (you deliver into the named platform account with request_delivery_grant).",
     "inputSchema": {
       "properties": {},
       "title": "list_destinationsArguments",
@@ -215,7 +215,7 @@
     "name": "list_destinations"
   },
   {
-    "description": "Ask to deliver a sealed snapshot to a configured destination under a list name. Creates an approval request for a human (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
+    "description": "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file (unless policy auto-approves). Returns the delivery with its status; poll get_delivery.",
     "inputSchema": {
       "properties": {
         "destination": {
@@ -254,7 +254,7 @@
     "name": "deliver_snapshot"
   },
   {
-    "description": "Status of a delivery: pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision.",
+    "description": "Status of a delivery: rendering, pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision and the shape of the rendered file.",
     "inputSchema": {
       "properties": {
         "delivery_id": {
@@ -269,5 +269,152 @@
       "type": "object"
     },
     "name": "get_delivery"
+  },
+  {
+    "description": "For an approved delivery to a destination with transport 'agent': a single-use grant, valid for minutes. Redeem it with the Padhoc SDK in your sandbox (padhoc redeem <grant>), never in this conversation; the SDK checks the signature and gives your code the approved file. Needs a token an admin allowed to carry deliveries.",
+    "inputSchema": {
+      "properties": {
+        "delivery_id": {
+          "title": "Delivery Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivery_id"
+      ],
+      "title": "request_delivery_grantArguments",
+      "type": "object"
+    },
+    "name": "request_delivery_grant"
+  },
+  {
+    "description": "After uploading a redeemed delivery to the platform, report its answer: outcome 'delivered' or 'failed', the platform's reference (audience or list id), and counts (received, matched, accepted, invalid, rejected, skipped). Never include addresses or other row data.",
+    "inputSchema": {
+      "properties": {
+        "counts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counts"
+        },
+        "delivery_id": {
+          "title": "Delivery Id",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "platform_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform Ref"
+        }
+      },
+      "required": [
+        "delivery_id",
+        "outcome"
+      ],
+      "title": "confirm_deliveryArguments",
+      "type": "object"
+    },
+    "name": "confirm_delivery"
+  },
+  {
+    "description": "Propose a platform account you would deliver into with your own credentials (platform: meta, google, klaviyo, activecampaign, linkedin, tiktok or other). It stays inactive until an admin activates it in Padhoc; explain why in the note.",
+    "inputSchema": {
+      "properties": {
+        "accepted_key_types": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accepted Key Types"
+        },
+        "account": {
+          "title": "Account",
+          "type": "string"
+        },
+        "attribute_mapping": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribute Mapping"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "platform",
+        "account"
+      ],
+      "title": "propose_destinationArguments",
+      "type": "object"
+    },
+    "name": "propose_destination"
   }
 ]

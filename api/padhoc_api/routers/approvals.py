@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 from padhoc_api.deps import SessionDep, WorkspaceDep
 from padhoc_api.schemas import DecisionBody
 from padhoc_core.services import deliveries as deliveries_service
+from padhoc_core.services import delivery_views
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/approvals", tags=["approvals"])
 
@@ -29,7 +30,7 @@ async def list_approvals(
         session, ctx.workspace.id, status=status or None, limit=limit
     )
     items = [
-        await deliveries_service.approval_detail(session, ctx.workspace.id, approval)
+        await delivery_views.approval_detail(session, ctx.workspace.id, approval)
         for approval in approvals
     ]
     return {"items": items}
@@ -43,7 +44,7 @@ async def get_approval(approval_id: str, ctx: WorkspaceDep, session: SessionDep)
 
         raise Forbidden("approvals are for logged-in members")
     approval = await deliveries_service.get_approval(session, ctx.workspace.id, approval_id)
-    return await deliveries_service.approval_detail(session, ctx.workspace.id, approval)
+    return await delivery_views.approval_detail(session, ctx.workspace.id, approval)
 
 
 @router.post("/{approval_id}/approve")
@@ -55,7 +56,7 @@ async def approve(
         session, ctx.workspace, ctx.principal, approval=approval, approve=True, comment=body.comment
     )
     return {
-        "approval": deliveries_service.approval_view(approval),
+        "approval": delivery_views.approval_view(approval),
         "delivery_status": delivery.status,
     }
 
@@ -74,6 +75,6 @@ async def reject(
         comment=body.comment,
     )
     return {
-        "approval": deliveries_service.approval_view(approval),
+        "approval": delivery_views.approval_view(approval),
         "delivery_status": delivery.status,
     }

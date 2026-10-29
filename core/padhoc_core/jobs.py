@@ -14,6 +14,7 @@ from padhoc_core.config import get_settings
 
 EXPORT_SNAPSHOT = "padhoc.export_snapshot"
 DERIVE_SNAPSHOT = "padhoc.derive_snapshot"
+RENDER_DELIVERY = "padhoc.render_delivery"
 DELIVER = "padhoc.deliver"
 FORWARD_NOTIFICATION = "padhoc.forward_notification"
 PROCESS_DELETION_REQUEST = "padhoc.process_deletion_request"

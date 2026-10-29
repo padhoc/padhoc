@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -284,17 +285,30 @@ async def create_api_token(
     expires_at: datetime | None,
     created_by: User | None,
     actor: Actor,
+    destination_ids: list[uuid.UUID] | None = None,
+    carry_deliveries: bool = False,
+    max_delivery_rows: int | None = None,
 ) -> tuple[ApiToken, str]:
     if kind == TokenKind.SERVICE and destination_id is None:
         raise ValidationFailed("a service token must be bound to a destination")
     if kind != TokenKind.SERVICE and destination_id is not None:
         raise ValidationFailed("only service tokens are bound to a destination")
+    if kind == TokenKind.SERVICE and (destination_ids or carry_deliveries or max_delivery_rows):
+        raise ValidationFailed("delivery scopes apply to agent and admin tokens")
+    if max_delivery_rows is not None and max_delivery_rows < 1:
+        raise ValidationFailed("max_delivery_rows must be at least 1")
     token, token_hash, prefix = generate_api_token(kind)
-    scopes: dict[str, list[str]] = {}
+    scopes: dict[str, Any] = {}
     if source_ids:
         scopes["source_ids"] = [str(source_id) for source_id in source_ids]
     if purposes:
         scopes["purposes"] = list(purposes)
+    if destination_ids:
+        scopes["destination_ids"] = [str(destination) for destination in destination_ids]
+    if carry_deliveries:
+        scopes["carry_deliveries"] = True
+    if max_delivery_rows is not None:
+        scopes["max_delivery_rows"] = max_delivery_rows
     api_token = ApiToken(
         workspace_id=workspace_id,
         kind=kind,

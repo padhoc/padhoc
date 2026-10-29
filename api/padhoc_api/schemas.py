@@ -74,6 +74,13 @@ class TokenCreate(Strict):
     purposes: list[str] | None = None
     destination_id: str | None = None
     expires_at: datetime | None = None
+    destination_ids: list[str] | None = Field(
+        default=None, description="Destinations an agent token may deliver to; empty means all"
+    )
+    carry_deliveries: bool = Field(
+        default=False, description="May redeem delivery grants and carry approved files itself"
+    )
+    max_delivery_rows: int | None = Field(default=None, ge=1)
 
 
 class PurposeCreate(Strict):
@@ -181,13 +188,34 @@ class DecisionBody(Strict):
     comment: str | None = None
 
 
+class DestinationProposal(Strict):
+    name: str = Field(min_length=1, max_length=200)
+    platform: Literal["meta", "google", "klaviyo", "activecampaign", "linkedin", "tiktok", "other"]
+    account: str = Field(min_length=1, max_length=200)
+    accepted_key_types: list[Literal["email", "phone", "id"]] | None = None
+    attribute_mapping: dict[str, str] | None = None
+    recipe: Literal["plain_csv", "meta_hashed_csv", "google_hashed_csv", "sha256_csv"] | None = None
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class GrantRedeem(Strict):
+    grant: str = Field(min_length=10, max_length=200)
+
+
+class DeliveryConfirm(Strict):
+    outcome: Literal["delivered", "failed"]
+    platform_ref: str | None = Field(default=None, max_length=200)
+    counts: dict[str, int] | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
 # --- admin --------------------------------------------------------------------------------------
 
 
 class DestinationCreate(Strict):
     name: str
     slug: str | None = None
-    type: Literal["brevo", "resend", "s3", "pull"]
+    type: Literal["brevo", "resend", "s3", "pull", "agent"]
     config: dict[str, Any] = Field(default_factory=dict)
     credentials: dict[str, Any] | None = None
     accepted_key_types: list[Literal["email", "phone", "id"]] | None = None

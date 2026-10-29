@@ -1,5 +1,7 @@
-"""Destinations: where snapshots may go. Only an admin configures them; an agent can only
-pick one by name. This is the main protection against exfiltration through prompt injection."""
+"""Destinations: where snapshots may go. Only an admin activates them; an agent can pick one by
+name or propose one that does nothing until then. This is the main protection against
+exfiltration through prompt injection. ``agent`` destinations name a platform and account that
+the agent delivers into with its own credentials (ADR 0009); Padhoc stores none for them."""
 
 from __future__ import annotations
 
@@ -12,11 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from padhoc_core import audit
+from padhoc_core import audit, renditions
 from padhoc_core.audit import Actor
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Destination, Snapshot, Workspace
-from padhoc_core.enums import DestinationType
+from padhoc_core.enums import DestinationState, DestinationType
 from padhoc_core.errors import Conflict, NotFound, ValidationFailed
 from padhoc_core.services.common import slugify, validate_slug
 
@@ -26,6 +28,8 @@ DEFAULT_ACCEPTED: dict[str, list[str]] = {
     DestinationType.S3: ["email", "phone", "id"],
     DestinationType.PULL: ["email", "phone", "id"],
 }
+PlatformName = Literal["meta", "google", "klaviyo", "activecampaign", "linkedin", "tiktok", "other"]
+RecipeName = Literal["plain_csv", "meta_hashed_csv", "google_hashed_csv", "sha256_csv"]
 
 
 class BrevoConfig(BaseModel):
@@ -76,6 +80,23 @@ class PullConfig(BaseModel):
     description: str = ""
 
 
+class AgentConfig(BaseModel):
+    """A platform account an agent delivers into with credentials that live in its runtime."""
+
+    model_config = ConfigDict(extra="forbid")
+    platform: PlatformName
+    account: str = Field(
+        min_length=1,
+        max_length=200,
+        description="Ad account, list or audience the agent delivers into",
+    )
+    recipe: RecipeName | None = Field(
+        default=None, description="Format of the file; defaults to the platform's own"
+    )
+    hash_header: str | None = Field(default=None, max_length=64)
+    notes: str = Field(default="", max_length=1000)
+
+
 class AutoApproveRule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     purpose: str
@@ -87,13 +108,21 @@ CONFIG_MODELS: dict[str, type[BaseModel]] = {
     DestinationType.RESEND: ResendConfig,
     DestinationType.S3: S3Config,
     DestinationType.PULL: PullConfig,
+    DestinationType.AGENT: AgentConfig,
 }
 CREDENTIAL_MODELS: dict[str, type[BaseModel] | None] = {
     DestinationType.BREVO: BrevoCredentials,
     DestinationType.RESEND: ResendCredentials,
     DestinationType.S3: S3Credentials,
     DestinationType.PULL: None,
+    DestinationType.AGENT: None,
 }
+
+
+def default_accepted(dest_type: str, config: dict[str, Any]) -> list[str]:
+    if dest_type == DestinationType.AGENT:
+        return list(renditions.PLATFORM_KEY_TYPES[str(config["platform"])])
+    return list(DEFAULT_ACCEPTED[DestinationType(dest_type)])
 
 
 def validate_config(dest_type: str, config: dict[str, Any]) -> dict[str, Any]:
@@ -208,7 +237,7 @@ async def create_destination(
         raise Conflict(f"destination {slug!r} exists")
     clean_config = validate_config(dest_type, config)
     clean_credentials = validate_credentials(dest_type, credentials)
-    accepted = accepted_key_types or DEFAULT_ACCEPTED[DestinationType(dest_type)]
+    accepted = accepted_key_types or default_accepted(dest_type, clean_config)
     destination = Destination(
         workspace_id=workspace.id,
         slug=slug,
@@ -293,8 +322,26 @@ def auto_approve_rule(
     return None
 
 
+def recipe_for(destination: Destination, snapshot: Snapshot) -> renditions.Recipe | None:
+    """How this destination renders this snapshot, or ``None`` when the Parquet files leave as-is."""
+    return renditions.recipe_for(
+        dest_type=destination.type,
+        config=destination.config or {},
+        attribute_mapping=dict(destination.attribute_mapping or {}),
+        key_column=snapshot.key_column,
+        key_type=snapshot.key_type,
+        columns=[str(c.get("name")) for c in (snapshot.schema or {}).get("columns", [])],
+    )
+
+
 def check_compatibility(destination: Destination, snapshot: Snapshot) -> None:
-    """Rejected before any approval: wrong key type or a mapping that names unknown columns."""
+    """Rejected before any approval: an inactive destination, a wrong key type, a mapping that
+    names unknown columns, or a recipe that cannot render this snapshot."""
+    if destination.state != DestinationState.ACTIVE:
+        raise ValidationFailed(
+            f"destination is {destination.state}; an admin must activate it first",
+            code="destination_not_active",
+        )
     if not destination.enabled:
         raise ValidationFailed("destination is disabled", code="destination_disabled")
     if snapshot.key_type not in (destination.accepted_key_types or []):
@@ -310,20 +357,34 @@ def check_compatibility(destination: Destination, snapshot: Snapshot) -> None:
             code="mapping_columns_missing",
             details={"missing": missing, "columns": sorted(c for c in columns if c)},
         )
+    recipe_for(destination, snapshot)
 
 
 def public_view(destination: Destination) -> dict[str, Any]:
-    """What an agent sees via ``list_destinations``: no credentials, no config internals."""
+    """What an agent sees via ``list_destinations``: no credentials, no config internals. For an
+    agent-carried destination it also sees the platform, account and recipe it delivers with."""
+    config = destination.config or {}
+    agent = destination.type == DestinationType.AGENT
     return {
         "id": str(destination.id),
         "slug": destination.slug,
         "name": destination.name,
         "type": destination.type,
+        "transport": "agent" if agent else "padhoc",
+        "state": destination.state,
         "accepted_key_types": destination.accepted_key_types,
         "requires_approval": not destination.auto_approve,
         "auto_approve": destination.auto_approve,
         "attribute_mapping": destination.attribute_mapping,
         "enabled": destination.enabled,
+        "agent": {
+            "platform": config.get("platform"),
+            "account": config.get("account"),
+            "recipe": config.get("recipe")
+            or renditions.PLATFORM_RECIPES.get(str(config.get("platform"))),
+        }
+        if agent
+        else None,
     }
 
 
@@ -332,6 +393,11 @@ def admin_view(destination: Destination) -> dict[str, Any]:
         **public_view(destination),
         "config": destination.config,
         "has_credentials": bool(destination.credentials_enc),
+        "proposed_by_token_id": str(destination.proposed_by_token_id)
+        if destination.proposed_by_token_id
+        else None,
+        "proposal_note": destination.proposal_note,
+        "activated_at": destination.activated_at.isoformat() if destination.activated_at else None,
         "created_at": destination.created_at.isoformat(),
     }
 
