@@ -144,7 +144,12 @@ async def create_snapshot(
         key_column=source.key_column,
         key_type=source.key_type,
         source_row_count=total,
-        schema={"columns": [{"name": name} for name in validated.output_columns]},
+        schema={
+            "columns": [
+                {"name": name, "sensitive": name in validated.sensitive_columns}
+                for name in validated.output_columns
+            ]
+        },
         warnings=list(validated.warnings),
         ttl_days=ttl,
         expires_at=now + timedelta(days=ttl),

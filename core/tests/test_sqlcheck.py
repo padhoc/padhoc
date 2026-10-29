@@ -142,3 +142,105 @@ def test_rejection_carries_hints(catalog: Catalog, asof: datetime) -> None:
     problem = excinfo.value.details["problems"][0]
     assert problem["hint"] == "add email to the SELECT list"
     assert excinfo.value.status == 422 and excinfo.value.code == "query_rejected"
+
+
+# --- sensitive columns: a count must not answer a question about one person -----------------
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT email FROM marketing_contacts WHERE email = 'someone@example.org'",
+        "SELECT email FROM marketing_contacts WHERE email = 'someone@example.org' AND internal_score > 0.7",
+        "SELECT email FROM marketing_contacts WHERE email LIKE 'a%'",
+        "SELECT email FROM marketing_contacts WHERE email IN ('a@example.org', 'b@example.org')",
+        "SELECT email FROM marketing_contacts WHERE email BETWEEN 'a' AND 'b'",
+        "SELECT email FROM marketing_contacts WHERE lower(email) = lower('A@example.org')",
+        "SELECT email FROM marketing_contacts WHERE starts_with(email, 'a')",
+        "SELECT email FROM marketing_contacts WHERE length(first_name) = 3",
+        "SELECT email FROM marketing_contacts WHERE email = ANY(ARRAY['a@example.org'])",
+        "SELECT email, CASE WHEN email = 'a@example.org' THEN country END AS c FROM marketing_contacts",
+        "SELECT email FROM marketing_contacts ORDER BY email = 'a@example.org' DESC LIMIT 1",
+        "WITH x AS (SELECT email AS e FROM marketing_contacts) SELECT e AS email FROM x WHERE e = 'a@example.org'",
+        "WITH x AS (SELECT left(email, 3) AS p, email FROM marketing_contacts) SELECT email FROM x WHERE p = 'abc'",
+        "SELECT m.email FROM marketing_contacts m WHERE m.email IN (SELECT 'a@example.org' FROM fan_orders)",
+        "SELECT m.email FROM marketing_contacts m WHERE EXISTS (SELECT 1 FROM marketing_contacts n WHERE n.email = 'a@example.org')",
+        "SELECT email FROM marketing_contacts GROUP BY email HAVING max(email) > 'm'",
+    ],
+)
+def test_sensitive_columns_are_not_compared_with_values(
+    catalog: Catalog, asof: datetime, sql: str
+) -> None:
+    assert "sensitive_filter" in codes(catalog, asof, sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH x AS (SELECT 'a@example.org' AS email FROM fan_orders) SELECT m.email FROM marketing_contacts m JOIN x ON m.email = x.email",
+        "SELECT 'a@example.org' AS email FROM marketing_contacts",
+        "SELECT country AS email FROM marketing_contacts",
+    ],
+)
+def test_sensitive_columns_come_from_the_data(catalog: Catalog, asof: datetime, sql: str) -> None:
+    assert "sensitive_origin" in codes(catalog, asof, sql)
+
+
+def test_values_lists_are_rejected(catalog: Catalog, asof: datetime) -> None:
+    sql = "SELECT m.email FROM marketing_contacts m JOIN (VALUES ('a@example.org')) AS v(email) ON m.email = v.email"
+    assert "forbidden_clause" in codes(catalog, asof, sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT email FROM marketing_contacts WHERE email IS NOT NULL AND first_name IS NULL",
+        "SELECT m.email FROM marketing_contacts m JOIN marketing_contacts n ON lower(m.email) = lower(n.email)",
+        "SELECT email FROM marketing_contacts WHERE email IN (SELECT email FROM marketing_contacts WHERE country = 'NL')",
+        "SELECT email, count(DISTINCT first_name) AS names FROM marketing_contacts GROUP BY email HAVING count(DISTINCT first_name) > 1",
+        "WITH n AS (SELECT fan_id, count(DISTINCT email) AS c FROM marketing_contacts GROUP BY fan_id) SELECT m.email FROM marketing_contacts m JOIN n ON n.fan_id = m.fan_id WHERE n.c > 1",
+        "SELECT email, upper(first_name) AS fn FROM marketing_contacts ORDER BY email",
+        "SELECT email FROM marketing_contacts WHERE fan_id = 12 AND internal_score > 0.7",
+    ],
+)
+def test_sensitive_columns_may_be_compared_with_data(
+    catalog: Catalog, asof: datetime, sql: str
+) -> None:
+    check(catalog, asof, sql, purpose="marketing")
+
+
+def test_derived_sensitive_outputs_are_reported(catalog: Catalog, asof: datetime) -> None:
+    result = check(
+        catalog, asof, "SELECT email, upper(first_name) AS fn, country FROM marketing_contacts"
+    )
+    assert result.sensitive_columns == ["email", "fn"]
+
+
+def test_segments_written_by_admins_may_filter_on_pii(asof: datetime) -> None:
+    catalog = Catalog.model_validate(
+        {
+            "datasets": [
+                {
+                    "name": "contacts",
+                    "purposes": ["marketing"],
+                    "columns": [{"name": "email", "pii": True}],
+                }
+            ],
+            "segments": [{"slug": "club_staff", "definition": "email LIKE '%@club.example'"}],
+        }
+    )
+    result = check(catalog, asof, "SELECT email FROM contacts WHERE NOT {{segment:club_staff}}")
+    assert "LIKE '%@club.example'" in result.resolved
+
+
+def test_id_keys_are_not_sensitive_unless_marked(catalog: Catalog, asof: datetime) -> None:
+    result = validate_query(
+        "SELECT fan_id FROM marketing_contacts WHERE fan_id IN (1, 2, 3)",
+        catalog=catalog,
+        views_schema="padhoc",
+        purpose="marketing",
+        key_column="fan_id",
+        key_type="id",
+        asof=asof,
+    )
+    assert result.sensitive_columns == []

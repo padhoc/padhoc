@@ -2,8 +2,8 @@
 
 Counts, distributions of low-cardinality columns, five masked examples, warnings and, for a
 child snapshot, the difference with its parent. Below the workspace's k-anonymity threshold
-the report carries counts only, so a query that isolates one person reveals nothing beyond
-"one row".
+the report carries counts only, and a preview not even those: it says the list is smaller than
+the threshold. Columns computed from PII (``upper(first_name) AS fn``) are masked like PII.
 """
 
 from __future__ import annotations
@@ -27,8 +27,11 @@ class ColumnPolicy:
     enumerated: bool = False
 
 
-def column_policies(catalog: Catalog | None, columns: list[str]) -> dict[str, ColumnPolicy]:
-    policies = {name: ColumnPolicy() for name in columns}
+def column_policies(
+    catalog: Catalog | None, columns: list[str], sensitive: list[str] | None = None
+) -> dict[str, ColumnPolicy]:
+    """``sensitive`` names output columns the validator traced back to PII (any alias)."""
+    policies = {name: ColumnPolicy(pii=name in (sensitive or [])) for name in columns}
     if catalog is None:
         return policies
     for dataset in catalog.datasets:
@@ -105,7 +108,10 @@ class ReportBuilder:
         based_on_sample: bool = False,
         sample_rows: int | None = None,
         diff: dict[str, Any] | None = None,
+        withhold_counts: bool = False,
     ) -> dict[str, Any]:
+        """``withhold_counts`` (previews) replaces counts below the threshold with a bound, so
+        the cheapest query cannot be used to test whether a handful of people exist."""
         suppressed = total_rows < self.k_anonymity
         report: dict[str, Any] = {
             "rows": {
@@ -124,6 +130,15 @@ class ReportBuilder:
             report["sample_rows"] = sample_rows
         if diff is not None:
             report["diff"] = diff
+        if suppressed and withhold_counts and total_rows > 0:
+            report["rows"] = {
+                "count": None,
+                "fewer_than": self.k_anonymity,
+                "source_rows": None,
+                "invalid": None,
+                "duplicates": None,
+                "invalid_reasons": {},
+            }
         if suppressed:
             report["suppressed_reason"] = (
                 f"fewer than {self.k_anonymity} rows: distributions and examples are withheld"

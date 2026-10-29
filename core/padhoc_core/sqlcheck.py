@@ -10,6 +10,8 @@ The agent writes ordinary SQL. The rules live around it, not in a custom languag
    parameter all become one literal that Padhoc fills in and records, so the query can be
    replayed exactly.
 6. ``{{segment:slug}}`` macros expand server-side from the catalog.
+7. Sensitive columns (PII, and e-mail or phone keys) are not compared with values the agent
+   chose, so a count cannot answer a question about one person (``sqlsensitive``).
 
 The validator returns a rewritten, fully-qualified query and the datasets and output columns
 it uses. Anything it does not understand is rejected with a readable explanation.
@@ -28,9 +30,13 @@ from sqlglot.errors import ParseError
 
 from padhoc_core.catalog.schema import Catalog, Dataset
 from padhoc_core.errors import QueryRejected
+from padhoc_core.sqlsensitive import check_sensitive
 
 DIALECT = "postgres"
 SEGMENT_RE = re.compile(r"\{\{\s*segment\s*:\s*([A-Za-z0-9_]+)\s*\}\}")
+SEGMENT_PLACEHOLDER = "__padhoc_segment_{}"
+# Key types whose values identify a person outside the database.
+SENSITIVE_KEY_TYPES = frozenset({"email", "phone"})
 
 # Functions that make a query non-reproducible or reach outside the data.
 FORBIDDEN_FUNCTIONS = frozenset(
@@ -98,6 +104,7 @@ FORBIDDEN_NODE_TYPES: tuple[type[exp.Expression], ...] = (
     exp.Rollback,
     exp.Set,
     exp.Copy,
+    exp.Values,
 )
 
 
@@ -110,6 +117,7 @@ class ValidatedQuery:
     asof: datetime
     segments_used: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    sensitive_columns: list[str] = field(default_factory=list)
 
     @property
     def sha256(self) -> str:
@@ -136,6 +144,7 @@ class _Checker:
         self.warnings: list[str] = []
         self.datasets_used: set[str] = set()
         self.segments_used: list[str] = []
+        self.segment_trees: dict[str, exp.Expr] = {}
 
     # -- helpers -------------------------------------------------------------------------------
 
@@ -143,6 +152,9 @@ class _Checker:
         self.problems.append(_Problem(code, message, hint))
 
     def expand_segments(self, sql: str) -> str:
+        """Replace each macro with a placeholder column; ``insert_segments`` puts the parsed
+        definitions in after the agent's own SQL has been checked for sensitive columns."""
+
         def replace(match: re.Match[str]) -> str:
             slug = match.group(1)
             segment = self.catalog.segment(slug)
@@ -154,13 +166,28 @@ class _Checker:
                     f"known segments: {known}",
                 )
                 return "TRUE"
+            if SEGMENT_RE.search(segment.definition):
+                self.fail("nested_segment", "segments may not reference other segments")
+                return "TRUE"
+            try:
+                definition = sqlglot.parse_one(segment.definition, read=DIALECT)
+            except ParseError as exc:
+                self.fail("parse_error", f"segment {slug!r} could not be parsed: {exc}")
+                return "TRUE"
+            placeholder = SEGMENT_PLACEHOLDER.format(len(self.segment_trees))
+            self.segment_trees[placeholder] = definition
             self.segments_used.append(slug)
-            return f"({segment.definition})"
+            return placeholder
 
-        expanded = SEGMENT_RE.sub(replace, sql)
-        if SEGMENT_RE.search(expanded):
-            self.fail("nested_segment", "segments may not reference other segments")
-        return expanded
+        return SEGMENT_RE.sub(replace, sql)
+
+    def insert_segments(self, tree: exp.Expression) -> exp.Expression:
+        def transform(node: exp.Expression) -> exp.Expression:
+            if isinstance(node, exp.Column) and not node.table and node.name in self.segment_trees:
+                return exp.Paren(this=self.segment_trees[node.name].copy())
+            return node
+
+        return tree.transform(transform)
 
     def asof_literal(self, *, as_date: bool = False) -> exp.Expression:
         literal = exp.Literal.string(self.asof.isoformat())
@@ -417,8 +444,13 @@ def validate_query(
     purpose: str,
     key_column: str,
     asof: datetime,
+    key_type: str | None = None,
 ) -> ValidatedQuery:
-    """Validate and rewrite ``sql``. Raises ``QueryRejected`` listing every problem found."""
+    """Validate and rewrite ``sql``. Raises ``QueryRejected`` listing every problem found.
+
+    ``key_type`` decides whether the key column is sensitive: e-mail and phone keys always are
+    (also when ``None``); an ``id`` key only when the catalog marks it as PII.
+    """
     checker = _Checker(
         catalog, views_schema=views_schema, purpose=purpose, key_column=key_column, asof=asof
     )
@@ -427,16 +459,24 @@ def validate_query(
             "query is empty", details={"problems": [{"code": "empty", "message": "query is empty"}]}
         )
     expanded = checker.expand_segments(sql.strip().rstrip(";"))
-    tree = checker.parse(expanded)
-    if tree is None or checker.problems:
+    parsed = checker.parse(expanded)
+    if parsed is None or checker.problems:
         _raise(checker)
-    assert tree is not None
+    assert parsed is not None
+    agent_sql = parsed.copy()
+    tree = checker.insert_segments(parsed)
+    assert isinstance(tree, exp.Select)
     checker.check_forbidden(tree)
     rewritten = checker.rewrite_time(tree)
     assert isinstance(rewritten, exp.Select)
     tree = rewritten
     checker.check_tables(tree)
     outputs = checker.check_scope_outputs(tree, True)
+    if checker.problems:
+        _raise(checker)
+    sensitive = check_sensitive(agent_sql, sensitive_names(catalog, key_column, key_type))
+    for code, message, hint in sensitive.problems:
+        checker.fail(code, message, hint)
     if checker.problems:
         _raise(checker)
     return ValidatedQuery(
@@ -447,7 +487,17 @@ def validate_query(
         asof=asof,
         segments_used=checker.segments_used,
         warnings=checker.warnings,
+        sensitive_columns=[name for name in outputs if name in sensitive.names],
     )
+
+
+def sensitive_names(catalog: Catalog, key_column: str, key_type: str | None) -> set[str]:
+    names = {
+        column.name for dataset in catalog.datasets for column in dataset.columns if column.pii
+    }
+    if key_type is None or key_type in SENSITIVE_KEY_TYPES:
+        names.add(key_column)
+    return names
 
 
 def _raise(checker: _Checker) -> None:

@@ -61,6 +61,7 @@ async def prepare(
         views_schema=template.views_schema,
         purpose=purpose,
         key_column=source.key_column,
+        key_type=source.key_type,
         asof=asof or datetime.now(UTC),
     )
     return PreparedQuery(
@@ -126,7 +127,7 @@ async def preview(
         columns=names,
         key_column=source.key_column,
         key_type=source.key_type,
-        policies=column_policies(prepared.catalog, names),
+        policies=column_policies(prepared.catalog, names, validated.sensitive_columns),
         k_anonymity=policy.k_anonymity,
     )
     processor = RowProcessor(
@@ -140,12 +141,15 @@ async def preview(
     for row in rows:
         processor.process(row)
     based_on_sample = total > len(rows)
-    warnings = list(validated.warnings) + standard_warnings(
-        total_rows=processor.valid_rows,
-        invalid_rows=processor.invalid_rows,
-        duplicate_rows=processor.duplicate_rows,
-        source_rows=processor.source_rows,
-    )
+    withheld = 0 < total < policy.k_anonymity
+    warnings = list(validated.warnings)
+    if not withheld:  # the standard warnings quote counts
+        warnings += standard_warnings(
+            total_rows=processor.valid_rows,
+            invalid_rows=processor.invalid_rows,
+            duplicate_rows=processor.duplicate_rows,
+            source_rows=processor.source_rows,
+        )
     built = report.build(
         total_rows=processor.valid_rows if not based_on_sample else total,
         invalid_rows=processor.invalid_rows,
@@ -154,6 +158,7 @@ async def preview(
         warnings=warnings,
         based_on_sample=based_on_sample,
         sample_rows=len(rows),
+        withhold_counts=True,
     )
     return {
         "ok": True,
@@ -169,7 +174,8 @@ async def preview(
             ],
             "asof": validated.asof.isoformat(),
         },
-        "estimated_rows": total,
+        "estimated_rows": None if withheld else total,
+        **({"estimated_rows_fewer_than": policy.k_anonymity} if withheld else {}),
         "max_rows": source.max_rows,
         "report": built,
     }

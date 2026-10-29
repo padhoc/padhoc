@@ -109,7 +109,9 @@ The guarantees are in the system, not in instructions to the agent:
   recorded `:asof`), segments as `{{segment:name}}` macros. Rejections explain what to fix.
 - **No rows in the model, ever.** Reports carry counts, distributions of low-cardinality
   columns, five masked examples (`j***@example.org`) and warnings; below a k-anonymity
-  threshold (default 100 rows) only the count. When an agent carries a delivery itself, it
+  threshold (default 100 rows) only the count, and a preview only that the list is smaller.
+  An agent cannot compare an address or another PII column with a value it chose, so a count
+  never answers a question about one person. When an agent carries a delivery itself, it
   redeems a single-use grant in its sandbox, so the file never passes through the model
   ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md)).
 - **Only destinations an admin activated.** A destination is a platform and account on an

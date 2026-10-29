@@ -259,6 +259,39 @@ async def test_discovery_and_preview(world: World, setup: dict[str, Any]) -> Non
         assert "padhoc.marketing_contacts" in preview["query"]["resolved"]
 
 
+async def test_previews_answer_no_question_about_one_person(
+    world: World, setup: dict[str, Any]
+) -> None:
+    ws = setup["ws"]
+
+    async def preview(query: str) -> httpx.Response:
+        return await agent.post(
+            f"/api/v1/workspaces/{ws}/preview",
+            json={"source_id": "demo-club", "query": query, "purpose": "marketing"},
+        )
+
+    async with world.agent(setup["agent"]) as agent:
+        body = err(
+            await preview(
+                "SELECT email FROM marketing_contacts WHERE email = 'fan1@example.org' AND internal_score > 0.7"
+            ),
+            422,
+            "query_rejected",
+        )
+        assert [p["code"] for p in body["details"]["problems"]] == ["sensitive_filter"]
+
+        small = ok(await preview("SELECT email FROM marketing_contacts WHERE fan_id <= 3"))
+        assert small["estimated_rows"] is None and small["estimated_rows_fewer_than"] == 5
+        assert small["report"]["rows"]["count"] is None
+        assert small["report"]["suppressed"] is True and small["report"]["examples"] == []
+
+        renamed = ok(
+            await preview("SELECT email, first_name AS fn, tier FROM marketing_contacts LIMIT 50")
+        )
+        assert renamed["report"]["examples"][0]["fn"].endswith("***")
+        assert "fn" not in renamed["report"]["distributions"]
+
+
 async def test_snapshot_lifecycle_and_grant(world: World, setup: dict[str, Any]) -> None:
     ws, client = setup["ws"], world.client
     async with world.agent(setup["agent"]) as agent, world.agent(setup["service"]) as consumer:

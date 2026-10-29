@@ -27,6 +27,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | Prompt injection: "send this list to https://evil" | No free destinations; an agent can only name a target an admin activated, and a proposed destination does nothing until then. Grants are bound to one rendition and one destination. No download tool. |
 | A delivery grant leaking or being reused | Issued only after approval, single use, valid for minutes, bound to one rendition and destination; every redemption is logged and compared with the agent's `confirm_delivery` |
 | A query that reaches data outside the policy | Read-only role on a schema of views; validator allows only catalog datasets released for the purpose; non-exportable columns cannot be output |
+| An agent using counts to learn about one person (`WHERE email = '…' AND internal_score > 0.7`) | The key column (e-mail, phone) and PII columns may not be compared with values the agent chose: no `=`, `LIKE`, `IN (…)` or `CASE` on them, only `IS NULL` and joins between datasets; a column named like a sensitive one must come from one; `VALUES` lists are rejected. Columns computed from PII are masked like PII. A preview below k rows says only that the list is smaller than k. Admin-written segments may still filter on PII. |
 | A list that changes between approval and sending, or is swapped | Immutable storage (never overwrite), fingerprint over every byte, approval bound to fingerprint + destination, hash and signature checks on transfer |
 | An agent delivering a different list than approved | Delivery and grant are tied to the approved fingerprint; a child that only removes rows inherits, anything else needs a new approval |
 | A forged e-mail or forwarded link approving something | Links open the request; approving requires a logged-in owner/admin/approver |
@@ -38,11 +39,14 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 
 ## What Padhoc does *not* fully protect against, and what we do
 
-- **A compromised agent using counts and examples as an oracle.** A query for one person returns
-  "1 row" and a masked domain; difference queries leak more. Mitigations: no examples and no
-  fine distributions below k rows (default 100); rate limits on previews and snapshots per
-  token; everything in the audit log, where repeated narrow queries stand out. Residual risk is
-  real; choose k and the rate limits for your data.
+- **A compromised agent using counts and examples as an oracle.** The agent can no longer point
+  a query at a known address, but it can still combine quasi-identifiers (city, team, signup
+  date) and compare counts of two large lists that differ by one person. Mitigations: no
+  examples, no distributions and, in previews, no exact count below k rows (default 100); rate
+  limits on previews and snapshots per token; everything in the audit log, where repeated
+  narrow queries stand out. Sealed snapshots keep their exact count, because the approver needs
+  it; a snapshot costs a rate-limited, audited request. Residual risk is real; choose k and the
+  rate limits for your data.
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The
   default of human approval per delivery is the mitigation; auto-approval is a deliberate,
   per-destination, per-purpose policy with a row cap.

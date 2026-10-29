@@ -75,5 +75,8 @@ humans.
 ```
 
 `suppressed: true` means the result was below the workspace's k-anonymity threshold: you get
-the count and nothing else. Pass `parent_id` when refining an earlier snapshot so the approver
+the count and nothing else, and a preview gives `estimated_rows_fewer_than` instead of the
+count. The key column (for e-mail and phone keys) and PII columns cannot be compared with a
+value you chose (`sensitive_filter`): filter on other columns or on catalog segments; `IS NULL`
+and joins between datasets work. Pass `parent_id` when refining an earlier snapshot so the approver
 sees "12,431 added, 3 removed" instead of a bare number.

@@ -158,6 +158,7 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
         ttl_days=snapshot.ttl_days,
         expires_at=snapshot.expires_at,
         warnings=list(snapshot.warnings or []),
+        sensitive_columns=_sensitive_columns(snapshot),
         k_anonymity=policy.k_anonymity,
         chunk_rows=settings.export_chunk_rows,
         part_rows=settings.export_part_rows,
@@ -216,7 +217,16 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
     )
 
 
+def _sensitive_columns(snapshot: Snapshot) -> list[str]:
+    return [
+        str(column["name"])
+        for column in (snapshot.schema or {}).get("columns", [])
+        if column.get("sensitive")
+    ]
+
+
 def _apply_seal_result(snapshot: Snapshot, result: SealResult) -> None:
+    sensitive = set(_sensitive_columns(snapshot))
     snapshot.status = SnapshotStatus.SEALED
     snapshot.executed_at = result.executed_at
     snapshot.sealed_at = result.sealed_at
@@ -224,7 +234,11 @@ def _apply_seal_result(snapshot: Snapshot, result: SealResult) -> None:
     snapshot.source_row_count = result.source_rows
     snapshot.invalid_count = result.invalid_rows
     snapshot.duplicate_count = result.duplicate_rows
-    snapshot.schema = {"columns": result.columns}
+    snapshot.schema = {
+        "columns": [
+            {**column, "sensitive": column.get("name") in sensitive} for column in result.columns
+        ]
+    }
     snapshot.files = result.files
     snapshot.membership = result.membership
     snapshot.manifest = result.manifest
@@ -370,6 +384,7 @@ async def derive_snapshot(
         ttl_days=parent.ttl_days,
         expires_at=parent.expires_at,
         warnings=list(parent.warnings or []),
+        sensitive_columns=_sensitive_columns(parent_snapshot),
         k_anonymity=policy.k_anonymity,
         chunk_rows=settings.export_chunk_rows,
         part_rows=settings.export_part_rows,

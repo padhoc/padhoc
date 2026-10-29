@@ -62,6 +62,7 @@ class SealInput:
     ttl_days: int
     expires_at: datetime
     warnings: list[str] = field(default_factory=list)
+    sensitive_columns: list[str] = field(default_factory=list)
     k_anonymity: int = 100
     chunk_rows: int = 50_000
     part_rows: int = 250_000
@@ -181,7 +182,7 @@ def seal(
         columns=names,
         key_column=spec.key_column,
         key_type=spec.key_type,
-        policies=column_policies(spec.catalog, names),
+        policies=column_policies(spec.catalog, names, spec.sensitive_columns),
         k_anonymity=spec.k_anonymity,
     )
     processor = RowProcessor(
