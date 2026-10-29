@@ -25,7 +25,7 @@ export function WorkspaceSwitcher({ workspaceId }: { workspaceId: string }) {
           type="button"
           className="group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors duration-150 hover:bg-foreground/[0.05] focus-visible:ring-4 focus-visible:ring-foreground/10 data-[state=open]:bg-foreground/[0.05]"
         >
-          <Logo size={26} />
+          <Logo size={22} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13.5px] font-semibold leading-tight">
               {current?.name ?? "Padhoc"}

@@ -22,7 +22,7 @@ export function Topbar({
         <Menu />
       </Button>
       <Link to={`/w/${workspaceId}/inbox`} className="flex min-w-0 items-center gap-2">
-        <Logo size={22} />
+        <Logo size={18} />
         <span className="truncate text-sm font-semibold">{current?.name ?? "Padhoc"}</span>
       </Link>
       <div className="flex-1" />

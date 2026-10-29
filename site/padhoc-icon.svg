@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Padhoc">
+  <rect width="32" height="32" rx="7" fill="#111111"/>
+  <g transform="translate(4 8) scale(0.1951)" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="miter">
+    <path d="M48 77H82A36 36 0 0 0 82 5H5V82"/>
+    <path d="M29 82V29H82A12 12 0 0 1 82 53H48"/>
+  </g>
+</svg>
