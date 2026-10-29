@@ -13,7 +13,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core import audit
+from padhoc_core.adapters.base import SourceAdapter
 from padhoc_core.adapters.postgres import PostgresAdapter, PostgresConnection
+from padhoc_core.adapters.trino import TrinoAdapter, TrinoConnection
 from padhoc_core.audit import Actor
 from padhoc_core.catalog.schema import Catalog, catalog_from_yaml
 from padhoc_core.crypto import WorkspaceKeyring
@@ -281,14 +283,43 @@ async def get_source(
     return source
 
 
+Connection = PostgresConnection | TrinoConnection
+
+
+def parse_connection(data: dict[str, Any]) -> Connection:
+    """Connection settings from the API: ``type`` picks PostgreSQL (default) or Trino."""
+    fields = {key: value for key, value in data.items() if value is not None}
+    kind = fields.pop("type", "postgres")
+    try:
+        if kind == "trino":
+            for unused in ("dbname", "sslmode", "options"):
+                fields.pop(unused, None)
+            return TrinoConnection.model_validate(fields)
+        if kind != "postgres":
+            raise ValidationFailed(f"unsupported source type {kind!r}; supported: postgres, trino")
+        for unused in ("catalog", "http_scheme", "verify_tls"):
+            fields.pop(unused, None)
+        if not fields.get("dbname"):
+            raise ValidationFailed("a PostgreSQL connection needs dbname")
+        return PostgresConnection.model_validate(fields)
+    except ValidationError as exc:
+        raise ValidationFailed(f"invalid connection: {exc.errors()[0]['msg']}") from exc
+
+
+def source_type(connection: Connection) -> str:
+    return "trino" if isinstance(connection, TrinoConnection) else "postgres"
+
+
 def encrypt_connection(
-    keyring: WorkspaceKeyring, source_id: uuid.UUID, connection: PostgresConnection
+    keyring: WorkspaceKeyring, source_id: uuid.UUID, connection: Connection
 ) -> str:
     return keyring.encrypt_secret(connection.model_dump_json(), f"source:{source_id}")
 
 
-def decrypt_connection(keyring: WorkspaceKeyring, source: Source) -> PostgresConnection:
+def decrypt_connection(keyring: WorkspaceKeyring, source: Source) -> Connection:
     raw = keyring.decrypt_secret(source.connection_enc, f"source:{source.id}")
+    if source.type == "trino":
+        return TrinoConnection.model_validate_json(raw)
     return PostgresConnection.model_validate_json(raw)
 
 
@@ -300,7 +331,7 @@ async def create_source(
     template: SourceTemplate,
     name: str,
     slug: str | None,
-    connection: PostgresConnection,
+    connection: Connection,
     key_column: str,
     key_type: str,
     default_country: str | None,
@@ -324,7 +355,7 @@ async def create_source(
         template_id=template.id,
         slug=slug,
         name=name.strip(),
-        type="postgres",
+        type=source_type(connection),
         connection_enc="",
         connection_meta=connection.public_meta(),
         key_column=key_column,
@@ -348,6 +379,7 @@ async def create_source(
             "slug": slug,
             "template": template.slug,
             "key_type": key_type,
+            "type": source.type,
             "host": connection.host,
         },
     )
@@ -360,7 +392,7 @@ async def update_source(
     keyring: WorkspaceKeyring,
     *,
     name: str | None,
-    connection: PostgresConnection | None,
+    connection: Connection | None,
     key_column: str | None,
     key_type: str | None,
     default_country: str | None,
@@ -375,6 +407,8 @@ async def update_source(
         source.name = name.strip()
         changes["name"] = source.name
     if connection is not None:
+        if source_type(connection) != source.type:
+            raise ValidationFailed("a source keeps its type; add a new source instead")
         if not connection.password:
             # An empty password on update means "keep the stored one": the console never has it.
             connection = connection.model_copy(
@@ -418,13 +452,16 @@ async def update_source(
     return source
 
 
-def adapter_for(keyring: WorkspaceKeyring, source: Source) -> PostgresAdapter:
-    if source.type != "postgres":
+def adapter_for(keyring: WorkspaceKeyring, source: Source) -> SourceAdapter:
+    if source.type not in ("postgres", "trino"):
         raise ValidationFailed(f"unsupported source type {source.type!r}")
-    return PostgresAdapter(
-        connection=decrypt_connection(keyring, source),
-        statement_timeout_ms=source.statement_timeout_ms,
-    )
+    return _adapter(decrypt_connection(keyring, source), source.statement_timeout_ms)
+
+
+def _adapter(connection: Connection, statement_timeout_ms: int) -> SourceAdapter:
+    if isinstance(connection, TrinoConnection):
+        return TrinoAdapter(connection=connection, statement_timeout_ms=statement_timeout_ms)
+    return PostgresAdapter(connection=connection, statement_timeout_ms=statement_timeout_ms)
 
 
 async def test_source(keyring: WorkspaceKeyring, source: Source) -> dict[str, Any]:
@@ -432,11 +469,8 @@ async def test_source(keyring: WorkspaceKeyring, source: Source) -> dict[str, An
     return await asyncio.to_thread(adapter.test)
 
 
-async def test_connection(
-    connection: PostgresConnection, statement_timeout_ms: int
-) -> dict[str, Any]:
-    adapter = PostgresAdapter(connection=connection, statement_timeout_ms=statement_timeout_ms)
-    return await asyncio.to_thread(adapter.test)
+async def test_connection(connection: Connection, statement_timeout_ms: int) -> dict[str, Any]:
+    return await asyncio.to_thread(_adapter(connection, statement_timeout_ms).test)
 
 
 async def introspect_source(

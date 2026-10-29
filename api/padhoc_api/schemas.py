@@ -122,13 +122,19 @@ class CatalogDraftUpdate(Strict):
 
 
 class ConnectionBody(Strict):
+    type: Literal["postgres", "trino"] = "postgres"
     host: str
     port: int = 5432
-    dbname: str
+    dbname: str | None = Field(default=None, description="PostgreSQL only")
     user: str
     password: str = ""
-    sslmode: str = "prefer"
-    options: dict[str, str] = Field(default_factory=dict)
+    sslmode: str | None = Field(default=None, description="PostgreSQL only")
+    options: dict[str, str] | None = Field(default=None, description="PostgreSQL only")
+    catalog: str | None = Field(
+        default=None, description="Trino only: the catalog that holds the views"
+    )
+    http_scheme: Literal["http", "https"] | None = Field(default=None, description="Trino only")
+    verify_tls: bool | None = Field(default=None, description="Trino only")
 
 
 class SourceCreate(Strict):

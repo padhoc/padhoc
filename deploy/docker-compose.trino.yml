@@ -1,0 +1,15 @@
+# A Trino with one lakehouse catalog and a read-only user "padhoc" that sees only the views
+# schema, for trying and testing the Trino adapter (ADR 0012):
+#   docker compose -f deploy/docker-compose.trino.yml up -d
+#   PADHOC_TEST_TRINO=localhost:18080 uv run pytest core/tests/test_trino.py
+# Users are taken from the X-Trino-User header (no password over plain HTTP): "admin" creates
+# the raw tables and the views, "padhoc" is what a Padhoc source connects as.
+services:
+  trino:
+    image: trinodb/trino:476
+    ports:
+      - "18080:8080"
+    volumes:
+      - ./trino-dev/catalog/lakehouse.properties:/etc/trino/catalog/lakehouse.properties:ro
+      - ./trino-dev/access-control.properties:/etc/trino/access-control.properties:ro
+      - ./trino-dev/rules.json:/etc/trino/rules.json:ro

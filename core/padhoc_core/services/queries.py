@@ -20,7 +20,7 @@ from padhoc_core.rows import RowProcessor, sha256_digest
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services import workspaces as workspaces_service
 from padhoc_core.services.common import Principal, WorkspacePolicy
-from padhoc_core.sqlcheck import ValidatedQuery, validate_query
+from padhoc_core.sqlcheck import DIALECTS, ValidatedQuery, validate_query
 
 
 @dataclass(slots=True)
@@ -63,6 +63,7 @@ async def prepare(
         key_column=source.key_column,
         key_type=source.key_type,
         asof=asof or datetime.now(UTC),
+        dialect=DIALECTS.get(source.type, "postgres"),
     )
     return PreparedQuery(
         validated=validated, catalog=catalog, catalog_version=version, template=template

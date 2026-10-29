@@ -46,6 +46,28 @@ def arrow_type_name(db_type: str) -> str:
     return _ARROW_NAMES.get(base, "string")
 
 
+_TRINO_ARROW_NAMES: dict[str, str] = {
+    "tinyint": "int64",
+    "smallint": "int64",
+    "integer": "int64",
+    "bigint": "int64",
+    "real": "float64",
+    "double": "float64",
+    "boolean": "bool",
+    "date": "date32",
+}
+
+
+def trino_arrow_type_name(db_type: str) -> str:
+    """Trino type names carry parameters: ``varchar(255)``, ``timestamp(3) with time zone``,
+    ``decimal(10,2)``, ``array(varchar)``. Decimals, arrays, maps and rows become strings."""
+    text = db_type.lower().strip()
+    base = text.split("(", maxsplit=1)[0].strip()
+    if base == "timestamp":
+        return "timestamp[us, tz=UTC]" if "with time zone" in text else "timestamp[us]"
+    return _TRINO_ARROW_NAMES.get(base, "string")
+
+
 def arrow_type(name: str) -> pa.DataType:
     match name:
         case "int64":

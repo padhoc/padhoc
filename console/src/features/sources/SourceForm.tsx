@@ -22,6 +22,9 @@ export interface SourceFormValues {
   name: string;
   slug: string;
   template_id: string;
+  kind: "postgres" | "trino";
+  catalog: string;
+  http_scheme: "http" | "https";
   host: string;
   port: string;
   dbname: string;
@@ -41,6 +44,9 @@ export function emptySourceForm(): SourceFormValues {
     name: "",
     slug: "",
     template_id: "",
+    kind: "postgres",
+    catalog: "",
+    http_scheme: "https",
     host: "",
     port: "5432",
     dbname: "",
@@ -61,9 +67,12 @@ export function sourceToForm(source: Source): SourceFormValues {
     name: source.name,
     slug: source.slug,
     template_id: source.template_id,
+    kind: source.type === "trino" ? "trino" : "postgres",
+    catalog: source.connection.catalog ?? "",
+    http_scheme: source.connection.http_scheme ?? "https",
     host: source.connection.host,
     port: String(source.connection.port),
-    dbname: source.connection.dbname,
+    dbname: source.connection.dbname ?? "",
     user: source.connection.user,
     password: "",
     sslmode: source.connection.sslmode ?? "prefer",
@@ -77,7 +86,19 @@ export function sourceToForm(source: Source): SourceFormValues {
 }
 
 export function connectionFromForm(v: SourceFormValues): ConnectionBody {
+  if (v.kind === "trino") {
+    return {
+      type: "trino",
+      host: v.host.trim(),
+      port: Number(v.port) || 443,
+      user: v.user.trim(),
+      password: v.password,
+      catalog: v.catalog.trim(),
+      http_scheme: v.http_scheme,
+    };
+  }
   return {
+    type: "postgres",
     host: v.host.trim(),
     port: Number(v.port) || 5432,
     dbname: v.dbname.trim(),
@@ -230,11 +251,31 @@ export function SourceFormFields({
           <CardTitle>Connection</CardTitle>
           <CardDescription>
             Use a read-only role that can only see the template's views schema. The password is stored
-            encrypted and never shown again.
+            encrypted and never shown again. For a lakehouse, connect to Trino with a user that may only
+            select from the views schema.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <FormGrid className="sm:grid-cols-3">
+            <FormField id="s-kind" label="Engine">
+              <Select
+                value={values.kind}
+                disabled={mode === "edit"}
+                onValueChange={(v) => {
+                  const kind = v as "postgres" | "trino";
+                  const port = kind === "trino" && values.port === "5432" ? "443" : values.port;
+                  onChange({ ...values, kind, port: kind === "postgres" && port === "443" ? "5432" : port });
+                }}
+              >
+                <SelectTrigger id="s-kind">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="postgres">PostgreSQL</SelectItem>
+                  <SelectItem value="trino">Trino (lakehouse)</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
             <FormField id="s-host" label="Host" required className="sm:col-span-2">
               <Input id="s-host" required value={values.host} onChange={(e) => set("host", e.target.value)} />
             </FormField>
@@ -249,14 +290,30 @@ export function SourceFormFields({
                 onChange={(e) => set("port", e.target.value)}
               />
             </FormField>
-            <FormField id="s-dbname" label="Database" required>
-              <Input
-                id="s-dbname"
+            {values.kind === "trino" ? (
+              <FormField
+                id="s-catalog"
+                label="Catalog"
                 required
-                value={values.dbname}
-                onChange={(e) => set("dbname", e.target.value)}
-              />
-            </FormField>
+                hint="The Trino catalog that holds the views schema"
+              >
+                <Input
+                  id="s-catalog"
+                  required
+                  value={values.catalog}
+                  onChange={(e) => set("catalog", e.target.value)}
+                />
+              </FormField>
+            ) : (
+              <FormField id="s-dbname" label="Database" required>
+                <Input
+                  id="s-dbname"
+                  required
+                  value={values.dbname}
+                  onChange={(e) => set("dbname", e.target.value)}
+                />
+              </FormField>
+            )}
             <FormField id="s-user" label="User" required>
               <Input
                 id="s-user"
@@ -269,7 +326,7 @@ export function SourceFormFields({
             <FormField
               id="s-password"
               label="Password"
-              required={mode === "create"}
+              required={mode === "create" && values.kind === "postgres"}
               hint={
                 mode === "edit"
                   ? "Leave empty to keep the stored connection. Required when changing any connection field."
@@ -284,20 +341,37 @@ export function SourceFormFields({
                 onChange={(e) => set("password", e.target.value)}
               />
             </FormField>
-            <FormField id="s-ssl" label="SSL mode">
-              <Select value={values.sslmode} onValueChange={(v) => set("sslmode", v)}>
-                <SelectTrigger id="s-ssl">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SSL_MODES.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
+            {values.kind === "trino" ? (
+              <FormField id="s-scheme" label="Scheme">
+                <Select
+                  value={values.http_scheme}
+                  onValueChange={(v) => set("http_scheme", v as "http" | "https")}
+                >
+                  <SelectTrigger id="s-scheme">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="https">https</SelectItem>
+                    <SelectItem value="http">http (no password)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormField>
+            ) : (
+              <FormField id="s-ssl" label="SSL mode">
+                <Select value={values.sslmode} onValueChange={(v) => set("sslmode", v)}>
+                  <SelectTrigger id="s-ssl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SSL_MODES.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+            )}
           </FormGrid>
           <div className="flex flex-wrap items-center gap-3">
             <Button
@@ -311,7 +385,11 @@ export function SourceFormFields({
                 })
               }
               disabled={
-                !values.host || !values.dbname || !values.user || (mode === "create" && !values.password)
+                !values.host ||
+                !values.user ||
+                (values.kind === "trino"
+                  ? !values.catalog
+                  : !values.dbname || (mode === "create" && !values.password))
               }
             >
               <Plug /> Test connection

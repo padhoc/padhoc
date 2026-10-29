@@ -7,8 +7,9 @@ approves exactly that file for exactly one destination, and every step lands in 
 Rows never enter the model's context: the agent sees counts, distributions and masked
 examples, and passes on identifiers.
 
-> **Status: alpha.** The whole chain works end to end (PostgreSQL source → sealed snapshot →
-> approval → Brevo / Resend / S3 / pull-by-grant) and is covered by tests, but the API, the
+> **Status: alpha.** The whole chain works end to end (PostgreSQL or Trino source → sealed
+> snapshot → approval by a person or a rule → Brevo / Resend / S3 / pull-by-grant / feed /
+> agent-carried) and is covered by tests, but the API, the
 > console and the spec may still change before 1.0. Expect rough edges and tell us about them.
 
 ```
@@ -154,13 +155,15 @@ DigitalOcean App Platform (`deploy/digitalocean/app.yaml`), Compose, and other c
 ## Roadmap
 
 M0 foundation, M1 source and catalog, M2 snapshots and MCP, M3 grants and retention, M4
-deliveries and approval, M5 console are all in this repository. Next, in rough order:
-agent-carried deliveries ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md):
-renditions sealed before approval, single-use delivery grants, skills for Meta, Klaviyo and
-ActiveCampaign, a feed for Google Data Manager), ClickHouse and Shopify sources with a filter
-language for sources
-without SQL, saved definitions and deltas, Rondo as a destination, bring-your-own-bucket and
-worker, OIDC login, and the hosted version. Milestones live on GitHub.
+deliveries and approval, M5 console are all in this repository, and so are agent-carried
+deliveries ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md)), approval rules
+([ADR 0010](docs/decisions/0010-approval-rules.md)), living lists and feeds
+([ADR 0011](docs/decisions/0011-living-lists-and-feeds.md)) and Trino as a lakehouse source
+([ADR 0012](docs/decisions/0012-lakehouse-sources-through-trino.md)). Next, in rough order:
+delta files for platforms with add and remove APIs, consent and outcomes flowing back as
+suppression, Databricks SQL, Snowflake, ClickHouse and Shopify sources (with a filter language
+for sources without SQL), Rondo as a destination, bring-your-own-bucket and worker, OIDC login,
+and the hosted version. Milestones live on GitHub.
 
 ## License
 

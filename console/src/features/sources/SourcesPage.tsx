@@ -79,7 +79,8 @@ export function SourcesPage() {
                         </Link>
                       </td>
                       <td className="font-mono text-xs text-muted-foreground">
-                        {s.connection.user}@{s.connection.host}:{s.connection.port}/{s.connection.dbname}
+                        {s.connection.user}@{s.connection.host}:{s.connection.port}/
+                        {s.type === "trino" ? s.connection.catalog : s.connection.dbname}
                       </td>
                       <td>
                         <Mono>{s.key_column}</Mono>{" "}

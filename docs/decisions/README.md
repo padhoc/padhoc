@@ -16,3 +16,4 @@ supersedes it). Format: context, decision, consequences.
 | [0009](0009-agents-carry-deliveries.md) | Agents carry deliveries; rows never enter the model | accepted |
 | [0010](0010-approval-rules.md) | Approval rules decide on the frozen file, with more than purpose and size | accepted |
 | [0011](0011-living-lists-and-feeds.md) | Living lists refresh on the agent's call; feeds hand platforms the latest approved file | accepted |
+| [0012](0012-lakehouse-sources-through-trino.md) | Lakehouse sources through Trino, with the policy in governed views | accepted |

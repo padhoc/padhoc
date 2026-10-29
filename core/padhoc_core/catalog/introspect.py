@@ -35,6 +35,16 @@ _TYPE_MAP: dict[str, ColumnType] = {
     "date": "date",
     "json": "json",
     "jsonb": "json",
+    # Trino names (the part before any parameters)
+    "varchar": "text",
+    "char": "text",
+    "tinyint": "integer",
+    "double": "number",
+    "decimal": "number",
+    "timestamp": "timestamp",
+    "array": "json",
+    "map": "json",
+    "row": "json",
 }
 
 VIEW_SQL = """

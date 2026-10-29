@@ -262,11 +262,16 @@ export interface TemplateDetail extends Template {
 }
 
 export interface ConnectionMeta {
+  type?: "postgres" | "trino";
   host: string;
   port: number;
   user: string;
-  dbname: string;
-  sslmode: string;
+  /** PostgreSQL */
+  dbname?: string;
+  sslmode?: string;
+  /** Trino */
+  catalog?: string;
+  http_scheme?: "http" | "https";
 }
 
 export interface ConnectionBody extends ConnectionMeta {

@@ -57,15 +57,19 @@ function SourceDetail({ source }: { source: Source }) {
       connection.port !== meta.port ||
       connection.dbname !== meta.dbname ||
       connection.user !== meta.user ||
-      connection.sslmode !== meta.sslmode;
-    if (connectionChanged && !values.password) {
+      connection.sslmode !== meta.sslmode ||
+      connection.catalog !== meta.catalog ||
+      connection.http_scheme !== meta.http_scheme;
+    // A Trino user over http has no password, so its connection is sent whenever it changed.
+    const passwordless = values.kind === "trino" && connectionChanged;
+    if (connectionChanged && !values.password && !passwordless) {
       toast({ title: "Enter the password to change connection details", variant: "error" });
       return;
     }
     update.mutate(
       {
         name: values.name.trim(),
-        connection: values.password ? connection : undefined,
+        connection: values.password || passwordless ? connection : undefined,
         key_column: values.key_column.trim(),
         key_type: values.key_type,
         default_country: values.default_country.trim() || null,
@@ -163,7 +167,9 @@ function SourceDetail({ source }: { source: Source }) {
                 value: (
                   <span className="font-mono text-xs">
                     {source.connection.user}@{source.connection.host}:{source.connection.port}/
-                    {source.connection.dbname} (sslmode={source.connection.sslmode})
+                    {source.type === "trino"
+                      ? `${source.connection.catalog} (Trino, ${source.connection.http_scheme})`
+                      : `${source.connection.dbname} (sslmode=${source.connection.sslmode})`}
                   </span>
                 ),
               },

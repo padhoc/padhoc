@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 import sqlglot
 from sqlglot import exp
@@ -33,6 +33,8 @@ from padhoc_core.errors import QueryRejected
 from padhoc_core.sqlsensitive import check_sensitive
 
 DIALECT = "postgres"
+# Source type -> sqlglot dialect. The agent writes, and the source runs, SQL in this dialect.
+DIALECTS: dict[str, str] = {"postgres": "postgres", "trino": "trino"}
 SEGMENT_RE = re.compile(r"\{\{\s*segment\s*:\s*([A-Za-z0-9_]+)\s*\}\}")
 SEGMENT_PLACEHOLDER = "__padhoc_segment_{}"
 # Key types whose values identify a person outside the database.
@@ -89,6 +91,12 @@ FORBIDDEN_FUNCTIONS = frozenset(
         "to_regclass",
         "pg_get_viewdef",
         "pg_get_functiondef",
+        # Trino
+        "rand",
+        "uuid",
+        "shuffle",
+        "current_time",
+        "current_timezone",
     }
 )
 
@@ -133,8 +141,16 @@ class _Problem:
 
 class _Checker:
     def __init__(
-        self, catalog: Catalog, *, views_schema: str, purpose: str, key_column: str, asof: datetime
+        self,
+        catalog: Catalog,
+        *,
+        views_schema: str,
+        purpose: str,
+        key_column: str,
+        asof: datetime,
+        dialect: str = DIALECT,
     ) -> None:
+        self.dialect = dialect
         self.catalog = catalog
         self.views_schema = views_schema
         self.purpose = purpose
@@ -170,7 +186,7 @@ class _Checker:
                 self.fail("nested_segment", "segments may not reference other segments")
                 return "TRUE"
             try:
-                definition = sqlglot.parse_one(segment.definition, read=DIALECT)
+                definition = sqlglot.parse_one(segment.definition, read=self.dialect)
             except ParseError as exc:
                 self.fail("parse_error", f"segment {slug!r} could not be parsed: {exc}")
                 return "TRUE"
@@ -190,15 +206,21 @@ class _Checker:
         return tree.transform(transform)
 
     def asof_literal(self, *, as_date: bool = False) -> exp.Expression:
-        literal = exp.Literal.string(self.asof.isoformat())
-        target = exp.DataType.build("date" if as_date else "timestamptz", dialect=DIALECT)
-        return exp.Cast(this=literal, to=target)
+        if self.dialect == "trino":
+            # Trino casts 'YYYY-MM-DD HH:MM:SS.ffffff UTC', not ISO 8601 with a 'T'.
+            text = self.asof.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f") + " UTC"
+            if as_date:
+                text = self.asof.astimezone(UTC).date().isoformat()
+        else:
+            text = self.asof.isoformat()
+        target = exp.DataType.build("date" if as_date else "timestamptz", dialect=self.dialect)
+        return exp.Cast(this=exp.Literal.string(text), to=target)
 
     # -- passes --------------------------------------------------------------------------------
 
     def parse(self, sql: str) -> exp.Select | None:
         try:
-            statements = [s for s in sqlglot.parse(sql, read=DIALECT) if s is not None]
+            statements = [s for s in sqlglot.parse(sql, read=self.dialect) if s is not None]
         except ParseError as exc:
             self.fail("parse_error", f"could not parse SQL: {exc}")
             return None
@@ -226,7 +248,7 @@ class _Checker:
     def check_forbidden(self, tree: exp.Expression) -> None:
         for node in tree.walk():
             if isinstance(node, FORBIDDEN_NODE_TYPES):
-                label = node.sql(dialect=DIALECT)[:60]
+                label = node.sql(dialect=self.dialect)[:60]
                 if isinstance(node, exp.Rand | exp.Uuid):
                     self.fail(
                         "non_deterministic",
@@ -281,14 +303,15 @@ class _Checker:
             if not isinstance(table.this, exp.Identifier):
                 self.fail(
                     "table_function",
-                    f"{table.sql(dialect=DIALECT)[:60]} is not a dataset",
+                    f"{table.sql(dialect=self.dialect)[:60]} is not a dataset",
                     "only catalog datasets can appear in FROM",
                 )
                 continue
             name = table.name
             if table.catalog:
                 self.fail(
-                    "unknown_dataset", f"{table.sql(dialect=DIALECT)} uses a database qualifier"
+                    "unknown_dataset",
+                    f"{table.sql(dialect=self.dialect)} uses a database qualifier",
                 )
                 continue
             if not table.db and name in cte_names:
@@ -405,13 +428,13 @@ class _Checker:
                 if status is False:
                     self.fail(
                         "column_not_exportable",
-                        f"column {column.sql(dialect=DIALECT)} is not exportable",
+                        f"column {column.sql(dialect=self.dialect)} is not exportable",
                         "it can be used in WHERE but not in the output",
                     )
                 elif status is None and not column.find_ancestor(exp.Subquery):
                     self.fail(
                         "unknown_column",
-                        f"column {column.sql(dialect=DIALECT)} is not in the catalog",
+                        f"column {column.sql(dialect=self.dialect)} is not in the catalog",
                     )
         select.set("expressions", new_expressions)
 
@@ -445,6 +468,7 @@ def validate_query(
     key_column: str,
     asof: datetime,
     key_type: str | None = None,
+    dialect: str = DIALECT,
 ) -> ValidatedQuery:
     """Validate and rewrite ``sql``. Raises ``QueryRejected`` listing every problem found.
 
@@ -452,7 +476,12 @@ def validate_query(
     (also when ``None``); an ``id`` key only when the catalog marks it as PII.
     """
     checker = _Checker(
-        catalog, views_schema=views_schema, purpose=purpose, key_column=key_column, asof=asof
+        catalog,
+        views_schema=views_schema,
+        purpose=purpose,
+        key_column=key_column,
+        asof=asof,
+        dialect=dialect,
     )
     if not sql or not sql.strip():
         raise QueryRejected(
@@ -481,7 +510,7 @@ def validate_query(
         _raise(checker)
     return ValidatedQuery(
         original=sql,
-        resolved=tree.sql(dialect=DIALECT, pretty=False),
+        resolved=tree.sql(dialect=dialect, pretty=False),
         datasets=sorted(checker.datasets_used),
         output_columns=outputs,
         asof=asof,

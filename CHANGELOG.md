@@ -7,6 +7,9 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- Trino sources for lakehouses (ADR 0012): Iceberg, Delta or Hive tables behind governed views,
+  a read-only check that asks Trino without writing, Trino SQL in the validator, one statement
+  per export, and a Compose file with a Trino for trying and testing it.
 - Living lists (ADR 0011): `save_list`, `list_lists`, `get_list` and `refresh_list`. A refresh
   seals the stored query as a child of the list's last snapshot and, when the list names a
   destination, requests the delivery once sealed with the refresher's scopes.

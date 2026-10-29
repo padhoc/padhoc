@@ -1,0 +1,15 @@
+{
+  "catalogs": [
+    {"user": "admin", "catalog": ".*", "allow": "all"},
+    {"user": "padhoc", "catalog": "(lakehouse|system)", "allow": "read-only"}
+  ],
+  "schemas": [
+    {"user": "admin", "owner": true},
+    {"user": "padhoc", "catalog": "lakehouse", "schema": "(padhoc|information_schema)", "owner": false}
+  ],
+  "tables": [
+    {"user": "admin", "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP", "GRANT_SELECT"]},
+    {"user": "padhoc", "catalog": "lakehouse", "schema": "(padhoc|information_schema)", "privileges": ["SELECT"]},
+    {"user": "padhoc", "catalog": "system", "privileges": ["SELECT"]}
+  ]
+}

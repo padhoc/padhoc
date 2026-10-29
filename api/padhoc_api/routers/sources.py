@@ -17,7 +17,6 @@ from padhoc_api.schemas import (
     TemplateCreate,
     TemplateUpdate,
 )
-from padhoc_core.adapters.postgres import PostgresConnection
 from padhoc_core.catalog.schema import Catalog, catalog_to_yaml
 from padhoc_core.errors import NotFound, ValidationFailed
 from padhoc_core.services import sources as sources_service
@@ -245,7 +244,7 @@ async def create_source(
         template=template,
         name=body.name,
         slug=body.slug,
-        connection=PostgresConnection.model_validate(body.connection.model_dump()),
+        connection=sources_service.parse_connection(body.connection.model_dump()),
         key_column=body.key_column,
         key_type=body.key_type,
         default_country=body.default_country,
@@ -263,7 +262,7 @@ async def create_source(
 async def test_connection(body: ConnectionTest, ctx: WorkspaceDep) -> dict[str, Any]:
     ctx.principal.require_manage()
     return await sources_service.test_connection(
-        PostgresConnection.model_validate(body.connection.model_dump()), body.statement_timeout_ms
+        sources_service.parse_connection(body.connection.model_dump()), body.statement_timeout_ms
     )
 
 
@@ -291,7 +290,7 @@ async def update_source(
         source,
         await ctx.keyring(),
         name=body.name,
-        connection=PostgresConnection.model_validate(body.connection.model_dump())
+        connection=sources_service.parse_connection(body.connection.model_dump())
         if body.connection
         else None,
         key_column=body.key_column,
