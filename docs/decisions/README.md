@@ -6,10 +6,11 @@ supersedes it). Format: context, decision, consequences.
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-sql-not-a-filter-language.md) | SQL with structural boundaries instead of a custom filter language | accepted |
-| [0002](0002-approval-in-padhoc.md) | Approval always happens in Padhoc, bound to fingerprint and destination | accepted |
+| [0002](0002-approval-in-padhoc.md) | Approval always happens in Padhoc, bound to fingerprint and destination | accepted, amended by 0009 |
 | [0003](0003-plain-postgres-and-s3-only.md) | Plain Postgres and an S3 API are the only hard dependencies | accepted |
 | [0004](0004-membership-index.md) | A per-workspace HMAC membership index outlives the data | accepted |
 | [0005](0005-vite-spa-served-by-api.md) | The console is a Vite SPA served by the API container | accepted |
 | [0006](0006-licensing.md) | AGPL-3.0 core, Apache-2.0 spec and SDKs, CLA | accepted |
 | [0007](0007-transactional-outbox.md) | Jobs are queued through a transactional outbox | accepted |
 | [0008](0008-spec-primitives-in-sdk.md) | Spec primitives live in the Apache SDK and the server imports them | accepted |
+| [0009](0009-agents-carry-deliveries.md) | Agents carry deliveries; rows never enter the model | accepted |

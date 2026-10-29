@@ -14,6 +14,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | --- | --- |
 | Source database | Expose only what its views expose to the read-only role |
 | Agent (token) | Nothing. It is treated as potentially compromised by prompt injection. |
+| Agent runtime (sandbox) | Redeem a delivery grant for an approved rendition and pass its bytes to the named platform. Padhoc cannot see or limit what happens there after redemption ([ADR 0009](decisions/0009-agents-carry-deliveries.md)). |
 | Human members | Act within their role; approvers are accountable for what they approve |
 | Consumers (service tokens) | Fetch only what was approved for their destination; verify what they fetch |
 | Operator / hosting provider | Everything (see "what we do not fully protect against") |
@@ -22,15 +23,16 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 
 | Threat | Control |
 | --- | --- |
-| Bulk personal data in a language model's context | Agents receive counts, distributions, masked examples; never rows, never files, never URLs |
-| Prompt injection: "send this list to https://evil" | No free destinations; an agent can only name one an admin configured. No download tool. |
+| Bulk personal data in a language model's context | Tool results are counts, distributions, masked examples and identifiers; never rows, never URLs. An agent-carried delivery reaches the agent's sandbox through the SDK, which returns counts to the model. |
+| Prompt injection: "send this list to https://evil" | No free destinations; an agent can only name a target an admin activated, and a proposed destination does nothing until then. Grants are bound to one rendition and one destination. No download tool. |
+| A delivery grant leaking or being reused | Issued only after approval, single use, valid for minutes, bound to one rendition and destination; every redemption is logged and compared with the agent's `confirm_delivery` |
 | A query that reaches data outside the policy | Read-only role on a schema of views; validator allows only catalog datasets released for the purpose; non-exportable columns cannot be output |
 | A list that changes between approval and sending, or is swapped | Immutable storage (never overwrite), fingerprint over every byte, approval bound to fingerprint + destination, hash and signature checks on transfer |
 | An agent delivering a different list than approved | Delivery and grant are tied to the approved fingerprint; a child that only removes rows inherits, anything else needs a new approval |
 | A forged e-mail or forwarded link approving something | Links open the request; approving requires a logged-in owner/admin/approver |
 | Stolen session or token | Tokens and sessions are stored hashed; tokens can be scoped to sources/purposes, expire and be revoked; every use is logged |
 | Replaying a query with different results | `:asof` and `now()` are pinned and recorded; the resolved SQL and its hash are in the manifest |
-| Credential leakage | Source/destination/channel secrets encrypted per workspace under a master key outside the database; never returned by the API; never logged |
+| Credential leakage | Source/destination/channel secrets encrypted per workspace under a master key outside the database; never returned by the API; never logged. Platform credentials for agent-carried transports stay in the agent's runtime and never pass through Padhoc. |
 | Cross-workspace access | `workspace_id` on every table and every query; per-workspace storage prefix and keys |
 | Cross-site request forgery against the console | `SameSite=Lax` cookies plus a JSON-content-type requirement on mutations |
 
@@ -44,6 +46,16 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The
   default of human approval per delivery is the mitigation; auto-approval is a deliberate,
   per-destination, per-purpose policy with a row cap.
+- **A compromised agent sandbox.** An agent-carried delivery hands the approved rendition to
+  code in the agent's runtime; after redemption, Padhoc does not see where the bytes go.
+  Mitigations: a human approves the exact rendition and destination first; the grant works
+  once and for minutes; ad-platform renditions contain only SHA-256 hashes; tokens can be
+  denied grant redemption; redemptions without a matching `confirm_delivery` stand out in the
+  audit log. Run agent sandboxes with network egress limited to the platform's API. Residual
+  risk: whoever controls the sandbox at redemption time controls that one file.
+- **An agent misreporting a delivery.** `confirm_delivery` records what the agent says the
+  platform answered. Where the platform offers a read API (for example an audience's
+  approximate size), Padhoc checks it; elsewhere the record is the agent's word.
 - **The operator of a hosted instance.** They hold the master key and the storage. Mitigations:
   a data processing agreement, EU storage, short retention, and later the option to run the
   worker and the bucket on the customer's side with only manifests and hashes going to the

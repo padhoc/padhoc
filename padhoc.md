@@ -440,6 +440,7 @@ Padhoc levert beslissingen aantoonbaar af; het is geen ESP, geen ETL en geen ver
 
 **Wel:**
 
+- Het platform waarlangs agents data verplaatsen: naar een andere agent, of naar de systemen waarmee ze werken, op infrastructuur die je zelf host. Omdat je het zelf host, bepaal je wat een agent met elk bestand mag. Agents leveren zelf af via MCP, API of browser; rijen komen nooit in de context van het model, en een mens keurt goed (ADR 0009, 29 oktober 2026).
 - De herkomstlaag voor lijsten die agents maken: welke data, welke query, welk moment, wie keurde goed.
 - De standaard voor hoe agents data aan elkaar en aan systemen overdragen: op referentie, verzegeld en offline controleerbaar.
 - De databron voor **Rondo**, de agent-first verzender die later volgt: die ontvangt het snapshot-ID, filtert op consent en suppressies, laat een mens de verzending goedkeuren en verstuurt. Padhoc beslist welke data er is; Rondo beslist wie er echt een mail mag krijgen.

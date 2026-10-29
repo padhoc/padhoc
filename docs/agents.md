@@ -42,6 +42,13 @@ and purposes; an agent working for customer A then cannot see customer B.
 There is deliberately no tool to download data, to request a grant, to add a destination or
 to approve. Those happen with service tokens, admin tokens and logged-in humans.
 
+[ADR 0009](decisions/0009-agents-carry-deliveries.md) (accepted, not built yet) lets agents
+carry deliveries themselves: after a human approves a rendition, `get_delivery` returns a
+single-use grant that the Padhoc SDK redeems in the agent's sandbox, the agent's code calls the
+platform's API, and `confirm_delivery` records the platform's answer. Agents will also be able
+to propose a destination, which does nothing until an admin activates it. Approving stays with
+humans.
+
 ## Writing queries
 
 - One `SELECT`; CTEs and subqueries are fine, `UNION` is not (yet).

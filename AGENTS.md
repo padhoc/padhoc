@@ -42,10 +42,16 @@ cd sdk/typescript && npm run check && npm test && npm run build
 
 ## Rules that are not negotiable
 
-- Agents never get rows, URLs or credentials. Reports are counts, distributions and masked
-  examples. If a change would show an agent a row, stop.
-- Destinations are configured by admins only; there is no "deliver to this URL".
+- Rows never enter a language model's context. Tool results are counts, distributions, masked
+  examples and identifiers. A file reaches an agent's sandbox only through a single-use
+  delivery grant that works after a human approved that exact rendition for that destination
+  (ADR 0009). If a change would put a row in a tool result, stop.
+- Where data may go is an admin decision. Destinations are an allowlist of targets; an agent
+  may propose one, only an admin activates it. There is no "deliver to this URL".
 - Approvals are made by logged-in humans only; tokens cannot approve. Do not add a tool for it.
+- Padhoc does not sync. A delivery moves one approved file once. New platforms get a skill
+  that agents run, not a worker that pushes rows; Padhoc-run transports only hand over a
+  reference or drop a file.
 - Nothing in storage is ever overwritten.
 - No personal data, tokens or links in tests, fixtures, logs or commit messages.
 

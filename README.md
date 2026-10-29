@@ -1,9 +1,11 @@
 # Padhoc
 
-**Sealed snapshots for agents.** An AI agent asks a question of your data; Padhoc runs it
-read-only, freezes the answer as Parquet plus a signed manifest, a human approves exactly that
-list for exactly one destination, and every step lands in an audit log. The agent only ever
-sees counts, distributions and masked examples, and only ever passes on a snapshot id.
+**Data handoffs for AI agents, on a platform you host.** Agents move data through Padhoc: to
+another agent, or into the systems they work with. An agent asks a question of your data;
+Padhoc runs it read-only, freezes the answer as Parquet plus a signed manifest, a human
+approves exactly that file for exactly one destination, and every step lands in an audit log.
+Rows never enter the model's context: the agent sees counts, distributions and masked
+examples, and passes on identifiers.
 
 > **Status: alpha.** The whole chain works end to end (PostgreSQL source → sealed snapshot →
 > approval → Brevo / Resend / S3 / pull-by-grant) and is covered by tests, but the API, the
@@ -31,8 +33,10 @@ sees counts, distributions and masked examples, and only ever passes on a snapsh
   query, approved by whom. The manifest, the signature and the membership index are that proof,
   and they outlive the data.
 
-Padhoc is the provenance layer between a database and whatever acts on a list: an ESP, an ad
-platform, a finance process, another agent. It is not an ETL tool, not reverse ETL, not a
+Padhoc is the platform agents hand data through, and the provenance layer between a database
+and whatever acts on a list: an ESP, an ad platform, a finance process, another agent. Because
+you host it, you decide what an agent may do with every file. It is not an ETL tool, not
+reverse ETL, not a
 sender and not a consent store. See [docs/architecture.md](docs/architecture.md) for the
 boundaries and [padhoc.md](padhoc.md) for the original concept brief (Dutch).
 
@@ -103,11 +107,14 @@ The guarantees are in the system, not in instructions to the agent:
 - **Structural SQL validation** (sqlglot): one `SELECT`, only catalog datasets released for
   the purpose, the key column in the output, no non-deterministic functions (`now()` becomes a
   recorded `:asof`), segments as `{{segment:name}}` macros. Rejections explain what to fix.
-- **No rows to the agent, ever.** Reports carry counts, distributions of low-cardinality
+- **No rows in the model, ever.** Reports carry counts, distributions of low-cardinality
   columns, five masked examples (`j***@example.org`) and warnings; below a k-anonymity
-  threshold (default 100 rows) only the count.
-- **Only pre-configured destinations.** An admin sets them up with encrypted credentials; an
-  agent can pick one by name and nothing else. There is no "send to this URL".
+  threshold (default 100 rows) only the count. When an agent carries a delivery itself, it
+  redeems a single-use grant in its sandbox, so the file never passes through the model
+  ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md)).
+- **Only destinations an admin activated.** A destination is a platform and account on an
+  allowlist; an agent can pick one by name, or propose one that does nothing until an admin
+  activates it. There is no "send to this URL".
 - **Approval by a human, in Padhoc, bound to the fingerprint and the destination.** Agent
   tokens cannot approve; there is no tool for it. Auto-approval is an explicit per-destination,
   per-purpose policy with a row cap.
@@ -144,8 +151,11 @@ DigitalOcean App Platform (`deploy/digitalocean/app.yaml`), Compose, and other c
 ## Roadmap
 
 M0 foundation, M1 source and catalog, M2 snapshots and MCP, M3 grants and retention, M4
-deliveries and approval, M5 console are all in this repository. Next, in rough order: ad
-audiences with hashed keys, ClickHouse and Shopify sources with a filter language for sources
+deliveries and approval, M5 console are all in this repository. Next, in rough order:
+agent-carried deliveries ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md):
+renditions sealed before approval, single-use delivery grants, skills for Meta, Klaviyo and
+ActiveCampaign, a feed for Google Data Manager), ClickHouse and Shopify sources with a filter
+language for sources
 without SQL, saved definitions and deltas, Rondo as a destination, bring-your-own-bucket and
 worker, OIDC login, and the hosted version. Milestones live on GitHub.
 

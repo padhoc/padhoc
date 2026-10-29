@@ -1,9 +1,11 @@
 # Architecture
 
 Padhoc separates three things that usually get mixed up: **control** (the agent's reasoning),
-**data transport** (the rows) and **provenance** (the proof). The agent only ever touches
-control. Data flows from the source database to object storage to the destination. Provenance
-is written at every step.
+**data transport** (the rows) and **provenance** (the proof). The model only ever touches
+control. Data flows from the source database to object storage to the destination, either
+directly or, when an agent carries the delivery, through the agent's sandbox under a
+single-use grant ([ADR 0009](decisions/0009-agents-carry-deliveries.md)). Provenance is
+written at every step.
 
 ```
 ┌──────────┐  MCP / REST   ┌──────────────────────────────┐          ┌──────────────┐
@@ -92,9 +94,9 @@ queue) and one bucket. They can scale independently; several workers can share t
 | Which datasets and columns an agent may use, for which purpose | Catalog (published version) + SQL validator |
 | Row limits, statement timeouts, default retention | Per source |
 | TTL bounds, k-anonymity, rate limits, audit retention | Per workspace (settings) with installation defaults |
-| Where data may go | Destinations, configured by admins |
+| Where data may go | Destinations: an allowlist of targets admins activate; agents may propose one (ADR 0009) |
 | Who may approve, and when it is automatic | Roles; per-destination auto-approve rules |
-| What an agent token may touch | Token scopes: sources, purposes |
+| What an agent token may touch | Token scopes: sources, purposes; with ADR 0009 also destinations, grant redemption and a row cap per delivery |
 
 ## Multi-tenancy
 
