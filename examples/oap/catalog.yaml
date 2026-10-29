@@ -1,0 +1,151 @@
+# Catalog for the Open Audience Protocol template: the padhoc.* views of sql/02_padhoc_views.sql.
+# Documentation for the agent and policy for Padhoc at once; what is not here does not exist.
+# Segments use INTERVAL 'n' DAY, which PostgreSQL and Trino both read, so one catalog serves a
+# PostgreSQL copy of the model and a lakehouse behind Trino.
+name: Open Audience Protocol (v0.5)
+description: >
+  Audience data for culture and sport in the shape of the Open Audience Protocol: profiles with
+  consent per purpose and channel, events, tickets, orders and signals (ticket_scanned,
+  merch_purchased, membership_lapsed, checkout_abandoned, email_clicked, ...). Consent is applied
+  in the views: fan_email_contacts holds only profiles whose latest marketing consent for e-mail
+  is granted, fan_ads_contacts only those with a separate consent for advertising.
+
+datasets:
+  - name: fan_email_contacts
+    description: >
+      One row per profile with a verified e-mail address and granted marketing consent for the
+      e-mail channel. Activity is summarised from OAP signals and orders. Use it for e-mail
+      campaigns and for analysis of the consenting audience.
+    grain: one row per profile (email)
+    purposes: [marketing, analysis]
+    columns:
+      - {name: profile_id, description: OAP profile id (pseudonymous), nullable: false}
+      - {name: email, description: "Verified primary e-mail address, lowercased (key column)", pii: true, nullable: false}
+      - {name: city, description: City from the profile traits}
+      - {name: language, description: Preferred language, allowed_values: [nl, en]}
+      - {name: first_seen, type: timestamp, description: When the profile was created}
+      - {name: tickets_bought, type: integer, description: "ticket_purchased signals, all time"}
+      - {name: events_attended, type: integer, description: "ticket_scanned signals, all time"}
+      - {name: last_scanned_at, type: timestamp, description: Last time a ticket of this profile was scanned at the door}
+      - {name: last_ticket_purchase_at, type: timestamp, description: Last ticket_purchased signal}
+      - {name: merch_orders, type: integer, description: "merch_purchased signals, all time"}
+      - {name: last_checkout_abandoned_at, type: timestamp, description: Last checkout_abandoned signal}
+      - {name: last_email_click_at, type: timestamp, description: Last email_clicked signal}
+      - {name: membership_status, description: From the latest membership signal, allowed_values: [active, lapsed, cancelled, none]}
+      - {name: membership_changed_at, type: timestamp, description: When the membership status last changed}
+      - {name: total_spend, type: number, description: "Sum of completed orders in the order currency. Filter on it; do not send it to channels.", exportable: false}
+      - {name: consent_recorded_at, type: timestamp, description: When the granted marketing/email consent was recorded}
+    relations:
+      - {to: fan_event_attendance, join_on: profile_id, description: Tickets and attendance of the profile}
+
+  - name: fan_ads_contacts
+    description: >
+      One row per profile with a verified e-mail address and a granted marketing consent for the
+      ads channel. An e-mail opt-in does not cover advertising platforms; use this dataset for
+      Meta, Google or TikTok audiences.
+    grain: one row per profile (email)
+    purposes: [advertising]
+    columns:
+      - {name: profile_id, nullable: false}
+      - {name: email, pii: true, nullable: false}
+      - {name: city}
+      - {name: events_attended, type: integer}
+      - {name: last_scanned_at, type: timestamp}
+      - {name: membership_status, allowed_values: [active, lapsed, cancelled, none]}
+      - {name: total_spend, type: number, exportable: false}
+    relations:
+      - {to: fan_event_attendance, join_on: profile_id}
+
+  - name: fan_service_contacts
+    description: Everyone with a verified e-mail address, regardless of marketing consent. Only for service messages and legal notices.
+    grain: one row per profile (email)
+    purposes: [service, legal_notice]
+    columns:
+      - {name: profile_id, nullable: false}
+      - {name: email, pii: true, nullable: false}
+      - {name: city}
+      - {name: language, allowed_values: [nl, en]}
+
+  - name: fan_event_attendance
+    description: >
+      One row per valid ticket: the event, the offer category, when it was bought and whether it
+      was scanned at the door. No contact details; join to a contacts dataset on profile_id.
+    grain: one row per ticket
+    purposes: [marketing, analysis, advertising]
+    columns:
+      - {name: profile_id, nullable: false}
+      - {name: event_id, nullable: false}
+      - {name: event_name}
+      - {name: event_start, type: timestamp}
+      - {name: organizer_id, description: "org-club for matches, org-venue for concerts", allowed_values: [org-club, org-venue]}
+      - {name: offer_category, allowed_values: [regular, vip]}
+      - {name: purchased_at, type: timestamp}
+      - {name: scanned, type: boolean, description: True when the ticket was scanned at the door}
+
+segments:
+  - slug: active_fan
+    name: Active fan
+    description: Scanned in at an event in the last 365 days
+    definition: "last_scanned_at >= :asof - INTERVAL '365' DAY"
+    datasets: [fan_email_contacts, fan_ads_contacts]
+  - slug: member
+    name: Member
+    description: The latest membership signal is membership_started or membership_renewed
+    definition: "membership_status = 'active'"
+    datasets: [fan_email_contacts, fan_ads_contacts]
+  - slug: lapsed_member
+    name: Lapsed member
+    description: The latest membership signal is membership_lapsed or membership_cancelled
+    definition: "membership_status IN ('lapsed', 'cancelled')"
+    datasets: [fan_email_contacts, fan_ads_contacts]
+  - slug: abandoned_checkout
+    name: Abandoned checkout
+    description: Abandoned a checkout in the last 7 days and bought no ticket since
+    definition: "last_checkout_abandoned_at >= :asof - INTERVAL '7' DAY AND (last_ticket_purchase_at IS NULL OR last_ticket_purchase_at < last_checkout_abandoned_at)"
+    datasets: [fan_email_contacts]
+  - slug: merch_buyer
+    name: Merchandise buyer
+    description: Bought merchandise at least once
+    definition: "merch_orders > 0"
+    datasets: [fan_email_contacts]
+  - slug: new_fan
+    name: New fan
+    description: Profile created in the last 90 days
+    definition: "first_seen >= :asof - INTERVAL '90' DAY"
+    datasets: [fan_email_contacts]
+  - slug: engaged_by_email
+    name: Engaged by e-mail
+    description: Clicked an e-mail in the last 90 days
+    definition: "last_email_click_at >= :asof - INTERVAL '90' DAY"
+    datasets: [fan_email_contacts]
+
+glossary:
+  - term: profile
+    definition: One person as OAP describes them, with typed identifiers (email, phone, external_id) and consent records.
+  - term: consent
+    definition: An OAP consent record has a purpose, a status, a channel and a legal basis. The views use the latest record per purpose and channel.
+  - term: signal
+    definition: A behavioural fact from a source system, in the OAP core vocabulary (ticket_purchased, ticket_scanned, merch_purchased, membership_lapsed, checkout_abandoned, email_clicked, ...).
+  - term: attended
+    definition: A ticket was scanned at the door (ticket_scanned). Bought is not attended.
+  - term: lapsed
+    definition: The latest membership signal is membership_lapsed or membership_cancelled.
+
+example_queries:
+  - name: Lapsed members who still come
+    purpose: marketing
+    description: Win-back candidates who let their membership lapse but scanned in this year.
+    query: "SELECT email, city FROM fan_email_contacts WHERE {{segment:lapsed_member}} AND {{segment:active_fan}}"
+  - name: Abandoned a checkout this week
+    purpose: marketing
+    query: "SELECT email, language FROM fan_email_contacts WHERE {{segment:abandoned_checkout}}"
+  - name: Bought for a past event but never came in
+    purpose: marketing
+    query: "SELECT c.email FROM fan_email_contacts c WHERE EXISTS (SELECT 1 FROM fan_event_attendance a WHERE a.profile_id = c.profile_id AND a.event_start < :asof AND NOT a.scanned)"
+  - name: Concert-goers who have not been to a match for six months
+    purpose: marketing
+    query: "SELECT c.email FROM fan_email_contacts c WHERE EXISTS (SELECT 1 FROM fan_event_attendance a WHERE a.profile_id = c.profile_id AND a.organizer_id = 'org-venue' AND a.scanned) AND NOT EXISTS (SELECT 1 FROM fan_event_attendance a WHERE a.profile_id = c.profile_id AND a.organizer_id = 'org-club' AND a.scanned AND a.event_start >= :asof - INTERVAL '180' DAY)"
+  - name: Members for an ad audience
+    purpose: advertising
+    description: Needs the separate advertising consent, which fan_ads_contacts applies.
+    query: "SELECT email FROM fan_ads_contacts WHERE {{segment:member}} AND {{segment:active_fan}}"

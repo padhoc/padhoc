@@ -86,7 +86,7 @@ and request delivery; you approve in the console at `/w/<workspace>/inbox`.
 | `sdk/python/` | `pip install padhoc`: verify, fetch via grant, `padhoc verify` CLI, agent client | Apache-2.0 |
 | `sdk/typescript/` | `npm i @padhoc/sdk`: the same for Node and browsers | Apache-2.0 |
 | `deploy/` | Docker Compose (quickstart and dev), DigitalOcean App Platform spec, smoke test | AGPL-3.0 |
-| `examples/` | Demo database and catalog YAML | AGPL-3.0 |
+| `examples/` | Demo database and catalog YAML; an Open Audience Protocol template for PostgreSQL and Trino | AGPL-3.0 |
 | `docs/` | Architecture, development, deployment, configuration, threat model, ADRs | CC-BY-4.0 |
 
 The core is AGPL-3.0 so that anyone offering Padhoc as a service shares their changes; the

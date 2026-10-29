@@ -62,6 +62,7 @@ console/                Vite + React + Tailwind + shadcn/ui
 spec/                   the snapshot spec and fixtures
 deploy/                 compose files, smoke test, DigitalOcean spec
 examples/fanalists-demo demo database SQL and catalog YAML
+examples/oap            Open Audience Protocol tables, policy views (PostgreSQL and Trino) and catalog
 ```
 
 ## Conventions

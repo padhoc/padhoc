@@ -7,6 +7,10 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- An Open Audience Protocol template (`examples/oap`): canonical OAP tables, a model and policy
+  views with consent per purpose and channel that run unchanged on PostgreSQL and Trino, and a
+  catalog with segments in OAP's vocabulary. Tests check that both engines count the same
+  people for every example query.
 - Trino sources for lakehouses (ADR 0012): Iceberg, Delta or Hive tables behind governed views,
   a read-only check that asks Trino without writing, Trino SQL in the validator, one statement
   per export, and a Compose file with a Trino for trying and testing it.
