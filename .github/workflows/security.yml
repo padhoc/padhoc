@@ -77,7 +77,7 @@ jobs:
           context: .
           load: true
           tags: padhoc:scan
-      - uses: aquasecurity/trivy-action@v0.28.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: padhoc:scan
           format: sarif
