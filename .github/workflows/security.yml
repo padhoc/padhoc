@@ -15,6 +15,7 @@ jobs:
     name: Workflow audit (zizmor)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       security-events: write
     steps:
@@ -23,7 +24,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v5
       - run: uvx zizmor --format sarif . > zizmor.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      # Code scanning takes uploads from public repos only, unless Advanced Security is enabled.
+      - if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: zizmor.sarif
           category: zizmor
@@ -61,6 +64,7 @@ jobs:
     name: Image scan (trivy)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       security-events: write
     steps:
@@ -73,14 +77,15 @@ jobs:
           context: .
           load: true
           tags: padhoc:scan
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: padhoc:scan
           format: sarif
           output: trivy.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-      - uses: github/codeql-action/upload-sarif@v3
+      - if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy.sarif
           category: trivy
