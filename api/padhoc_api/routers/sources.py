@@ -320,14 +320,19 @@ async def test_source(source_ref: str, ctx: WorkspaceDep, session: SessionDep) -
 
 @router.get("/sources/{source_ref}/describe")
 async def describe_source(
-    source_ref: str, ctx: WorkspaceDep, session: SessionDep
+    source_ref: str, ctx: WorkspaceDep, session: SessionDep, as_agent: bool = False
 ) -> dict[str, Any]:
-    """What the agent learns about a source: datasets, column roles, segments, examples."""
+    """What the agent learns about a source: datasets, column roles, segments, examples.
+
+    People get SQL instructions too; ``as_agent=true`` shows them what a token gets instead.
+    """
     ctx.principal.require_member()
     source = await sources_service.get_source(session, ctx.workspace.id, source_ref)
     if not ctx.principal.allowed_source(source.id):
         raise NotFound("source not found", code="unknown_source")
-    return await describe_service.describe_source(session, ctx.workspace.id, ctx.principal, source)
+    return await describe_service.describe_source(
+        session, ctx.workspace.id, ctx.principal, source, as_agent=as_agent
+    )
 
 
 @router.get("/sources/{source_ref}/datasets/{dataset}")

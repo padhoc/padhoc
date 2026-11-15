@@ -34,21 +34,27 @@ HOW_TO_SQL = (
 
 
 async def describe_source(
-    session: AsyncSession, workspace_id: uuid.UUID, principal: Principal, source: Source
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    principal: Principal,
+    source: Source,
+    *,
+    as_agent: bool = False,
 ) -> dict[str, Any]:
+    """``as_agent`` lets a person see what an agent token gets, SQL switch included."""
     template = await sources_service.get_template(session, workspace_id, source.template_id)
     version = await sources_service.published_catalog(session, template.id)
     purposes = principal.token.scopes.get("purposes") if principal.token else None
+    takes_sql = source.agent_sql or not (principal.is_token or as_agent)
     catalog = (
         Catalog.model_validate(version.catalog).describe(
             purposes=purposes or None,
             key_column=source.key_column,
-            sql_examples=source.agent_sql or not principal.is_token,
+            sql_examples=takes_sql,
         )
         if version
         else None
     )
-    takes_sql = source.agent_sql or not principal.is_token
     return {
         "source": {
             "id": str(source.id),

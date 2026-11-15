@@ -42,7 +42,10 @@ export function SegmentProposals({
                 <div className="mt-0.5 text-xs text-muted-foreground">
                   On {proposal.datasets.join(", ")} · proposed <RelativeTime value={proposal.created_at} />
                 </div>
-                {proposal.note ? <p className="mt-2 text-sm">{proposal.note}</p> : null}
+                {proposal.description ? <p className="mt-2 text-sm">{proposal.description}</p> : null}
+                {proposal.note ? (
+                  <p className="mt-1 text-sm text-muted-foreground">Agent’s note: {proposal.note}</p>
+                ) : null}
               </div>
               {canManage ? (
                 <div className="flex gap-2">

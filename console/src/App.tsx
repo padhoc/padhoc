@@ -28,7 +28,7 @@ import { TemplatesPage } from "@/features/templates/TemplatesPage";
 import { TokensPage } from "@/features/tokens/TokensPage";
 import { RETURN_TO_KEY } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 
 function FullPageLoading() {
   return (
@@ -99,7 +99,7 @@ export default function App() {
           <Route path="deletion-requests/:requestId" element={<DeletionRequestDetailPage />} />
           <Route path="audit" element={<AuditPage />} />
           <Route path="settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="inbox" replace />} />
+          <Route path="*" element={<WorkspaceInboxRedirect />} />
         </Route>
       </Route>
 
@@ -107,6 +107,12 @@ export default function App() {
       <Route path="*" element={<LegacyPathRedirect />} />
     </Routes>
   );
+}
+
+/** Unknown path inside a workspace. Absolute: a relative "inbox" under a splat route appends. */
+function WorkspaceInboxRedirect() {
+  const { workspaceId } = useParams();
+  return <Navigate to={`/w/${workspaceId}/inbox`} replace />;
 }
 
 function LegacyPathRedirect() {

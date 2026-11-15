@@ -188,6 +188,8 @@ export interface CatalogColumn {
   exportable: boolean;
   nullable?: boolean;
   allowed_values?: string[] | null;
+  /** Only in describe_source output: what a definition may do with the column (ADR 0013). */
+  roles?: { filter: boolean | string; group_by: unknown; measures?: string[] };
 }
 
 export interface CatalogRelation {
@@ -210,7 +212,8 @@ export interface CatalogSegment {
   name: string;
   description?: string;
   datasets?: string[];
-  sql?: string;
+  /** The SQL condition, as written in the catalog. */
+  definition?: string;
 }
 
 export interface CatalogGlossaryEntry {

@@ -50,7 +50,10 @@ async def db_session(request: Request) -> AsyncIterator[AsyncSession]:
             await outbox.flush(session, request.app.state.jobs)
 
 
-SessionDep = Annotated[AsyncSession, Depends(db_session)]
+# scope="function": commit before the response is sent. With the default request scope FastAPI
+# sends the response first, so a client could read back a row that was not committed yet (or
+# never would be).
+SessionDep = Annotated[AsyncSession, Depends(db_session, scope="function")]
 
 
 def storage_dep(request: Request) -> Storage:

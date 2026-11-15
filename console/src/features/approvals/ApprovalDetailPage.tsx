@@ -122,8 +122,8 @@ export function ApprovalDetailPage() {
               }
             />
 
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-              <div className="space-y-8">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+              <div className="min-w-0 space-y-8">
                 <Reasoning rationale={delivery.rationale} questions={detail.questions ?? []} />
                 <SnapshotReportView ws={ws} snapshot={snapshot} parent={parent} />
               </div>

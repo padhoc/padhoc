@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api";
 import { usePermissions, useWorkspaceId } from "@/lib/auth";
+import { shortFingerprint } from "@/lib/format";
 import { useWorkspaceUser } from "@/lib/queries";
 import { useDecideApproval } from "@/lib/queries-data";
 import type { ApprovalDetail, RuleCheck } from "@/lib/types";
@@ -150,9 +151,10 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
       </div>
       <RuleCheckSummary check={approval.rule_check} />
       <p className="mb-5 text-sm leading-relaxed text-muted-foreground">
-        Approving sends exactly this snapshot (fingerprint above) to{" "}
-        <strong className="font-medium text-foreground">{destination.name}</strong> as “{delivery.list_name}”.
-        Nothing else, nothing newer.
+        Approving sends exactly this snapshot (fingerprint{" "}
+        <span className="font-mono text-xs text-foreground">{shortFingerprint(snapshot.fingerprint)}</span>)
+        to <strong className="font-medium text-foreground">{destination.name}</strong> as “
+        {delivery.list_name}”. Nothing else, nothing newer.
       </p>
       <div className="space-y-2">
         <Label htmlFor="decision-comment">Comment (optional)</Label>

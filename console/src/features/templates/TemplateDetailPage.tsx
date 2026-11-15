@@ -26,7 +26,7 @@ import { SegmentProposals } from "@/features/templates/SegmentProposals";
 import { errorMessage } from "@/lib/api";
 import { usePermissions, useWorkspaceId } from "@/lib/auth";
 import { useCatalogVersion, useCreateCatalogDraft, useSources, useTemplate } from "@/lib/queries-data";
-import type { TemplateDetail } from "@/lib/types";
+import type { CatalogVersion, TemplateDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FileCode, Plus } from "lucide-react";
 import * as React from "react";
@@ -42,7 +42,12 @@ export function TemplateDetailPage() {
 function TemplateDetailView({ template }: { template: TemplateDetail }) {
   const ws = useWorkspaceId();
   const { canManage } = usePermissions();
-  const published = template.versions.find((v) => v.status === "published");
+  // Versions are immutable, so every published one stays "published"; agents read the newest.
+  const published = template.versions
+    .filter((v) => v.status === "published")
+    .reduce<CatalogVersion | undefined>((a, v) => (!a || v.version > a.version ? v : a), undefined);
+  const shownStatus = (v: CatalogVersion) =>
+    v.status === "published" && v.id !== published?.id ? "superseded" : v.status;
   const [selectedId, setSelectedId] = React.useState<string | null>(
     published?.id ?? template.versions[0]?.id ?? null,
   );
@@ -109,7 +114,7 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
                   >
                     <span className="flex w-full items-center justify-between gap-2">
                       <span className="font-medium">v{v.version}</span>
-                      <StatusBadge status={v.status} />
+                      <StatusBadge status={shownStatus(v)} />
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {v.datasets.length} dataset{v.datasets.length === 1 ? "" : "s"} ·{" "}
@@ -148,8 +153,8 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-semibold">Catalog v{selected.version}</h2>
-                  <StatusBadge status={selected.status} />
-                  {selected.status === "published" ? (
+                  <StatusBadge status={shownStatus(selected)} />
+                  {selected.id === published?.id ? (
                     <Badge variant="neutral" className="font-normal">
                       what agents see now
                     </Badge>
@@ -164,6 +169,16 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
                   </TabsList>
                 </Tabs>
               </div>
+              {selected.status === "draft" && canManage && tab === "catalog" ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-sm">
+                  <span className="text-muted-foreground">
+                    Agents do not see this draft until it is published.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setTab("yaml")}>
+                    Review YAML and publish
+                  </Button>
+                </div>
+              ) : null}
               <QueryState query={version} rows={6}>
                 {(detail) =>
                   tab === "yaml" ? (
