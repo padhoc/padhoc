@@ -10,8 +10,9 @@ counts, shapes and identifiers, and the file only exists inside your sandbox.
 
 ## Flow
 
-1. Build and seal the list with the Padhoc MCP tools (`preview_query`, `create_snapshot`,
-   `get_snapshot`).
+1. Work out who should get it with `analyze`, then build and seal the list with a definition
+   using the same conditions (`preview_query`, `create_snapshot`, `get_snapshot`). When you ask
+   for the delivery, pass a short `rationale` and the ids of the questions behind it.
 2. `list_destinations`. A destination with `"transport": "agent"` is yours to deliver; its
    `agent` block names the platform, the account and the recipe (file format). If what you need
    is missing, `propose_destination` and tell the user an admin must activate it.

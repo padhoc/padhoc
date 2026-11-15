@@ -5,7 +5,7 @@ supersedes it). Format: context, decision, consequences.
 
 | # | Decision | Status |
 | --- | --- | --- |
-| [0001](0001-sql-not-a-filter-language.md) | SQL with structural boundaries instead of a custom filter language | accepted |
+| [0001](0001-sql-not-a-filter-language.md) | SQL with structural boundaries instead of a custom filter language | accepted, superseded in part by 0013 |
 | [0002](0002-approval-in-padhoc.md) | Approval always happens in Padhoc, bound to fingerprint and destination | accepted, amended by 0009 |
 | [0003](0003-plain-postgres-and-s3-only.md) | Plain Postgres and an S3 API are the only hard dependencies | accepted |
 | [0004](0004-membership-index.md) | A per-workspace HMAC membership index outlives the data | accepted |
@@ -17,3 +17,4 @@ supersedes it). Format: context, decision, consequences.
 | [0010](0010-approval-rules.md) | Approval rules decide on the frozen file, with more than purpose and size | accepted |
 | [0011](0011-living-lists-and-feeds.md) | Living lists refresh on the agent's call; feeds hand platforms the latest approved file | accepted |
 | [0012](0012-lakehouse-sources-through-trino.md) | Lakehouse sources through Trino, with the policy in governed views | accepted |
+| [0013](0013-structured-questions-and-lists.md) | Agents ask structured questions and build structured lists; SQL moves to the admin side | accepted |

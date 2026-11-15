@@ -15,8 +15,9 @@ examples, and passes on identifiers.
 ```
    agent (MCP)            Padhoc                                      destination
    ───────────            ────────────────────────────────────────     ───────────
-   describe_source  ───►  catalog: datasets, columns, segments
-   preview_query    ───►  validate SQL, count, masked sample
+   describe_source  ───►  catalog: datasets, column roles, segments
+   analyze          ───►  totals per group; every number ≥ k people, perturbed
+   preview_query    ───►  definition ─► SQL Padhoc writes ─► validate, count, masked sample
    create_snapshot  ───►  REPEATABLE READ export ─► Parquet ─► seal ─► manifest + signature
    get_snapshot     ◄───  report: counts, distributions, examples, diff
    deliver_snapshot ───►  approval request ─► human approves in the console
@@ -105,6 +106,11 @@ The guarantees are in the system, not in instructions to the agent:
 - **A catalog per source template** says which datasets exist, which columns are exportable
   or personal, which purposes each dataset is released for. What is not in the catalog does
   not exist for the agent.
+- **Structured questions and lists** (ADR 0013): agents name catalog fields and conditions,
+  Padhoc writes the SQL. Answers are protected totals: cells below k people are withheld and
+  every number moves by consistent noise, so subtracting two answers reveals no one. Lists use
+  the same conditions, with a holdout to measure what a send did. Agent SQL is an admin switch
+  per source; agents propose segments for what a definition cannot say.
 - **Structural SQL validation** (sqlglot): one `SELECT`, only catalog datasets released for
   the purpose, the key column in the output, no non-deterministic functions (`now()` becomes a
   recorded `:asof`), segments as `{{segment:name}}` macros. Rejections explain what to fix.
