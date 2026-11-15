@@ -43,6 +43,7 @@ from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal, parse_uuid, workspace_policy
 from padhoc_core.storage import Storage
+from padhoc_core.urls import drop_presigned
 
 # Destinations Padhoc does not push to: a consumer pulls, the agent carries the file, or a
 # platform fetches it from a feed.
@@ -479,7 +480,7 @@ async def mark_delivering(
     if external_ref:
         delivery.external_ref = external_ref
     if result:
-        delivery.result = {**(delivery.result or {}), **result}
+        delivery.result = {**(delivery.result or {}), **drop_presigned(result)}
 
 
 async def mark_delivered(
@@ -495,6 +496,8 @@ async def mark_delivered(
         return
     delivery.status = DeliveryStatus.DELIVERED
     delivery.delivered_at = _now()
+    # A platform's answer can echo the presigned file URL Padhoc handed it: not kept.
+    result = drop_presigned(result) if result else result
     if result:
         delivery.result = {**(delivery.result or {}), **result}
     snapshot = await session.get(Snapshot, delivery.snapshot_id)
@@ -535,6 +538,7 @@ async def mark_failed(
     actor: Actor,
 ) -> None:
     delivery.status = DeliveryStatus.FAILED
+    error = drop_presigned(error)  # an error body can quote the file URL
     delivery.error = error[:4000]
     snapshot = await session.get(Snapshot, delivery.snapshot_id)
     destination = await session.get(Destination, delivery.destination_id)

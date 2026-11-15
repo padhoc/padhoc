@@ -41,6 +41,9 @@ The snapshot spec has its own version (see `spec/versioning.md`).
   agent chose, so a count cannot answer a question about one person; columns computed from PII
   are masked; `VALUES` lists are rejected; previews below the k-threshold give a bound, not a
   count.
+- Tokens never read a URL in a delivery, a rendition or a delivery grant: platform payloads,
+  error texts and comments have every URL withheld. A presigned URL a platform echoes back, in
+  its answer or an error, is no longer stored.
 
 ### Changed
 - Agent SQL is a per-source switch (`agent_sql`), off for new sources and on for sources that

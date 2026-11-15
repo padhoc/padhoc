@@ -25,6 +25,7 @@ from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import questions as questions_service
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
+from padhoc_core.urls import withhold_urls
 
 # Counts of the file that a Padhoc-run transport reports (Brevo's ``rows``, Resend's
 # ``created``) and Padhoc's own count of what an agent carried (``rows_sent``).
@@ -37,7 +38,8 @@ def agent_result(result: dict[str, Any] | None, agent_rows: int | None) -> dict[
     """``delivery.result`` as a token may see it (ADR 0013). A transport reports exact counts;
     a count of the file becomes the snapshot's perturbed count (``agent_rows``, ``None`` when
     the snapshot has no agent view), and any other number a platform returned (failures, its
-    own statistics) is withheld. Identifiers, statuses and timestamps stay.
+    own statistics) is withheld. Identifiers, statuses and timestamps stay; any URL in them
+    does not.
 
     The agent's own report in ``confirmation.counts`` (``confirm_delivery``) stays as it sent
     it: the agent carried that file and counted it itself (ADR 0009)."""
@@ -53,7 +55,8 @@ def agent_result(result: dict[str, Any] | None, agent_rows: int | None) -> dict[
             }
             continue
         shown[key] = _protect_value(key, value, agent_rows)
-    return shown
+    shown_without_urls: dict[str, Any] = withhold_urls(shown)
+    return shown_without_urls
 
 
 def _protect(values: dict[str, Any], agent_rows: int | None) -> dict[str, Any]:
@@ -139,7 +142,7 @@ def delivery_view(
         if for_agent
         else {k: v for k, v in (delivery.result or {}).items() if k != "remote_check"}
     )
-    return {
+    view: dict[str, Any] = {
         "id": str(delivery.id),
         "snapshot_id": str(delivery.snapshot_id),
         "snapshot_number": snapshot.number if snapshot else None,
@@ -167,6 +170,11 @@ def delivery_view(
         "created_at": delivery.created_at.isoformat(),
         "delivered_at": delivery.delivered_at.isoformat() if delivery.delivered_at else None,
     }
+    if not for_agent:
+        return view
+    # A token never gets a URL: not in a platform's payload, an error text or a comment.
+    withheld: dict[str, Any] = withhold_urls(view)
+    return withheld
 
 
 async def carry_summary(session: AsyncSession, delivery: Delivery) -> dict[str, Any]:
