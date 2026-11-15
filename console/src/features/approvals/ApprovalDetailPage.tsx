@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DecisionPanel } from "@/features/approvals/DecisionPanel";
+import { Reasoning } from "@/features/approvals/Reasoning";
 import { SnapshotReportView } from "@/features/snapshots/SnapshotReport";
 import { useWorkspaceId } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
@@ -122,7 +123,8 @@ export function ApprovalDetailPage() {
             />
 
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-              <div>
+              <div className="space-y-8">
+                <Reasoning rationale={delivery.rationale} questions={detail.questions ?? []} />
                 <SnapshotReportView ws={ws} snapshot={snapshot} parent={parent} />
               </div>
               <aside className="space-y-6 lg:sticky lg:top-8 lg:self-start">

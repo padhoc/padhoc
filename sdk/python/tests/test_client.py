@@ -89,3 +89,53 @@ def test_api_error_envelope(fixtures_dir: Path, manifest: dict, signature: dict)
     with pytest.raises(ApiError) as excinfo:
         client.preview_query("src", "SELECT 1", "marketing")
     assert excinfo.value.status == 422 and excinfo.value.code == "query_rejected"
+
+
+def test_agent_methods_send_definitions() -> None:
+    sent: list[tuple[str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True})
+
+    client = Client(
+        "https://padhoc.test",
+        "ph_agent_x",
+        workspace_id="ws1",
+        transport=httpx.MockTransport(handler),
+    )
+    where = [{"field": "country", "in": ["NL", "BE"]}]
+    client.analyze("src", "analysis", ["people"], by=["tier"], where=where)
+    client.preview("src", "marketing", definition={"where": where})
+    client.create_snapshot("src", None, "marketing", definition={"where": where})
+    client.deliver_snapshot("snap", "brevo", "NL and BE", rationale="why", questions=["3"])
+    assert sent == [
+        (
+            "/api/v1/workspaces/ws1/questions",
+            {
+                "source_id": "src",
+                "purpose": "analysis",
+                "measures": ["people"],
+                "by": ["tier"],
+                "where": where,
+            },
+        ),
+        (
+            "/api/v1/workspaces/ws1/preview",
+            {"source_id": "src", "purpose": "marketing", "definition": {"where": where}},
+        ),
+        (
+            "/api/v1/workspaces/ws1/snapshots",
+            {"source_id": "src", "purpose": "marketing", "definition": {"where": where}},
+        ),
+        (
+            "/api/v1/workspaces/ws1/deliveries",
+            {
+                "snapshot_id": "snap",
+                "destination": "brevo",
+                "list_name": "NL and BE",
+                "rationale": "why",
+                "questions": ["3"],
+            },
+        ),
+    ]

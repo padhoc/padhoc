@@ -40,6 +40,8 @@ const TYPE_HELP: Record<string, string> = {
   snapshot_failed: "A snapshot query failed or was rejected while running",
   snapshot_expiring: "A snapshot's data is about to be deleted",
   deletion_request_completed: "A deletion request was processed",
+  destination_proposed: "An agent proposed a destination for an admin to activate",
+  segment_proposed: "An agent proposed a segment for an admin to publish",
   rule_approvals_digest: "Once a day: the deliveries approval rules approved",
 };
 

@@ -23,6 +23,8 @@ export type NotificationType =
   | "snapshot_failed"
   | "snapshot_expiring"
   | "deletion_request_completed"
+  | "destination_proposed"
+  | "segment_proposed"
   | "rule_approvals_digest";
 
 export const NOTIFICATION_TYPES: NotificationType[] = [
@@ -32,6 +34,8 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   "snapshot_failed",
   "snapshot_expiring",
   "deletion_request_completed",
+  "destination_proposed",
+  "segment_proposed",
   "rule_approvals_digest",
 ];
 
@@ -293,6 +297,8 @@ export interface Source {
   statement_timeout_ms: number;
   default_ttl_days: number;
   enabled: boolean;
+  /** Whether agent tokens may send SQL; structured definitions always work (ADR 0013). */
+  agent_sql: boolean;
   created_at: string;
 }
 
@@ -441,6 +447,9 @@ export interface Snapshot {
   parent_id: string | null;
   superseded_by_id: string | null;
   key: { column: string; type: KeyType };
+  /** A structured list (ADR 0013); `query` then holds the SQL Padhoc wrote from it. */
+  definition: Record<string, unknown> | null;
+  description: string | null;
   query: string;
   resolved_query: string | null;
   asof: string;
@@ -486,6 +495,9 @@ export interface Delivery {
   destination: DestinationRef;
   list_name: string;
   purpose: string;
+  rationale: string | null;
+  /** Ids of the questions the agent cited. */
+  questions: string[];
   status: DeliveryStatus;
   approval: Approval | null;
   result: unknown;
@@ -494,12 +506,51 @@ export interface Delivery {
   delivered_at: string | null;
 }
 
+export type QuestionCell = Record<string, string | number | boolean | null>;
+
+/** A question an agent asked with `analyze`: protected totals, never rows (ADR 0013). */
+export interface Question {
+  id: string;
+  number: number;
+  source: { id: string; slug: string | null };
+  purpose: string;
+  definition: Record<string, unknown>;
+  description: string;
+  asof: string;
+  columns: string[];
+  cells: QuestionCell[];
+  withheld_cells: number;
+  withheld_values: number;
+  truncated: boolean;
+  warnings: string[];
+  protection: { min_people: number; count_noise: string; totals: string };
+  created_at: string;
+}
+
 export interface ApprovalDetail {
   approval: Approval;
   delivery: Delivery;
   snapshot: Snapshot;
   parent: SnapshotSummary | null;
   destination: Destination;
+  questions: Question[];
+}
+
+export interface SegmentProposal {
+  id: string;
+  template_id: string;
+  source_id: string | null;
+  slug: string;
+  name: string;
+  description: string | null;
+  definition: string;
+  datasets: string[];
+  note: string | null;
+  status: "proposed" | "accepted" | "declined";
+  decided_at: string | null;
+  decision_comment: string | null;
+  catalog_version_id: string | null;
+  created_at: string;
 }
 
 export interface DeletionMatch {
