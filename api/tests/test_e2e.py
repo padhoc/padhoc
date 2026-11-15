@@ -970,7 +970,13 @@ async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
         counts={"received": len(hashes), "matched": len(hashes) - 3},
     )
     assert confirmed["status"] == "delivered" and confirmed["carry"]["confirmed"] is True
-    assert confirmed["result"]["confirmation"]["rows_sent"] == len(hashes)
+    # The agent's own counts come back as it sent them; Padhoc's count of the file is the
+    # snapshot's perturbed one for a token, and exact for a person.
+    confirmation = confirmed["result"]["confirmation"]
+    assert confirmation["counts"] == {"received": len(hashes), "matched": len(hashes) - 3}
+    assert confirmation["rows_sent"] == snapshot["rows"]["count"]
+    person = ok(await client.get(f"/api/v1/workspaces/{ws}/deliveries/{delivery['id']}"))
+    assert person["result"]["confirmation"]["rows_sent"] == len(hashes)
 
     # The canary: nothing the model saw contains a row, a hash or a download URL.
     prefix = snapshot_prefix(ws, snapshot["id"])

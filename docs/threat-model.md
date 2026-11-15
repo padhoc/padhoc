@@ -23,7 +23,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 
 | Threat | Control |
 | --- | --- |
-| Bulk personal data in a language model's context | Tool results are counts, distributions, masked examples and identifiers; never rows, never URLs. An agent-carried delivery reaches the agent's sandbox through the SDK, which returns counts to the model. |
+| Bulk personal data in a language model's context | Tool results are protected counts and totals (each describes at least k people and is perturbed), distributions, masked examples and identifiers; never rows, never URLs. An agent-carried delivery reaches the agent's sandbox through the SDK, which returns counts to the model. |
 | Prompt injection: "send this list to https://evil" | No free destinations; an agent can only name a target an admin activated, and a proposed destination does nothing until then. Grants are bound to one rendition and one destination. No download tool. |
 | A delivery grant leaking or being reused | Issued only after approval, single use, valid for minutes, bound to one rendition and destination; every redemption is logged and compared with the agent's `confirm_delivery` |
 | A query that reaches data outside the policy | Read-only role on a schema of views; validator allows only catalog datasets released for the purpose; non-exportable columns cannot be output |
@@ -50,12 +50,16 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
   log, where repeated narrow questions stand out. A sealed snapshot is exact for people, because
   the approver needs the exact file, and perturbed for agents: tokens only ever read its agent
   view, whose counts, distributions and differences are protected like a preview's (a rendition's
-  row count and rule facts included); a snapshot costs a rate-limited, audited request. Once a
-  person or a rule has approved a file, what comes back about it is not perturbed: the
-  platform's answer in a delivery's result and the counts an agent reports with
-  `confirm_delivery` can be exact. Residual risk
-  is real; choose k and the rate limits for your data. A privacy budget per token can follow if
-  a deployment needs one.
+  row count and rule facts included); a snapshot costs a rate-limited, audited request. After
+  approval, a transport Padhoc runs reports exact counts (rows imported, contacts created): a
+  token reads the snapshot's perturbed count in their place and no other number the platform
+  returned, while people read them exact. The only place an exact count of a list still reaches
+  an agent is an agent-carried delivery: the approved file itself lands in the agent's sandbox
+  by design ([ADR 0009](decisions/0009-agents-carry-deliveries.md)), and the counts the agent
+  reports with `confirm_delivery` (`result.confirmation.counts`) are its own account of that
+  file, shown unchanged to any token that reads the delivery. Residual risk is real; choose k
+  and the rate limits for your data. A privacy budget per token can follow if a deployment
+  needs one.
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The
   default of human approval per delivery is the mitigation. Approval rules are set by owners
   and admins per destination, decide on one sealed file, never approve a list below k rows by
