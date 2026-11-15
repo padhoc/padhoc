@@ -356,6 +356,7 @@ class PadhocMCP:
                         d,
                         destination=dests.get(d.destination_id),
                         snapshot=snapshot,
+                        for_agent=for_agent,
                     )
                     for d in deliveries
                 ]
@@ -442,7 +443,12 @@ class PadhocMCP:
                 )
                 await t.session.flush()
                 return await delivery_views.describe_delivery(
-                    t.session, t.workspace.id, delivery, destination=dest, snapshot=snapshot
+                    t.session,
+                    t.workspace.id,
+                    delivery,
+                    destination=dest,
+                    snapshot=snapshot,
+                    for_agent=t.principal.is_token,
                 )
 
         @tool(
@@ -453,7 +459,9 @@ class PadhocMCP:
             async with tool_context(ctx) as t:
                 t.principal.require_agent()
                 delivery = await _delivery(t, delivery_id)
-                return await delivery_views.describe_delivery(t.session, t.workspace.id, delivery)
+                return await delivery_views.describe_delivery(
+                    t.session, t.workspace.id, delivery, for_agent=t.principal.is_token
+                )
 
         @tool(
             "request_delivery_grant",
@@ -493,7 +501,9 @@ class PadhocMCP:
                     counts=counts,
                     note=note,
                 )
-                return await delivery_views.describe_delivery(t.session, t.workspace.id, delivery)
+                return await delivery_views.describe_delivery(
+                    t.session, t.workspace.id, delivery, for_agent=t.principal.is_token
+                )
 
         @tool(
             "propose_destination",

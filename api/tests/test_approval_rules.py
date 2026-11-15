@@ -53,6 +53,16 @@ def _failed(delivery: dict[str, Any]) -> list[str]:
     return [f["condition"] for result in check["results"] for f in result["failed"]]
 
 
+async def _person_check(world: World, ws: str, delivery: dict[str, Any]) -> dict[str, Any]:
+    """A token sees which conditions failed; the facts (exact rows, who entered and left) and
+    the messages quoting them are for people (ADR 0013)."""
+    seen = delivery["approval"]["rule_check"]
+    assert "facts" not in seen
+    assert all(set(f) == {"condition"} for result in seen["results"] for f in result["failed"])
+    person = ok(await world.client.get(f"/api/v1/workspaces/{ws}/deliveries/{delivery['id']}"))
+    return dict(person["approval"]["rule_check"])
+
+
 @pytest.fixture(scope="module")
 async def ruled(
     world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
@@ -101,7 +111,11 @@ async def test_rules_approve_refreshes_close_to_what_a_person_saw(
             agent, world, ws, "SELECT email, tier FROM marketing_contacts WHERE fan_id <= 4100"
         )
         assert refresh["status"] == "approved" and refresh["approval"]["auto"] is True
-        check = refresh["approval"]["rule_check"]
+        assert refresh["approval"]["rule_check"]["approved_by"] == {
+            "rule_id": rule["id"],
+            "version": 1,
+        }
+        check = await _person_check(world, ws, refresh)
         assert check["approved_by"] == {"rule_id": rule["id"], "version": 1}
         change = check["facts"]["change"]
         assert 0 < change["fraction"] < 0.2 and change["left"] == 0 and change["entered"] > 0
@@ -111,7 +125,7 @@ async def test_rules_approve_refreshes_close_to_what_a_person_saw(
             agent, world, ws, "SELECT email, tier FROM marketing_contacts WHERE fan_id <= 8000"
         )
         assert drifted["status"] == "pending_approval" and _failed(drifted) == ["max_change"]
-        message = drifted["approval"]["rule_check"]["results"][0]["failed"][0]["message"]
+        message = (await _person_check(world, ws, drifted))["results"][0]["failed"][0]["message"]
         assert "changed since the delivery a person approved" in message
 
         wider = await _deliver(
@@ -126,10 +140,10 @@ async def test_rules_approve_refreshes_close_to_what_a_person_saw(
             agent, world, ws, "SELECT email, tier FROM marketing_contacts WHERE fan_id <= 4150"
         )
         assert second["approval"]["auto"] is True
-        assert (
-            second["approval"]["rule_check"]["facts"]["change"]["measured_against"]["delivery_id"]
-            == first["id"]
-        ), "measured against the person's approval, not the last automatic one"
+        second_check = await _person_check(world, ws, second)
+        assert second_check["facts"]["change"]["measured_against"]["delivery_id"] == first["id"], (
+            "measured against the person's approval, not the last automatic one"
+        )
         third = await _deliver(
             agent, world, ws, "SELECT email, tier FROM marketing_contacts WHERE fan_id <= 4120"
         )

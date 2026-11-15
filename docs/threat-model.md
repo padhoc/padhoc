@@ -49,8 +49,11 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
   withheld; rate limits on previews, questions and snapshots per token; everything in the audit
   log, where repeated narrow questions stand out. A sealed snapshot is exact for people, because
   the approver needs the exact file, and perturbed for agents: tokens only ever read its agent
-  view, whose counts, distributions and differences are protected like a preview's; a snapshot
-  costs a rate-limited, audited request. Residual risk
+  view, whose counts, distributions and differences are protected like a preview's (a rendition's
+  row count and rule facts included); a snapshot costs a rate-limited, audited request. Once a
+  person or a rule has approved a file, what comes back about it is not perturbed: the
+  platform's answer in a delivery's result and the counts an agent reports with
+  `confirm_delivery` can be exact. Residual risk
   is real; choose k and the rate limits for your data. A privacy budget per token can follow if
   a deployment needs one.
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The
