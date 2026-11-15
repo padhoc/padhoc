@@ -1,7 +1,8 @@
 """SQLAlchemy models.
 
 Every table carries ``workspace_id`` except ``users``, ``sessions``, ``magic_links`` and
-``setup_tokens``: a user can be a member of several workspaces. The application filters on
+``setup_tokens``: a user can be a member of several workspaces, and ``stored_files``, whose
+keys carry the workspace the way bucket keys do. The application filters on
 ``workspace_id`` in every query; row-level security is planned as a second safety net for
 the hosted version.
 
@@ -22,6 +23,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -751,3 +753,19 @@ class NotificationPreference(Base):
     )
     type: Mapped[str] = mapped_column(String(40))
     channels: Mapped[list[Any]] = mapped_column(default=list)
+
+
+# --- files in the database (PADHOC_STORAGE=postgres, ADR 0014) --------------------------------
+
+
+class StoredFile(Base):
+    """Object storage for installs without a bucket, read and written only by
+    ``padhoc_core.storage.PostgresStorage``. A key is inserted once and never updated."""
+
+    __tablename__ = "stored_files"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(200))
+    size: Mapped[int] = mapped_column(BigInteger)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=text("now()"))

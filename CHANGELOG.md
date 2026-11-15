@@ -7,6 +7,21 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- One-container installs (ADR 0014). `PADHOC_STORAGE=postgres` keeps files in the database,
+  inserted once and never updated, with download links signed by the API (`/api/v1/files/…`);
+  `padhoc-server copy-files` moves them to a bucket later. `padhoc-server serve --with-worker`
+  (`PADHOC_RUN_WORKER`) runs the job worker in the API process and restarts it after an error.
+- Deploy to DigitalOcean: a button template (`.do/deploy.template.yaml`) that creates one web
+  component and a dev database and asks only for the master key, `deploy/digitalocean/deploy.sh`
+  for doing the same with `doctl` from a fork, and `app.production.yaml` for a managed database,
+  Spaces and a separate worker. A test keeps the specs in step with each other and the CLI.
+- Deploy to Cloudflare (`deploy/cloudflare/`): a Worker in front of one container, a cron
+  trigger that keeps it running, restarts after a deploy or a settings change, and the public
+  address learned from the first visit.
+- `PADHOC_CLIENT_IP_HEADER` records the client's address from the platform edge's header
+  (`do-connecting-ip`, `cf-connecting-ip`); `PADHOC_S3_CREATE_BUCKET` creates a missing bucket
+  in production; `padhoc-server serve` listens on `$PORT` when set.
+- CI runs the compose smoke test in the one-container shape too, and type-checks the Worker.
 - Structured questions and lists (ADR 0013). `analyze` answers totals per group (people, row
   counts, sums and averages by columns, time grains, numeric buckets and segments); every
   number describes at least k people and moves by consistent noise (cell key method), totals
@@ -44,6 +59,10 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 - Tokens never read a URL in a delivery, a rendition or a delivery grant: platform payloads,
   error texts and comments have every URL withheld. A presigned URL a platform echoes back, in
   its answer or an error, is no longer stored.
+- The access log no longer shows query strings or feed secrets, so a signed link or a login
+  token in a request line is no longer written to the logs.
+- Padhoc refuses to start without a valid `PADHOC_MASTER_KEY`, instead of failing at the first
+  signup.
 
 ### Changed
 - Agent SQL is a per-source switch (`agent_sql`), off for new sources and on for sources that

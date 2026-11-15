@@ -1,0 +1,71 @@
+# The "Deploy to DigitalOcean" button reads this file (https://cloud.digitalocean.com/apps/new
+# ?repo=https://github.com/padhoc/padhoc/tree/main). It creates the smallest complete Padhoc:
+#
+#   web      the API, console, MCP server and job worker in one process ($10/month)
+#   migrate  a pre-deploy job that applies migrations (billed only while it runs)
+#   db       a dev Postgres database that also holds the files ($7/month)
+#
+# The one value to fill in is PADHOC_MASTER_KEY: run `openssl rand -base64 32` or use the
+# generator on https://padhoc.com/deploy/digitalocean. The first admin's setup link is in the
+# web component's runtime logs. docs/deployment.md describes growing into a managed database,
+# Spaces and a separate worker. deploy/digitalocean/app.yaml is the same app for doctl.
+spec:
+  name: padhoc
+  region: ams
+
+  envs:
+    - key: PADHOC_MASTER_KEY
+      scope: RUN_TIME
+      type: SECRET
+    - key: PADHOC_DATABASE_URL
+      scope: RUN_TIME
+      value: ${db.DATABASE_URL}
+    - key: PADHOC_BASE_URL
+      scope: RUN_TIME
+      value: ${APP_URL}
+    - key: PADHOC_STORAGE
+      scope: RUN_TIME
+      value: postgres
+    - key: PADHOC_ENVIRONMENT
+      scope: RUN_TIME
+      value: production
+    - key: PADHOC_SECURE_COOKIES
+      scope: RUN_TIME
+      value: "true"
+    - key: PADHOC_CLIENT_IP_HEADER
+      scope: RUN_TIME
+      value: do-connecting-ip
+
+  databases:
+    - name: db
+      engine: PG
+      version: "17"
+      production: false
+
+  jobs:
+    - name: migrate
+      kind: PRE_DEPLOY
+      git:
+        repo_clone_url: https://github.com/padhoc/padhoc.git
+        branch: main
+      dockerfile_path: Dockerfile
+      source_dir: /
+      run_command: padhoc-server migrate
+      instance_size_slug: apps-s-1vcpu-0.5gb
+
+  services:
+    - name: web
+      git:
+        repo_clone_url: https://github.com/padhoc/padhoc.git
+        branch: main
+      dockerfile_path: Dockerfile
+      source_dir: /
+      run_command: padhoc-server serve --no-migrate --with-worker
+      http_port: 8000
+      instance_count: 1
+      instance_size_slug: apps-s-1vcpu-1gb-fixed
+      health_check:
+        http_path: /readyz
+        initial_delay_seconds: 20
+      routes:
+        - path: /

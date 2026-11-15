@@ -1,0 +1,54 @@
+// Padhoc on Cloudflare: the Worker in src/index.ts runs one container built from the repo's
+// Dockerfile (API, console, MCP server and job worker in one process) and sends every request
+// to it. Postgres comes from elsewhere (Supabase, Neon, DigitalOcean); files are kept in that
+// database unless you point PADHOC_STORAGE at an R2 bucket. See README.md.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "padhoc",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	"observability": {
+		"enabled": true
+	},
+	// Every minute: start the container again if the platform stopped it, and keep it awake.
+	"triggers": {
+		"crons": ["* * * * *"]
+	},
+	"containers": [
+		{
+			"class_name": "Padhoc",
+			"scheduling_policy": "durable_object",
+			"images": {
+				"app": {
+					"dockerfile": "../../Dockerfile",
+					"build_context": "../.."
+				}
+			}
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"class_name": "Padhoc",
+				"name": "PADHOC"
+			}
+		]
+	},
+	"exports": {
+		"Padhoc": {
+			"type": "durable-object",
+			"storage": "sqlite"
+		}
+	},
+	// Every PADHOC_* variable and secret reaches the container (docs/configuration.md).
+	"vars": {
+		"PADHOC_STORAGE": "postgres",
+		"PADHOC_ENVIRONMENT": "production",
+		"PADHOC_SECURE_COOKIES": "true",
+		"PADHOC_CLIENT_IP_HEADER": "cf-connecting-ip",
+		"PADHOC_RUN_WORKER": "true"
+	},
+	"secrets": {
+		"required": ["PADHOC_DATABASE_URL", "PADHOC_MASTER_KEY"]
+	}
+}

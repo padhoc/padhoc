@@ -1,0 +1,121 @@
+# Padhoc on DigitalOcean App Platform in its larger shape: a managed Postgres cluster, files in
+# Spaces, and the worker in its own component so a large export never slows the API. Grow into
+# it from app.yaml step by step (docs/deployment.md), or create it directly:
+#
+#   doctl apps create --spec deploy/digitalocean/app.production.yaml --wait
+#
+# Before that:
+#   1. Managed Postgres: a cluster named below, a database user for Padhoc, and, as doadmin,
+#        GRANT CREATE ON SCHEMA public TO padhoc;
+#      Connect directly or through a session-mode pool: the job queue uses LISTEN/NOTIFY.
+#   2. Spaces: an access key. A full-access key lets Padhoc create its bucket at the first start
+#      (PADHOC_S3_CREATE_BUCKET); a key scoped to one bucket needs that bucket to exist.
+#   3. Values for the four REPLACE_ME secrets (master key: `openssl rand -base64 32`).
+#   4. E-mail is optional: a Resend API key goes over HTTPS, which App Platform never blocks.
+#   5. Fixed egress IPs for customer firewalls: add `egress: {type: DEDICATED_IP}` ($25/month).
+name: padhoc
+region: ams
+
+envs:
+  - key: PADHOC_MASTER_KEY
+    scope: RUN_TIME
+    type: SECRET
+    value: REPLACE_ME
+  - key: PADHOC_DATABASE_URL
+    scope: RUN_TIME
+    value: ${padhoc-db.DATABASE_URL}
+  - key: PADHOC_BASE_URL
+    scope: RUN_TIME
+    value: ${APP_URL}
+  - key: PADHOC_ENVIRONMENT
+    scope: RUN_TIME
+    value: production
+  - key: PADHOC_SECURE_COOKIES
+    scope: RUN_TIME
+    value: "true"
+  - key: PADHOC_CLIENT_IP_HEADER
+    scope: RUN_TIME
+    value: do-connecting-ip
+  - key: PADHOC_STORAGE
+    scope: RUN_TIME
+    value: s3
+  - key: PADHOC_S3_ENDPOINT
+    scope: RUN_TIME
+    value: https://ams3.digitaloceanspaces.com
+  - key: PADHOC_S3_REGION
+    scope: RUN_TIME
+    value: ams3
+  - key: PADHOC_S3_BUCKET
+    scope: RUN_TIME
+    value: padhoc-files
+  - key: PADHOC_S3_PATH_STYLE
+    scope: RUN_TIME
+    value: "false"
+  - key: PADHOC_S3_CREATE_BUCKET
+    scope: RUN_TIME
+    value: "true"
+  - key: PADHOC_S3_ACCESS_KEY
+    scope: RUN_TIME
+    type: SECRET
+    value: REPLACE_ME
+  - key: PADHOC_S3_SECRET_KEY
+    scope: RUN_TIME
+    type: SECRET
+    value: REPLACE_ME
+  - key: PADHOC_RESEND_API_KEY
+    scope: RUN_TIME
+    type: SECRET
+    value: REPLACE_ME
+  - key: PADHOC_EMAIL_FROM
+    scope: RUN_TIME
+    value: "Padhoc <padhoc@example.com>"
+
+databases:
+  - name: padhoc-db
+    engine: PG
+    production: true
+    cluster_name: padhoc
+    db_name: defaultdb
+    db_user: padhoc
+
+jobs:
+  - name: migrate
+    kind: PRE_DEPLOY
+    github:
+      repo: padhoc/padhoc
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    source_dir: /
+    run_command: padhoc-server migrate
+    instance_size_slug: apps-s-1vcpu-0.5gb
+
+services:
+  - name: web
+    github:
+      repo: padhoc/padhoc
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    source_dir: /
+    run_command: padhoc-server serve --no-migrate
+    http_port: 8000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /readyz
+      initial_delay_seconds: 20
+    routes:
+      - path: /
+
+workers:
+  - name: worker
+    github:
+      repo: padhoc/padhoc
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    source_dir: /
+    run_command: padhoc-worker --concurrency 2
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb-fixed

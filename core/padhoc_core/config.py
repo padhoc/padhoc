@@ -1,18 +1,22 @@
 """Runtime configuration, read from ``PADHOC_*`` environment variables (or a ``.env`` file).
 
-Only two things are hard requirements: a Postgres URL and an S3-compatible bucket. Everything
-else has a sensible default so ``docker compose up`` works without any account at a third
-party. See docs/configuration.md for the full reference.
+Two things are hard requirements: a Postgres URL and a master key. Files go to an S3-compatible
+bucket, or with ``PADHOC_STORAGE=postgres`` to the database itself (ADR 0014). Everything else
+has a sensible default so ``docker compose up`` works without any account at a third party.
+See docs/configuration.md for the full reference.
 """
 
 from __future__ import annotations
 
 import base64
+import binascii
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+KEYGEN_HINT = "generate one with `padhoc-server keygen` or `openssl rand -base64 32`"
 
 
 class Settings(BaseSettings):
@@ -34,14 +38,22 @@ class Settings(BaseSettings):
     environment: Literal["development", "production", "test"] = "development"
     log_level: str = "INFO"
 
-    # --- object storage (S3 API) ------------------------------------------------------
-    s3_endpoint: str = Field(
-        description="e.g. https://ams3.digitaloceanspaces.com or http://minio:9000"
+    # --- object storage -----------------------------------------------------------------
+    storage: Literal["s3", "postgres"] = Field(
+        default="s3",
+        description="Where files live: an S3-compatible bucket, or the database (small installs)",
+    )
+    s3_endpoint: str | None = Field(
+        default=None, description="e.g. https://ams3.digitaloceanspaces.com or http://minio:9000"
     )
     s3_region: str = "us-east-1"
-    s3_bucket: str
-    s3_access_key: str
-    s3_secret_key: SecretStr
+    s3_bucket: str | None = None
+    s3_access_key: str | None = None
+    s3_secret_key: SecretStr | None = None
+    s3_create_bucket: bool = Field(
+        default=False,
+        description="Create the bucket at start when it is missing (always on outside production)",
+    )
     s3_path_style: bool = Field(
         default=False, description="Path-style addressing (MinIO, some providers)"
     )
@@ -98,6 +110,17 @@ class Settings(BaseSettings):
         default=None, description="Directory with the built console (index.html)"
     )
     cors_origins: list[str] = Field(default_factory=list)
+    client_ip_header: str | None = Field(
+        default=None,
+        description="Header the platform's edge sets to the client address (do-connecting-ip, cf-connecting-ip)",
+    )
+
+    # --- single-process mode ----------------------------------------------------------
+    run_worker: bool = Field(
+        default=False,
+        description="Also run the job worker inside the API process (one container in total)",
+    )
+    worker_concurrency: int = Field(default=2, ge=1, le=16)
 
     @field_validator("database_url")
     @classmethod
@@ -107,6 +130,36 @@ class Settings(BaseSettings):
         if not value.startswith("postgresql://") and not value.startswith("postgresql+"):
             raise ValueError("PADHOC_DATABASE_URL must start with postgresql://")
         return value
+
+    @field_validator("master_key")
+    @classmethod
+    def _master_key_is_32_bytes(cls, value: SecretStr) -> SecretStr:
+        # Checked at start, not at the first signup, so a deploy without a key fails loudly.
+        raw = value.get_secret_value().strip()
+        if not raw:
+            raise ValueError(f"PADHOC_MASTER_KEY is empty; {KEYGEN_HINT}")
+        try:
+            decoded = base64.b64decode(raw, validate=True)
+        except binascii.Error as exc:
+            raise ValueError(f"PADHOC_MASTER_KEY is not base64; {KEYGEN_HINT}") from exc
+        if len(decoded) != 32:
+            raise ValueError(f"PADHOC_MASTER_KEY must decode to exactly 32 bytes; {KEYGEN_HINT}")
+        return SecretStr(raw)
+
+    @model_validator(mode="after")
+    def _storage_is_complete(self) -> Settings:
+        if self.storage == "s3":
+            missing = [
+                f"PADHOC_{name.upper()}"
+                for name in ("s3_endpoint", "s3_bucket", "s3_access_key", "s3_secret_key")
+                if not getattr(self, name)
+            ]
+            if missing:
+                raise ValueError(
+                    f"{', '.join(missing)} must be set for S3 storage, "
+                    "or set PADHOC_STORAGE=postgres to keep files in the database"
+                )
+        return self
 
     @property
     def sqlalchemy_url(self) -> str:
@@ -125,10 +178,7 @@ class Settings(BaseSettings):
 
     @property
     def master_key_bytes(self) -> bytes:
-        raw = base64.b64decode(self.master_key.get_secret_value(), validate=True)
-        if len(raw) != 32:
-            raise ValueError("PADHOC_MASTER_KEY must decode to exactly 32 bytes")
-        return raw
+        return base64.b64decode(self.master_key.get_secret_value(), validate=True)
 
     @property
     def email_enabled(self) -> bool:

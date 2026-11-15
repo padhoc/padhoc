@@ -11,6 +11,7 @@ from padhoc_core.storage import (
     ObjectMissing,
     S3Config,
     S3Storage,
+    copy_all,
     snapshot_prefix,
 )
 
@@ -63,3 +64,14 @@ def test_s3_storage_never_overwrites(tmp_path: Path) -> None:
     assert "tests/never-overwrite" in storage.list_keys("tests/")
     assert storage.presign_get(key, 60).startswith("http")
     storage.delete(key)
+
+
+def test_copy_all_fills_in_what_the_target_lacks() -> None:
+    source, target = MemoryStorage(), MemoryStorage()
+    source.put_bytes("ws/1/a/data/part-0.parquet", b"p")
+    source.put_bytes("ws/1/a/manifest.json", b"{}")
+    source.put_bytes("ws/2/b/data.csv", b"c")
+    target.put_bytes("ws/1/a/manifest.json", b"{}")
+    assert copy_all(source, target) == (2, 1)
+    assert target.list_keys("") == source.list_keys("")
+    assert copy_all(source, target) == (0, 3)

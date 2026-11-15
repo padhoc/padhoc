@@ -88,7 +88,7 @@ and request delivery; you approve in the console at `/w/<workspace>/inbox`.
 | `spec/` | The snapshot spec: manifest, signature, membership index, key rules, fixtures | Apache-2.0 |
 | `sdk/python/` | `pip install padhoc`: verify, fetch via grant, `padhoc verify` CLI, agent client | Apache-2.0 |
 | `sdk/typescript/` | `npm i @padhoc/sdk`: the same for Node and browsers | Apache-2.0 |
-| `deploy/` | Docker Compose (quickstart and dev), DigitalOcean App Platform spec, smoke test | AGPL-3.0 |
+| `deploy/` | Docker Compose (quickstart and dev), DigitalOcean App Platform and Cloudflare deploys, smoke test | AGPL-3.0 |
 | `examples/` | Demo database and catalog YAML; an Open Audience Protocol template for PostgreSQL and Trino | AGPL-3.0 |
 | `docs/` | Architecture, development, deployment, configuration, threat model, ADRs | CC-BY-4.0 |
 
@@ -158,10 +158,23 @@ make test lint typecheck
 
 ## Deploy
 
+[![Deploy to DigitalOcean](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/padhoc/padhoc/tree/main)
+
 One container image runs everything: `padhoc-server serve` for the API, MCP and console,
-`padhoc-worker` for the background work, `padhoc-server migrate` before a release. You
-need plain Postgres and any S3 API; see [docs/deployment.md](docs/deployment.md) for
-DigitalOcean App Platform (`deploy/digitalocean/app.yaml`), Compose, and other clouds.
+`padhoc-worker` for the background work, `padhoc-server migrate` before a release. Small
+installs run it as one container that keeps its files in Postgres
+([ADR 0014](docs/decisions/0014-one-container-installs.md)), which is what the deploys below
+create; larger ones add a bucket and a separate worker.
+
+- **DigitalOcean App Platform**: the button above, or `deploy/digitalocean/deploy.sh --repo
+  <you>/padhoc` for a fork. One web component and a dev database, about $17 a month; the only
+  value to fill in is the master key.
+- **Cloudflare**: a Worker and a container in `deploy/cloudflare/`, with Postgres from Supabase,
+  Neon or DigitalOcean.
+- **Anywhere else** that runs a container: Compose, Fly.io, Railway, Render, Kubernetes.
+
+See [docs/deployment.md](docs/deployment.md) for the details and for growing into a managed
+database, a bucket and a separate worker.
 
 ## Roadmap
 

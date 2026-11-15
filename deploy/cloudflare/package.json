@@ -1,0 +1,16 @@
+{
+	"name": "padhoc-cloudflare",
+	"description": "Padhoc on Cloudflare: one container behind a Worker",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"check": "npm run typecheck && wrangler deploy --dry-run",
+		"deploy": "wrangler deploy",
+		"typecheck": "wrangler types > /dev/null && tsc --noEmit",
+		"types": "wrangler types"
+	},
+	"devDependencies": {
+		"typescript": "5.9.3",
+		"wrangler": "4.162.0"
+	}
+}

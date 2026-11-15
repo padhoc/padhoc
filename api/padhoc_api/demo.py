@@ -27,7 +27,7 @@ async def seed(
     *,
     example_dir: Path,
     source: dict[str, Any],
-    demo_bucket_endpoint: str,
+    demo_bucket_endpoint: str | None,
     admin_email: str,
     admin_password: str,
 ) -> dict[str, str]:
@@ -114,7 +114,13 @@ async def seed(
             select(Destination).where(Destination.workspace_id == workspace.id)
         )
         existing: dict[str, Destination] = {d.slug: d for d in destination_rows.scalars()}
-        if "analytics-bucket" not in existing:
+        # The demo S3 destination drops files in Padhoc's own bucket, so it needs one.
+        if (
+            "analytics-bucket" not in existing
+            and settings.storage == "s3"
+            and demo_bucket_endpoint
+            and settings.s3_secret_key is not None
+        ):
             existing["analytics-bucket"] = await destinations_service.create_destination(
                 session,
                 workspace,

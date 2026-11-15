@@ -24,6 +24,7 @@ uv run mypy sdk/python/padhoc core/padhoc_core api/padhoc_api worker/padhoc_work
 PADHOC_TEST_DATABASE_URL=postgresql://padhoc:padhoc@localhost:5433/padhoc_test uv run pytest
 cd console && npm run check && npm run typecheck && npm run build
 cd sdk/typescript && npm run check && npm test && npm run build
+cd deploy/cloudflare && npm run typecheck      # when you touch the Cloudflare Worker
 ```
 
 ## Map
@@ -37,6 +38,13 @@ cd sdk/typescript && npm run check && npm test && npm run build
   without a database (`core/tests/test_sealing.py`).
 - Spec primitives (canonical JSON, signing, keys, membership) live in the Apache-licensed
   `sdk/python/padhoc/`; the server imports them. Do not reimplement them in `core`.
+- Storage has three implementations with one contract (`core/padhoc_core/storage.py`): S3,
+  Postgres (`storage_postgres.py`, ADR 0014) and memory for tests. Anything that reads or
+  writes files goes through `Storage`, never a bucket or the `stored_files` table directly.
+- Deploy shapes live in `deploy/` and `.do/`. The DigitalOcean button template and
+  `deploy/digitalocean/app.yaml` describe one app; `api/tests/test_deploy_specs.py` holds them
+  together. A new setting needs no change for Cloudflare: every `PADHOC_*` variable reaches the
+  container.
 - The agent interface is pinned in `api/tests/snapshots/mcp_tools.json`. Changing a tool
   means updating the snapshot on purpose.
 
