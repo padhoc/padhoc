@@ -7,7 +7,7 @@ supersedes it). Format: context, decision, consequences.
 | --- | --- | --- |
 | [0001](0001-sql-not-a-filter-language.md) | SQL with structural boundaries instead of a custom filter language | accepted, superseded in part by 0013 |
 | [0002](0002-approval-in-padhoc.md) | Approval always happens in Padhoc, bound to fingerprint and destination | accepted, amended by 0009 |
-| [0003](0003-plain-postgres-and-s3-only.md) | Plain Postgres and an S3 API are the only hard dependencies | accepted |
+| [0003](0003-plain-postgres-and-s3-only.md) | Plain Postgres and an S3 API are the only hard dependencies | accepted, amended by 0014 |
 | [0004](0004-membership-index.md) | A per-workspace HMAC membership index outlives the data | accepted |
 | [0005](0005-vite-spa-served-by-api.md) | The console is a Vite SPA served by the API container | accepted |
 | [0006](0006-licensing.md) | AGPL-3.0 core, Apache-2.0 spec and SDKs, CLA | accepted |
@@ -18,3 +18,4 @@ supersedes it). Format: context, decision, consequences.
 | [0011](0011-living-lists-and-feeds.md) | Living lists refresh on the agent's call; feeds hand platforms the latest approved file | accepted |
 | [0012](0012-lakehouse-sources-through-trino.md) | Lakehouse sources through Trino, with the policy in governed views | accepted |
 | [0013](0013-structured-questions-and-lists.md) | Agents ask structured questions and build structured lists; SQL moves to the admin side | accepted |
+| [0014](0014-one-container-installs.md) | Small installs run one container and may keep files in Postgres | accepted |

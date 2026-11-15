@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Start the compose stack, seed the demo workspace and push one snapshot through the chain.
+# PADHOC_SMOKE_OVERRIDE names a compose file to layer on top, such as
+# deploy/docker-compose.one-container.yml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-COMPOSE="docker compose -f deploy/docker-compose.yml"
+COMPOSE="docker compose -f deploy/docker-compose.yml${PADHOC_SMOKE_OVERRIDE:+ -f $PADHOC_SMOKE_OVERRIDE}"
 PORT="${PADHOC_PORT:-8000}"
 export PADHOC_BASE_URL="${PADHOC_BASE_URL:-http://localhost:${PORT}}"
 export PADHOC_S3_PUBLIC_ENDPOINT="${PADHOC_S3_PUBLIC_ENDPOINT:-http://localhost:${PADHOC_STORAGE_PORT:-9000}}"

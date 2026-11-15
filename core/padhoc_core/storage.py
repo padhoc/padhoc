@@ -4,7 +4,8 @@ Padhoc never overwrites an object: every ``put`` is conditional and fails when t
 exists. That is enforced here with ``If-None-Match: *`` plus a HEAD check for providers that
 ignore the header, not with any provider-specific feature.
 
-``MemoryStorage`` exists for tests and has the same contract.
+``PostgresStorage`` (``storage_postgres``) keeps files in the database for installs without a
+bucket, and ``MemoryStorage`` exists for tests; both have the same contract.
 """
 
 from __future__ import annotations
@@ -59,6 +60,16 @@ class S3Config:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> S3Config:
+        if not (
+            settings.s3_endpoint
+            and settings.s3_bucket
+            and settings.s3_access_key
+            and settings.s3_secret_key
+        ):
+            raise ValueError(
+                "PADHOC_S3_ENDPOINT, PADHOC_S3_BUCKET, PADHOC_S3_ACCESS_KEY and "
+                "PADHOC_S3_SECRET_KEY are needed to use a bucket"
+            )
         return cls(
             endpoint=settings.s3_endpoint,
             region=settings.s3_region,
@@ -250,6 +261,40 @@ def delivery_prefix(workspace_id: str, delivery_id: str) -> str:
     return f"ws/{workspace_id}/deliveries/{delivery_id}/"
 
 
+def make_storage(settings: Settings, kind: str | None = None) -> Storage:
+    """The store ``PADHOC_STORAGE`` names, or ``kind`` when given."""
+    if (kind or settings.storage) == "postgres":
+        from padhoc_core.storage_postgres import PostgresStorage, url_signing_key
+
+        return PostgresStorage(
+            settings.psycopg_url,
+            base_url=settings.base_url,
+            signing_key=url_signing_key(settings.master_key_bytes),
+        )
+    return S3Storage(S3Config.from_settings(settings))
+
+
+def copy_all(source: Storage, target: Storage, prefix: str = "") -> tuple[int, int]:
+    """Copy every file the target lacks, e.g. from the database to a bucket. Returns
+    (copied, already there); files already at the target are never overwritten."""
+    copied = present = 0
+    for key in source.list_keys(prefix):
+        if target.exists(key):
+            present += 1
+            continue
+        target.put_bytes(key, source.get_bytes(key), _CONTENT_TYPES.get(Path(key).suffix, _BINARY))
+        copied += 1
+    return copied, present
+
+
+_BINARY = "application/octet-stream"
+_CONTENT_TYPES = {
+    ".csv": "text/csv",
+    ".json": "application/json",
+    ".parquet": "application/vnd.apache.parquet",
+}
+
+
 _storage_singleton: Storage | None = None
 
 
@@ -258,7 +303,7 @@ def get_storage() -> Storage:
     if _storage_singleton is None:
         from padhoc_core.config import get_settings
 
-        _storage_singleton = S3Storage(S3Config.from_settings(get_settings()))
+        _storage_singleton = make_storage(get_settings())
     return _storage_singleton
 
 

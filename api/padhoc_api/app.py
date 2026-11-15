@@ -15,7 +15,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.staticfiles import StaticFiles
 
-from padhoc_api import __version__
+from padhoc_api import __version__, embedded_worker
+from padhoc_api.client_ip import ClientIPFromHeader
 from padhoc_api.mcp_server import PadhocMCP
 from padhoc_api.routers import (
     admin,
@@ -24,6 +25,7 @@ from padhoc_api.routers import (
     approvals,
     auth,
     feeds,
+    files,
     grants,
     lists,
     sources,
@@ -56,7 +58,9 @@ def create_app(
         app.state.database = database or get_database()
         app.state.storage = storage or get_storage()
         app.state.jobs = jobs or get_jobs_app()
-        if isinstance(app.state.storage, S3Storage) and not settings.is_production:
+        if isinstance(app.state.storage, S3Storage) and (
+            settings.s3_create_bucket or not settings.is_production
+        ):
             try:
                 app.state.storage.ensure_bucket()
             except Exception as exc:
@@ -64,7 +68,14 @@ def create_app(
         await _announce_setup_link(app.state.database, settings)
         mcp: PadhocMCP = app.state.mcp
         async with app.state.jobs.open_async(), mcp.session_manager.run():
-            yield
+            worker = (
+                embedded_worker.start(app.state.jobs, settings) if settings.run_worker else None
+            )
+            try:
+                yield
+            finally:
+                if worker is not None:
+                    await embedded_worker.stop(worker)
         await app.state.database.dispose()
 
     app = FastAPI(
@@ -76,6 +87,8 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    if settings.client_ip_header:
+        app.add_middleware(ClientIPFromHeader, header=settings.client_ip_header)
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -98,6 +111,7 @@ def create_app(
     app.include_router(admin.router, prefix=api)
     app.include_router(grants.router, prefix=api)
     app.include_router(feeds.router, prefix=api)
+    app.include_router(files.router, prefix=api)
     app.include_router(lists.router, prefix=api)
     app.include_router(analysis.router, prefix=api)
     # /api/v1/me is the documented alias of /api/v1/auth/me (what the SDKs call).

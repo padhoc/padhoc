@@ -26,6 +26,7 @@ QUEUE_EXPORTS = "exports"
 QUEUE_DELIVERIES = "deliveries"
 QUEUE_NOTIFICATIONS = "notifications"
 QUEUE_MAINTENANCE = "maintenance"
+ALL_QUEUES = [QUEUE_EXPORTS, QUEUE_DELIVERIES, QUEUE_NOTIFICATIONS, QUEUE_MAINTENANCE]
 
 
 def make_app(database_url: str | None = None) -> App:

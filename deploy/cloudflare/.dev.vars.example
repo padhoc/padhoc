@@ -1,0 +1,6 @@
+# The two secrets Padhoc needs. For `wrangler dev`, copy this file to .dev.vars; in production,
+# set them with `wrangler secret put` or in the dashboard (Settings > Variables and Secrets).
+# A Postgres URL with a direct or session-mode connection (the job queue uses LISTEN/NOTIFY).
+PADHOC_DATABASE_URL=postgresql://user:password@host:5432/postgres
+# Base64 of 32 random bytes: `openssl rand -base64 32`.
+PADHOC_MASTER_KEY=

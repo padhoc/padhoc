@@ -1,0 +1,34 @@
+# The shape of the one-click deploys (App Platform's button, Cloudflare) on one machine: a single
+# Padhoc container runs the API and the job worker, and keeps files in Postgres. No storage
+# service, no worker container. Use it on top of the quickstart:
+#
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.one-container.yml up -d --build
+#
+# `PADHOC_SMOKE_OVERRIDE=deploy/docker-compose.one-container.yml make smoke` runs the smoke test
+# against it, as CI does.
+x-no-bucket: &no-bucket
+  PADHOC_STORAGE: postgres
+  PADHOC_S3_ENDPOINT: ""
+  PADHOC_S3_PUBLIC_ENDPOINT: ""
+  PADHOC_S3_BUCKET: ""
+  PADHOC_S3_ACCESS_KEY: ""
+  PADHOC_S3_SECRET_KEY: ""
+
+services:
+  api:
+    command: ["padhoc-server", "serve", "--with-worker"]
+    environment:
+      <<: *no-bucket
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+
+  seed:
+    environment:
+      <<: *no-bucket
+
+  worker:
+    profiles: ["off"]
+
+  storage:
+    profiles: ["off"]

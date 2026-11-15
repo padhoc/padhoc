@@ -9,20 +9,27 @@ external.
 | Variable | Meaning |
 | --- | --- |
 | `PADHOC_DATABASE_URL` | `postgresql://user:pass@host:5432/db`. Plain Postgres 14+; direct connection or session-mode pooler. |
-| `PADHOC_MASTER_KEY` | Base64 of 32 random bytes. Encrypts every per-workspace key. Generate with `padhoc-server keygen`. Losing it means losing access to all secrets and signing keys. |
-| `PADHOC_S3_ENDPOINT` | e.g. `https://ams3.digitaloceanspaces.com`, `https://s3.eu-central-1.amazonaws.com`, `http://storage:9000` |
+| `PADHOC_MASTER_KEY` | Base64 of 32 random bytes. Encrypts every per-workspace key. Generate with `padhoc-server keygen` or `openssl rand -base64 32`; Padhoc refuses to start without a valid one. Losing it means losing access to all secrets and signing keys. |
+| `PADHOC_BASE_URL` | Public URL of the API and console, used in notification links, destination callbacks and, with files in Postgres, download links (default `http://localhost:8000`) |
+
+With `PADHOC_STORAGE=s3`, the default, these are required too:
+
+| Variable | Meaning |
+| --- | --- |
+| `PADHOC_S3_ENDPOINT` | e.g. `https://ams3.digitaloceanspaces.com`, `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com`, `http://storage:9000` |
 | `PADHOC_S3_BUCKET` | Private bucket |
 | `PADHOC_S3_ACCESS_KEY`, `PADHOC_S3_SECRET_KEY` | Credentials for the bucket |
-| `PADHOC_BASE_URL` | Public URL of the API and console, used in notification links and destination callbacks (default `http://localhost:8000`) |
 
 ## Storage options
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `PADHOC_S3_REGION` | `us-east-1` | Signing region (`ams3` for DigitalOcean) |
+| `PADHOC_STORAGE` | `s3` | `s3` for a bucket; `postgres` keeps files in the database and serves signed download links from the API, for small installs ([ADR 0014](decisions/0014-one-container-installs.md)) |
+| `PADHOC_S3_CREATE_BUCKET` | `false` | Create the bucket at start when it is missing; always on outside production. Needs a key that may create buckets. |
+| `PADHOC_S3_REGION` | `us-east-1` | Signing region (`ams3` for DigitalOcean, `auto` for R2) |
 | `PADHOC_S3_PATH_STYLE` | `false` | `true` for MinIO/RustFS and some providers; `false` for Spaces/S3/R2 |
 | `PADHOC_S3_PUBLIC_ENDPOINT` | unset | Endpoint used in presigned URLs when it differs from the one the server uses (Docker, private networks) |
-| `PADHOC_PRESIGN_TTL_SECONDS` | `900` | Lifetime of grant download URLs (60–3600) |
+| `PADHOC_PRESIGN_TTL_SECONDS` | `900` | Lifetime of grant download URLs (60–3600), presigned by the bucket or signed by the API |
 | `PADHOC_DELIVERY_PRESIGN_TTL_SECONDS` | `21600` | Lifetime of the file URL handed to Brevo |
 
 Checksums: boto3 ≥ 1.36 sends CRC checksums that some S3-compatible services reject; Padhoc
@@ -70,8 +77,12 @@ admin is created through the setup link.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `PADHOC_ENVIRONMENT` | `development` | `production` disables auto-creating the bucket at start |
+| `PADHOC_ENVIRONMENT` | `development` | `production` disables auto-creating the bucket at start, unless `PADHOC_S3_CREATE_BUCKET` is set |
+| `PADHOC_RUN_WORKER` | `false` | Also run the job worker inside the API process (`padhoc-server serve --with-worker`), so one container does everything |
+| `PADHOC_WORKER_CONCURRENCY` | `2` | Jobs that worker runs at once (1–16) |
+| `PADHOC_CLIENT_IP_HEADER` | unset | Header the platform's edge sets to the client's address, recorded in the audit log: `do-connecting-ip` on App Platform, `cf-connecting-ip` behind Cloudflare. Name only a header the edge overwrites. |
 | `PADHOC_LOG_LEVEL` | `INFO` | |
 | `PADHOC_LOG_FORMAT` | plain | `json` for structured logs |
 | `PADHOC_CONSOLE_DIR` | `/app/console` in the image | Directory with the built console; unset to run the API without it |
 | `PADHOC_CORS_ORIGINS` | empty | JSON list of extra origins allowed to call the API with credentials (the console is same-origin and needs none) |
+| `PORT` | `8000` | Port for `padhoc-server serve`, as platforms set it |

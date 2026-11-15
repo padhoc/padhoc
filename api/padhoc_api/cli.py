@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import getpass
 import logging
+import os
 from pathlib import Path
 
 import click
 
-from padhoc_core.config import get_settings
+from padhoc_core.config import get_settings, reset_settings_cache
 from padhoc_core.logging import configure_logging
 
 
@@ -20,13 +21,22 @@ def main() -> None:
 
 @main.command()
 @click.option("--host", default="0.0.0.0", show_default=True)  # noqa: S104 - container default
-@click.option("--port", default=8000, show_default=True, type=int)
+@click.option("--port", default=8000, show_default=True, type=int, envvar="PORT")
 @click.option("--reload", is_flag=True, help="auto-reload (development)")
 @click.option("--migrate/--no-migrate", default=True, help="run migrations before serving")
-def serve(host: str, port: int, reload: bool, migrate: bool) -> None:
+@click.option(
+    "--with-worker",
+    is_flag=True,
+    help="also run the job worker in this process (same as PADHOC_RUN_WORKER=true)",
+)
+def serve(host: str, port: int, reload: bool, migrate: bool, with_worker: bool) -> None:
     """Run the API, MCP server and console."""
     import uvicorn
 
+    if with_worker:
+        # Through the environment, so the app factory (and a reloaded child) sees it too.
+        os.environ["PADHOC_RUN_WORKER"] = "true"
+        reset_settings_cache()
     settings = get_settings()
     configure_logging(settings.log_level)
     if migrate:
@@ -62,6 +72,22 @@ def keygen() -> None:
     from padhoc_core.crypto import generate_master_key
 
     click.echo(generate_master_key())
+
+
+@main.command("copy-files")
+@click.option("--from", "source", type=click.Choice(["postgres", "s3"]), required=True)
+@click.option("--to", "target", type=click.Choice(["postgres", "s3"]), required=True)
+def copy_files(source: str, target: str) -> None:
+    """Copy every file between the database and a bucket, e.g. when an install outgrows
+    PADHOC_STORAGE=postgres. Set PADHOC_S3_* first, copy, then switch PADHOC_STORAGE."""
+    from padhoc_core.storage import copy_all, make_storage
+
+    if source == target:
+        raise click.UsageError("--from and --to name the same store")
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    copied, present = copy_all(make_storage(settings, source), make_storage(settings, target))
+    click.echo(f"copied {copied} files, {present} were already there")
 
 
 @main.command("setup-link")

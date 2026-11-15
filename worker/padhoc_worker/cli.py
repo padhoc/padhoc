@@ -6,15 +6,8 @@ import argparse
 import logging
 
 from padhoc_core.config import get_settings
-from padhoc_core.jobs import (
-    QUEUE_DELIVERIES,
-    QUEUE_EXPORTS,
-    QUEUE_MAINTENANCE,
-    QUEUE_NOTIFICATIONS,
-)
+from padhoc_core.jobs import ALL_QUEUES
 from padhoc_core.logging import configure_logging
-
-ALL_QUEUES = [QUEUE_EXPORTS, QUEUE_DELIVERIES, QUEUE_NOTIFICATIONS, QUEUE_MAINTENANCE]
 
 
 def main(argv: list[str] | None = None) -> int:

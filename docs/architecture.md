@@ -47,7 +47,9 @@ written at every step.
 | Console | `console/` | static files served by the API |
 
 The API and the worker share one Postgres database (metadata, audit log, notifications, job
-queue) and one bucket. They can scale independently; several workers can share the queue.
+queue) and one bucket. They can scale independently; several workers can share the queue. A small
+install runs the worker inside the API process and keeps the files in Postgres, so one container
+and one database are the whole of it ([ADR 0014](decisions/0014-one-container-installs.md)).
 
 ## The lifecycle of a snapshot
 
@@ -121,7 +123,8 @@ block self-hosting one workspace.
 
 ## Dependencies by design
 
-Plain Postgres and an S3 API are the only hard dependencies. No Redis, no broker (the queue is
-Postgres via procrastinate with `LISTEN/NOTIFY`), no external auth provider (passwords with
-argon2, sessions in Postgres, magic links when e-mail is configured), no vendor-specific
-storage features (the never-overwrite rule is enforced with conditional puts and a HEAD check).
+Plain Postgres is the only hard dependency; files go to any S3 API, or to Postgres itself on a
+small install. No Redis, no broker (the queue is Postgres via procrastinate with
+`LISTEN/NOTIFY`), no external auth provider (passwords with argon2, sessions in Postgres, magic
+links when e-mail is configured), no vendor-specific storage features (the never-overwrite rule
+is enforced with conditional puts and a HEAD check, or an insert that never updates).

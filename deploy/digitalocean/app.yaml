@@ -1,102 +1,76 @@
-# DigitalOcean App Platform spec for Padhoc (API + console + MCP as a web service, the worker
-# as a worker component, migrations as a pre-deploy job). Create with:
+# Padhoc on DigitalOcean App Platform, created with doctl: the same app as the Deploy button
+# (.do/deploy.template.yaml), but built from a GitHub repository you connected to DigitalOcean,
+# so pushes redeploy it. The quickest way to use it:
 #
-#   doctl apps create --spec deploy/digitalocean/app.yaml
+#   deploy/digitalocean/deploy.sh --repo <you>/padhoc
 #
-# Before that:
-#   1. Managed Postgres: create a user for Padhoc and give it a schema to own, e.g. as doadmin:
-#        GRANT CREATE ON SCHEMA public TO padhoc;   -- or: CREATE SCHEMA padhoc AUTHORIZATION padhoc;
-#      Connect directly or through a session-mode pooler (LISTEN/NOTIFY is used by the job queue).
-#   2. Spaces: a private bucket in AMS3 and an access key scoped to it (readwrite).
-#   3. A master key: `padhoc-server keygen` (or `openssl rand -base64 32`), stored as a SECRET.
-#   4. Outbound SMTP is blocked on many DO accounts: use PADHOC_RESEND_API_KEY for e-mail.
-#   5. Fixed egress IPs for customer firewalls are a paid App Platform feature ("dedicated egress").
+# which fills in PADHOC_MASTER_KEY and the repository, runs `doctl apps create` and prints the
+# setup link. By hand: set the repository below, add `value: <openssl rand -base64 32>` under
+# PADHOC_MASTER_KEY, then `doctl apps create --spec deploy/digitalocean/app.yaml --wait`.
+#
+#   web      the API, console, MCP server and job worker in one process ($10/month)
+#   migrate  a pre-deploy job that applies migrations (billed only while it runs)
+#   db       a dev Postgres database that also holds the files ($7/month)
+#
+# app.production.yaml is the larger shape: a managed database, Spaces and a separate worker.
 name: padhoc
 region: ams
-features:
-  - buildpack-stack=ubuntu-22
 
 envs:
-  - key: PADHOC_DATABASE_URL
-    scope: RUN_AND_BUILD_TIME
-    value: ${padhoc-db.DATABASE_URL}
   - key: PADHOC_MASTER_KEY
     scope: RUN_TIME
     type: SECRET
-    value: REPLACE_ME
+  - key: PADHOC_DATABASE_URL
+    scope: RUN_TIME
+    value: ${db.DATABASE_URL}
   - key: PADHOC_BASE_URL
     scope: RUN_TIME
     value: ${APP_URL}
+  - key: PADHOC_STORAGE
+    scope: RUN_TIME
+    value: postgres
   - key: PADHOC_ENVIRONMENT
+    scope: RUN_TIME
     value: production
   - key: PADHOC_SECURE_COOKIES
+    scope: RUN_TIME
     value: "true"
-  - key: PADHOC_S3_ENDPOINT
-    value: https://ams3.digitaloceanspaces.com
-  - key: PADHOC_S3_REGION
-    value: ams3
-  - key: PADHOC_S3_BUCKET
-    value: padhoc-storage
-  - key: PADHOC_S3_PATH_STYLE
-    value: "false"
-  - key: PADHOC_S3_ACCESS_KEY
-    type: SECRET
-    value: REPLACE_ME
-  - key: PADHOC_S3_SECRET_KEY
-    type: SECRET
-    value: REPLACE_ME
-  - key: PADHOC_RESEND_API_KEY
-    type: SECRET
-    value: ""
-  - key: PADHOC_EMAIL_FROM
-    value: "Padhoc <padhoc@example.com>"
+  - key: PADHOC_CLIENT_IP_HEADER
+    scope: RUN_TIME
+    value: do-connecting-ip
 
 databases:
-  - name: padhoc-db
+  - name: db
     engine: PG
-    production: true
-    cluster_name: padhoc      # existing managed cluster
-    db_name: defaultdb
-    db_user: padhoc
+    version: "17"
+    production: false
 
 jobs:
   - name: migrate
     kind: PRE_DEPLOY
-    dockerfile_path: Dockerfile
-    source_dir: /
     github:
       repo: padhoc/padhoc
       branch: main
       deploy_on_push: true
+    dockerfile_path: Dockerfile
+    source_dir: /
     run_command: padhoc-server migrate
-    instance_size_slug: basic-xxs
+    instance_size_slug: apps-s-1vcpu-0.5gb
 
 services:
-  - name: api
-    dockerfile_path: Dockerfile
-    source_dir: /
+  - name: web
     github:
       repo: padhoc/padhoc
       branch: main
       deploy_on_push: true
-    run_command: padhoc-server serve --no-migrate
+    dockerfile_path: Dockerfile
+    source_dir: /
+    run_command: padhoc-server serve --no-migrate --with-worker
     http_port: 8000
     instance_count: 1
-    instance_size_slug: basic-xs
+    instance_size_slug: apps-s-1vcpu-1gb-fixed
     health_check:
       http_path: /readyz
       initial_delay_seconds: 20
     routes:
       - path: /
-
-workers:
-  - name: worker
-    dockerfile_path: Dockerfile
-    source_dir: /
-    github:
-      repo: padhoc/padhoc
-      branch: main
-      deploy_on_push: true
-    run_command: padhoc-worker --concurrency 2
-    instance_count: 1
-    instance_size_slug: basic-xs
