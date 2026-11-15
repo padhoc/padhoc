@@ -3,7 +3,9 @@ import { Alert } from "@/components/QueryState";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/api";
 import { useWorkspaceId } from "@/lib/auth";
 import { useTemplates, useTestConnection } from "@/lib/queries-data";
@@ -37,6 +39,7 @@ export interface SourceFormValues {
   max_rows: string;
   statement_timeout_ms: string;
   default_ttl_days: string;
+  agent_sql: boolean;
 }
 
 export function emptySourceForm(): SourceFormValues {
@@ -59,6 +62,7 @@ export function emptySourceForm(): SourceFormValues {
     max_rows: "",
     statement_timeout_ms: "",
     default_ttl_days: "",
+    agent_sql: false,
   };
 }
 
@@ -82,6 +86,7 @@ export function sourceToForm(source: Source): SourceFormValues {
     max_rows: String(source.max_rows),
     statement_timeout_ms: String(source.statement_timeout_ms),
     default_ttl_days: String(source.default_ttl_days),
+    agent_sql: source.agent_sql,
   };
 }
 
@@ -480,6 +485,32 @@ export function SourceFormFields({
               />
             </FormField>
           </FormGrid>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>How agents ask</CardTitle>
+          <CardDescription>
+            Agents describe questions and lists with the catalog's fields, and Padhoc writes the SQL. Every
+            number they get back describes enough people and is slightly perturbed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-start gap-3">
+            <Switch
+              id="s-agent-sql"
+              checked={values.agent_sql}
+              onCheckedChange={(checked) => set("agent_sql", checked)}
+            />
+            <Label htmlFor="s-agent-sql" className="block space-y-1">
+              <span className="block text-sm font-medium">Also accept SQL from agents</span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                For lists only, checked by the validator. Off is safer: when a definition cannot express
+                something, an agent proposes a segment for you to publish.
+              </span>
+            </Label>
+          </div>
         </CardContent>
       </Card>
     </div>

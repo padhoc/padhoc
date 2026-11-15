@@ -39,6 +39,7 @@ export function SourceNewPage() {
         max_rows: optionalInt(values.max_rows),
         statement_timeout_ms: optionalInt(values.statement_timeout_ms),
         default_ttl_days: optionalInt(values.default_ttl_days),
+        agent_sql: values.agent_sql,
       },
       {
         onSuccess: (source) => {

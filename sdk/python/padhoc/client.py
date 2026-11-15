@@ -167,26 +167,62 @@ class Client:
     def get_dataset(self, source_id: str, dataset: str) -> dict[str, Any]:
         return dict(self._request("GET", self._ws(f"/sources/{source_id}/datasets/{dataset}")))
 
+    def analyze(
+        self,
+        source_id: str,
+        purpose: str,
+        measures: list[str],
+        *,
+        by: list[str] | None = None,
+        where: list[dict[str, Any]] | None = None,
+        dataset: str | None = None,
+    ) -> dict[str, Any]:
+        """Ask a question: protected totals per group, never rows (ADR 0013)."""
+        body: dict[str, Any] = {"source_id": source_id, "purpose": purpose, "measures": measures}
+        if by:
+            body["by"] = by
+        if where:
+            body["where"] = where
+        if dataset:
+            body["dataset"] = dataset
+        return dict(self._request("POST", self._ws("/questions"), json=body))
+
+    def preview(
+        self,
+        source_id: str,
+        purpose: str,
+        *,
+        definition: dict[str, Any] | None = None,
+        query: str | None = None,
+    ) -> dict[str, Any]:
+        """Try a list given as a structured ``definition`` (or SQL where the source allows it)."""
+        body: dict[str, Any] = {"source_id": source_id, "purpose": purpose}
+        if definition is not None:
+            body["definition"] = definition
+        if query is not None:
+            body["query"] = query
+        return dict(self._request("POST", self._ws("/preview"), json=body))
+
     def preview_query(self, source_id: str, query: str, purpose: str) -> dict[str, Any]:
-        return dict(
-            self._request(
-                "POST",
-                self._ws("/preview"),
-                json={"source_id": source_id, "query": query, "purpose": purpose},
-            )
-        )
+        return self.preview(source_id, purpose, query=query)
 
     def create_snapshot(
         self,
         source_id: str,
-        query: str,
+        query: str | None,
         purpose: str,
         *,
+        definition: dict[str, Any] | None = None,
         ttl_days: int | None = None,
         parent_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        body: dict[str, Any] = {"source_id": source_id, "query": query, "purpose": purpose}
+        """Seal a list: SQL in ``query`` or, with ``query=None``, a structured ``definition``."""
+        body: dict[str, Any] = {"source_id": source_id, "purpose": purpose}
+        if query is not None:
+            body["query"] = query
+        if definition is not None:
+            body["definition"] = definition
         if ttl_days is not None:
             body["ttl_days"] = ttl_days
         if parent_id is not None:
@@ -209,21 +245,47 @@ class Client:
         destination: str,
         list_name: str,
         *,
+        rationale: str | None = None,
+        questions: list[str] | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
+        """``rationale`` and ``questions`` (ids or numbers) tell the approver why."""
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
-        return dict(
-            self._request(
-                "POST",
-                self._ws("/deliveries"),
-                json={
-                    "snapshot_id": snapshot_id,
-                    "destination": destination,
-                    "list_name": list_name,
-                },
-                headers=headers,
-            )
-        )
+        body: dict[str, Any] = {
+            "snapshot_id": snapshot_id,
+            "destination": destination,
+            "list_name": list_name,
+        }
+        if rationale:
+            body["rationale"] = rationale
+        if questions:
+            body["questions"] = questions
+        return dict(self._request("POST", self._ws("/deliveries"), json=body, headers=headers))
+
+    def propose_segment(
+        self,
+        source_id: str,
+        slug: str,
+        name: str,
+        definition: str,
+        datasets: list[str],
+        *,
+        description: str | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Propose a SQL condition as a segment; it works only after an admin publishes it."""
+        body: dict[str, Any] = {
+            "source_id": source_id,
+            "slug": slug,
+            "name": name,
+            "definition": definition,
+            "datasets": datasets,
+        }
+        if description:
+            body["description"] = description
+        if note:
+            body["note"] = note
+        return dict(self._request("POST", self._ws("/segments/proposals"), json=body))
 
     def get_delivery(self, delivery_id: str) -> dict[str, Any]:
         return dict(self._request("GET", self._ws(f"/deliveries/{delivery_id}")))

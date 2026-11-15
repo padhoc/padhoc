@@ -15,6 +15,7 @@ import type {
   DestinationType,
   KeyType,
   ListResponse,
+  SegmentProposal,
   Snapshot,
   SnapshotSummary,
   Source,
@@ -44,7 +45,37 @@ export const dataKeys = {
   delivery: (ws: string, id: string) => ["ws", ws, "deliveries", id] as const,
   approvals: (ws: string, status: string) => ["ws", ws, "approvals", status] as const,
   approval: (ws: string, id: string) => ["ws", ws, "approvals", id] as const,
+  segmentProposals: (ws: string, templateId: string) =>
+    ["ws", ws, "templates", templateId, "segment-proposals"] as const,
 };
+
+// --- segments agents proposed (ADR 0013) ---------------------------------------------------------
+
+export function useSegmentProposals(ws: string, templateId: string) {
+  return useQuery({
+    queryKey: dataKeys.segmentProposals(ws, templateId),
+    queryFn: async () =>
+      (
+        await api.get<ListResponse<SegmentProposal>>(wsPath(ws, "/segments/proposals"), {
+          template_id: templateId,
+        })
+      ).items,
+  });
+}
+
+export function useDecideSegmentProposal(ws: string, templateId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, accept, comment }: { id: string; accept: boolean; comment?: string }) =>
+      api.post<SegmentProposal>(wsPath(ws, `/segments/proposals/${id}/${accept ? "accept" : "decline"}`), {
+        comment: comment || null,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: dataKeys.segmentProposals(ws, templateId) });
+      qc.invalidateQueries({ queryKey: dataKeys.template(ws, templateId) });
+    },
+  });
+}
 
 // --- templates & catalogs ----------------------------------------------------------------------
 
@@ -172,6 +203,7 @@ export interface SourceCreateBody {
   max_rows?: number | null;
   statement_timeout_ms?: number | null;
   default_ttl_days?: number | null;
+  agent_sql?: boolean;
 }
 
 export type SourceUpdateBody = Partial<Omit<SourceCreateBody, "template_id" | "slug">> & {

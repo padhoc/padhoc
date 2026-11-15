@@ -35,6 +35,8 @@ export interface ClientOptions {
 }
 
 export interface CreateSnapshotOptions {
+  /** A structured list (ADR 0013); pass `null` as the query when you use it. */
+  definition?: JsonObject;
   ttlDays?: number;
   parentId?: string;
   /** Sent as the `Idempotency-Key` header. */
@@ -42,8 +44,18 @@ export interface CreateSnapshotOptions {
 }
 
 export interface DeliverSnapshotOptions {
+  /** Why the agent wants this list; the approver reads it. */
+  rationale?: string;
+  /** Ids or numbers of the `analyze` questions behind the list. */
+  questions?: string[];
   /** Sent as the `Idempotency-Key` header. */
   idempotencyKey?: string;
+}
+
+export interface AnalyzeOptions {
+  by?: string[];
+  where?: JsonObject[];
+  dataset?: string;
 }
 
 export interface GrantFile {
@@ -191,6 +203,28 @@ export class Client {
     );
   }
 
+  /** Ask a question: protected totals per group, never rows (ADR 0013). */
+  async analyze(
+    sourceId: string,
+    purpose: string,
+    measures: string[],
+    options: AnalyzeOptions = {},
+  ): Promise<JsonObject> {
+    const body: JsonObject = { source_id: sourceId, purpose, measures };
+    if (options.by?.length) body.by = options.by;
+    if (options.where?.length) body.where = options.where;
+    if (options.dataset) body.dataset = options.dataset;
+    return this.request<JsonObject>("POST", await this.ws("/questions"), { json: body });
+  }
+
+  /** Try a list given as a structured definition. */
+  async previewDefinition(sourceId: string, definition: JsonObject, purpose: string): Promise<JsonObject> {
+    return this.request<JsonObject>("POST", await this.ws("/preview"), {
+      json: { source_id: sourceId, definition, purpose },
+    });
+  }
+
+  /** Try a list given as SQL, on sources that accept agent SQL. */
   async previewQuery(sourceId: string, query: string, purpose: string): Promise<JsonObject> {
     return this.request<JsonObject>("POST", await this.ws("/preview"), {
       json: { source_id: sourceId, query, purpose },
@@ -199,11 +233,13 @@ export class Client {
 
   async createSnapshot(
     sourceId: string,
-    query: string,
+    query: string | null,
     purpose: string,
     options: CreateSnapshotOptions = {},
   ): Promise<JsonObject> {
-    const body: JsonObject = { source_id: sourceId, query, purpose };
+    const body: JsonObject = { source_id: sourceId, purpose };
+    if (query !== null) body.query = query;
+    if (options.definition !== undefined) body.definition = options.definition;
     if (options.ttlDays !== undefined) body.ttl_days = options.ttlDays;
     if (options.parentId !== undefined) body.parent_id = options.parentId;
     return this.request<JsonObject>("POST", await this.ws("/snapshots"), {
@@ -230,8 +266,11 @@ export class Client {
     listName: string,
     options: DeliverSnapshotOptions = {},
   ): Promise<JsonObject> {
+    const body: JsonObject = { snapshot_id: snapshotId, destination, list_name: listName };
+    if (options.rationale) body.rationale = options.rationale;
+    if (options.questions?.length) body.questions = options.questions;
     return this.request<JsonObject>("POST", await this.ws("/deliveries"), {
-      json: { snapshot_id: snapshotId, destination, list_name: listName },
+      json: body,
       headers: idempotencyHeaders(options.idempotencyKey),
     });
   }

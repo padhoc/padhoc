@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { CatalogDraftEditor } from "@/features/templates/CatalogDraftEditor";
 import { CatalogView } from "@/features/templates/CatalogView";
+import { SegmentProposals } from "@/features/templates/SegmentProposals";
 import { errorMessage } from "@/lib/api";
 import { usePermissions, useWorkspaceId } from "@/lib/auth";
 import { useCatalogVersion, useCreateCatalogDraft, useSources, useTemplate } from "@/lib/queries-data";
@@ -72,6 +73,16 @@ function TemplateDetailView({ template }: { template: TemplateDetail }) {
             </Button>
           ) : null
         }
+      />
+
+      <SegmentProposals
+        ws={ws}
+        templateId={template.id}
+        canManage={canManage}
+        onAccepted={(versionId) => {
+          setSelectedId(versionId);
+          setTab("catalog");
+        }}
       />
 
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">

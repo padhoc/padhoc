@@ -1,4 +1,5 @@
 import { Fingerprint, IdChip, Mono } from "@/components/Fingerprint";
+import { JsonBlock } from "@/components/JsonView";
 import { KeyValue } from "@/components/KeyValue";
 import { SectionTitle } from "@/components/PageHeader";
 import { DateTime } from "@/components/RelativeTime";
@@ -197,10 +198,30 @@ export function SnapshotReportView({
         />
       </section>
 
+      {snapshot.description ? (
+        <section>
+          <SectionTitle>Who is on this list</SectionTitle>
+          <p className="rounded-xl border bg-card p-5 text-[15px] leading-relaxed shadow-xs">
+            {snapshot.description}
+          </p>
+        </section>
+      ) : null}
+
       <section>
         <SectionTitle>Query</SectionTitle>
         <div className="space-y-3">
-          <SqlBlock sql={snapshot.query} label="As written by the agent" />
+          {snapshot.definition ? (
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-muted-foreground">
+                Definition sent by the agent
+              </div>
+              <JsonBlock value={snapshot.definition} maxHeight="16rem" />
+            </div>
+          ) : null}
+          <SqlBlock
+            sql={snapshot.query}
+            label={snapshot.definition ? "Written by Padhoc from the definition" : "As written by the agent"}
+          />
           {snapshot.resolved_query && snapshot.resolved_query !== snapshot.query ? (
             <SqlBlock sql={snapshot.resolved_query} label="As executed (segments and :asof resolved)" />
           ) : null}
