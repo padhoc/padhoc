@@ -28,6 +28,8 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | A delivery grant leaking or being reused | Issued only after approval, single use, valid for minutes, bound to one rendition and destination; every redemption is logged and compared with the agent's `confirm_delivery` |
 | A query that reaches data outside the policy | Read-only role on a schema of views; validator allows only catalog datasets released for the purpose; non-exportable columns cannot be output |
 | An agent using counts to learn about one person (`WHERE email = '…' AND internal_score > 0.7`) | The key column (e-mail, phone) and PII columns may not be compared with values the agent chose: no `=`, `LIKE`, `IN (…)` or `CASE` on them, only `IS NULL` and joins between datasets; a column named like a sensitive one must come from one; `VALUES` lists are rejected. Columns computed from PII are masked like PII. A preview below k rows says only that the list is smaller than k. Admin-written segments may still filter on PII. |
+| An agent subtracting two answers to learn about one person (count of NL, minus NL without the one fan in Zeist with 37 events and a high score) | Agents send structured definitions; Padhoc writes the SQL and knows what every number is. Every count and total the agent sees is perturbed by the cell key method: the noise depends on exactly who is counted, so asking again changes nothing and two answers that differ by one person differ by noise. Cells with fewer than k people are withheld; totals are capped per person, withheld when two people make up most of them, and move by up to the largest contribution; there is no min or max. Agent SQL is off for new sources ([ADR 0013](decisions/0013-structured-questions-and-lists.md)). |
+| A query function that reaches outside the data | Agent SQL may only call functions on an allow-list; the compiler emits only those |
 | A list that changes between approval and sending, or is swapped | Immutable storage (never overwrite), fingerprint over every byte, approval bound to fingerprint + destination, hash and signature checks on transfer |
 | An agent delivering a different list than approved | Delivery and grant are tied to the approved fingerprint; a child that only removes rows inherits, anything else needs a new approval |
 | A forged e-mail or forwarded link approving something | Links open the request; approving requires a logged-in owner/admin/approver |
@@ -40,13 +42,15 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 ## What Padhoc does *not* fully protect against, and what we do
 
 - **A compromised agent using counts and examples as an oracle.** The agent can no longer point
-  a query at a known address, but it can still combine quasi-identifiers (city, team, signup
-  date) and compare counts of two large lists that differ by one person. Mitigations: no
-  examples, no distributions and, in previews, no exact count below k rows (default 100); rate
-  limits on previews and snapshots per token; everything in the audit log, where repeated
-  narrow queries stand out. Sealed snapshots keep their exact count, because the approver needs
-  it; a snapshot costs a rate-limited, audited request. Residual risk is real; choose k and the
-  rate limits for your data.
+  a query at a known address, and subtracting two answers yields noise rather than one person
+  (see above). Consistent noise is not a formal differential-privacy guarantee: an agent that
+  averages many *different* trackers around the same person can still chip away at it.
+  Mitigations: no examples and no distributions below k rows (default 100), cells below k
+  withheld; rate limits on previews, questions and snapshots per token; everything in the audit
+  log, where repeated narrow questions stand out. Sealed snapshots keep their exact count,
+  because the approver needs it; a snapshot costs a rate-limited, audited request. Residual risk
+  is real; choose k and the rate limits for your data. A privacy budget per token can follow if
+  a deployment needs one.
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The
   default of human approval per delivery is the mitigation. Approval rules are set by owners
   and admins per destination, decide on one sealed file, never approve a list below k rows by

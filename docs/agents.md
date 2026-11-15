@@ -1,6 +1,6 @@
 # Using Padhoc from an agent
 
-Padhoc exposes ten MCP tools over streamable HTTP at `/mcp`, authenticated with an agent
+Padhoc exposes nineteen MCP tools over streamable HTTP at `/mcp`, authenticated with an agent
 token in the `Authorization` header. The same functions exist as REST endpoints under
 `/api/v1/workspaces/{workspace_id}/…` with identical JSON shapes, idempotency keys and error
 codes; `GET /api/v1/me` tells a token which workspace it belongs to.
@@ -29,19 +29,21 @@ and purposes; an agent working for customer A then cannot see customer B.
 | Tool | What it does |
 | --- | --- |
 | `list_sources` | Sources the token may query, with key column, key type and row limit |
-| `describe_source(source)` | The catalog: datasets, columns (exportable / pii), segments, glossary, example queries. Never rows. |
+| `describe_source(source)` | The catalog: datasets, columns with their roles (filter, group_by, measures), relations, segments, glossary, example definitions. Never rows. |
 | `get_dataset(source, dataset)` | Full detail of one dataset |
-| `preview_query(source, query, purpose)` | Validates the SQL and runs a trial: row count, distributions, masked examples, warnings. Nothing is stored. Rejections explain what to fix. |
-| `create_snapshot(source, query, purpose, ttl_days?, parent_id?, idempotency_key?)` | Materializes a sealed snapshot; returns `queued` |
+| `analyze(source, purpose, measures, by?, where?, dataset?)` | Asks a question: protected totals per group. Every number describes at least k people and is perturbed. Stored with an id you can cite. |
+| `preview_query(source, purpose, definition?, query?)` | Compiles a list definition (or checks SQL where the source allows it) and runs a trial: approximate count, distributions, masked examples, the SQL Padhoc wrote and a sentence. Nothing is stored. |
+| `create_snapshot(source, purpose, definition?, query?, ttl_days?, parent_id?, idempotency_key?)` | Materializes a sealed snapshot; returns `queued` |
 | `get_snapshot(snapshot_id)` | Status, report, deliveries, diff with the parent |
 | `list_snapshots(source?, status?, purpose?, limit?)` | Recent snapshots |
 | `list_destinations()` | Activated destinations with accepted key types, transport (`padhoc`, `agent`, `feed`) and their approval rules |
-| `deliver_snapshot(snapshot_id, destination, list_name, idempotency_key?)` | Requests delivery; renders the file when the destination has a format, then a rule or a person decides |
+| `deliver_snapshot(snapshot_id, destination, list_name, rationale?, questions?, idempotency_key?)` | Requests delivery with your reasoning and the questions behind it; renders the file when the destination has a format, then a rule or a person decides |
 | `get_delivery(delivery_id)` | `rendering`, `pending_approval`, `approved`, `queued`, `delivering`, `delivered`, `rejected`, `failed`, `expired`, with the rule check |
 | `request_delivery_grant(delivery_id)` | For approved deliveries to `agent` destinations: a single-use grant the SDK redeems in your sandbox |
 | `confirm_delivery(delivery_id, outcome, …)` | Records the platform's answer after you carried a delivery |
 | `propose_destination(…)` | Proposes a platform account; it does nothing until an admin activates it |
-| `save_list(source, purpose, query, name, destination?)` | Saves a living list; saving again under the same name changes it |
+| `propose_segment(source, slug, name, definition, datasets, …)` | Proposes a SQL condition as a segment; it does nothing until an admin publishes it |
+| `save_list(source, purpose, name, definition?, query?, destination?)` | Saves a living list; saving again under the same name changes it |
 | `list_lists()` / `get_list(list)` | Living lists; one list with its last refreshes, entered and left, and how each delivery was approved |
 | `refresh_list(list)` | Seals the list's query again as a child of its last snapshot; delivers it when sealed if the list has a destination |
 
@@ -66,7 +68,45 @@ platform's API, and `confirm_delivery` records the platform's answer. Agents wil
 to propose a destination, which does nothing until an admin activates it. Approving stays with
 humans.
 
-## Writing queries
+## Asking questions and building lists
+
+Describe what you want with the catalog's fields; Padhoc writes the SQL
+([ADR 0013](decisions/0013-structured-questions-and-lists.md)). A question and the list that
+follows from it share the same `where`:
+
+```json
+analyze({"source": "demo-store", "purpose": "analysis",
+  "measures": ["people", "orders.amount:sum"], "by": ["tier", "orders.ordered_at:month"],
+  "where": [{"segment": "active_customer"}, {"field": "country", "in": ["NL", "BE"]}]})
+
+create_snapshot({"source": "demo-store", "purpose": "marketing", "definition": {
+  "where": [{"segment": "active_customer"}, {"field": "country", "in": ["NL", "BE"]},
+            {"has": "orders", "where": [{"field": "category", "eq": "shoes"}], "within": "180d"}],
+  "columns": ["first_name", "tier"], "holdout": 0.1}})
+```
+
+- Conditions: `{"field": …, <operator>: …}` with `eq`, `ne`, `in`, `not_in`, `gt`, `gte`, `lt`,
+  `lte`, `between`, `is_null` or `within` (`30d`, `12w`, `6m`, `1y`, up to `:asof`);
+  `{"segment": slug}`; `{"has" | "has_no": dataset, "where": […], "within": …}` with
+  `min_count` or a `total` and a comparison; `{"any": […]}`; `{"not": …}`.
+- Measures: `people`, `<dataset>:count`, `<column>:sum`, `<column>:avg`. No min or max: those
+  are one person's value. Dimensions: a column, `<column>:<grain>` (day, week, month, quarter,
+  year), numeric buckets the catalog defines, `segment:<slug>`. At most one related dataset per
+  question; it is totalled per person before it meets anything else, so nothing double-counts.
+- Column roles in `describe_source` say what each column may do. Identifiers (`*_id`) only
+  join; PII and the key column only take `is_null`; non-exportable columns filter but never
+  leave.
+- Answers: cells with fewer than k people are withheld; counts move by up to ±2 and totals by up
+  to the largest single contribution, the same way every time the same people are counted.
+  Draw charts and write conclusions from the cells in your own environment.
+- A `holdout` keeps a fixed share of people off the list, chosen by a hash of their key, so a
+  refresh holds out the same people and you can measure the effect of a send.
+- When a definition cannot say it (a sequence, a ratio of two totals), `propose_segment` with a
+  SQL condition and explain why; an admin publishes it.
+
+## Writing SQL (where the source allows it)
+
+An admin can let a source accept agent SQL for lists (`agent_sql`). The rules:
 
 - One `SELECT`; CTEs and subqueries are fine, `UNION` is not (yet).
 - Only datasets from the catalog that are released for the purpose; no schema prefix needed.
@@ -74,7 +114,8 @@ humans.
   used in `WHERE`).
 - `{{segment:slug}}` expands to the catalog's definition. `:asof`, `now()`, `CURRENT_DATE` all
   become one recorded timestamp so the query can be replayed.
-- `random()`, `gen_random_uuid()` and friends are rejected; `LIMIT` without `ORDER BY` gets a
+- Functions come from an allow-list of common aggregate, text, number and date functions;
+  `random()`, `gen_random_uuid()` and friends are rejected; `LIMIT` without `ORDER BY` gets a
   warning.
 - Preview first. A snapshot costs a human's attention when it is delivered.
 

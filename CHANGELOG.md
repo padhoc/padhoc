@@ -7,6 +7,18 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- Structured questions and lists (ADR 0013). `analyze` answers totals per group (people, row
+  counts, sums and averages by columns, time grains, numeric buckets and segments); every
+  number describes at least k people and moves by consistent noise (cell key method), totals
+  are capped per person and withheld when two people dominate. Lists take a `definition` with
+  the same conditions (`has`/`has_no` on related data, `any`, `not`, `within`), output columns,
+  totals from related data, ordering and a `holdout` that keeps the same people off every
+  refresh. Padhoc writes the SQL, which still passes the validator. The catalog gains column
+  roles (`filter`, `group_by`, `measures`, `cap`, `buckets`) and `time_column`.
+- `propose_segment`: an agent proposes a SQL condition; an admin adds it to a catalog draft
+  from the template page and publishes it.
+- Delivery requests carry a `rationale` and the questions behind the list; the approval page
+  shows both.
 - An Open Audience Protocol template (`examples/oap`): canonical OAP tables, a model and policy
   views with consent per purpose and channel that run unchanged on PostgreSQL and Trino, and a
   catalog with segments in OAP's vocabulary. Tests check that both engines count the same
@@ -31,6 +43,10 @@ The snapshot spec has its own version (see `spec/versioning.md`).
   count.
 
 ### Changed
+- Agent SQL is a per-source switch (`agent_sql`), off for new sources and on for sources that
+  existed. Agent SQL may only call functions on an allow-list, and a CTE may read an earlier one.
+- Preview counts and distributions are perturbed like answers to questions; a sealed snapshot
+  keeps its exact count.
 - Renamed the project from Sealpod to Padhoc. Packages are now `padhoc` (SDK), `padhoc-core`,
   `padhoc-api` and `padhoc-worker`, the commands `padhoc-server` and `padhoc-worker`, the npm
   package `@padhoc/sdk`, and every environment variable starts with `PADHOC_`. Manifests carry

@@ -42,11 +42,15 @@ cd sdk/typescript && npm run check && npm test && npm run build
 
 ## Rules that are not negotiable
 
-- Rows never enter a language model's context. Tool results are counts, distributions, masked
-  examples and identifiers. A file reaches an agent's sandbox only through a single-use
-  delivery grant that works after a human, or a rule a human set (ADR 0010), approved that exact
-  rendition for that destination
-  (ADR 0009). If a change would put a row in a tool result, stop.
+- Rows never enter a language model's context. Tool results are protected totals, masked
+  examples and identifiers: every number describes at least k people and is perturbed with the
+  cell key method in `disclosure.py` (ADR 0013); only a sealed snapshot's own count is exact. A
+  file reaches an agent's sandbox only through a single-use delivery grant that works after a
+  human, or a rule a human set (ADR 0010), approved that exact rendition for that destination
+  (ADR 0009). If a change would put a row, or an unprotected number, in a tool result, stop.
+- Agents describe what they want with structured definitions; Padhoc writes the SQL
+  (`core/padhoc_core/definitions/`), and that SQL still passes `sqlcheck` and the read-only
+  role. Agent SQL is a per-source admin switch. A question never takes SQL.
 - Where data may go is an admin decision. Destinations are an allowlist of targets; an agent
   may propose one, only an admin activates it. There is no "deliver to this URL".
 - Approvals are made by logged-in humans, or by rules that owners and admins set on a
