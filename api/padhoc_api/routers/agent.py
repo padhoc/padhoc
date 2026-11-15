@@ -131,6 +131,7 @@ async def get_snapshot(
             d,
             destination=destinations.get(d.destination_id),
             snapshot=snapshot,
+            for_agent=for_agent,
         )
         for d in deliveries
     ]
@@ -187,7 +188,12 @@ async def deliver_snapshot(
     )
     await session.flush()
     return await delivery_views.describe_delivery(
-        session, ctx.workspace.id, delivery, destination=destination, snapshot=snapshot
+        session,
+        ctx.workspace.id,
+        delivery,
+        destination=destination,
+        snapshot=snapshot,
+        for_agent=ctx.principal.is_token,
     )
 
 
@@ -225,6 +231,7 @@ async def list_deliveries(
                 delivery,
                 destination=destinations.get(delivery.destination_id),
                 snapshot=snapshot,
+                for_agent=ctx.principal.is_token,
             )
         )
     return {"items": items}
@@ -238,7 +245,7 @@ async def get_delivery(delivery_id: str, ctx: WorkspaceDep, session: SessionDep)
     if not ctx.principal.allowed_source(snapshot.source_id):
         raise Forbidden("this token may not see this delivery")
     return await delivery_views.describe_delivery(
-        session, ctx.workspace.id, delivery, snapshot=snapshot
+        session, ctx.workspace.id, delivery, snapshot=snapshot, for_agent=ctx.principal.is_token
     )
 
 
@@ -293,7 +300,9 @@ async def confirm_delivery(
         counts=body.counts,
         note=body.note,
     )
-    return await delivery_views.describe_delivery(session, ctx.workspace.id, delivery)
+    return await delivery_views.describe_delivery(
+        session, ctx.workspace.id, delivery, for_agent=ctx.principal.is_token
+    )
 
 
 @router.post("/destinations/proposals", status_code=201)

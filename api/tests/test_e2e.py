@@ -921,12 +921,13 @@ async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
     rendition = pending["rendition"]
     assert pending["status"] == "pending_approval" and rendition["status"] == "sealed"
     assert rendition["hashed"] is True and rendition["header"] == ["EMAIL"]
-    assert rendition["rows"] == _sealed_rows(world, ws, snapshot["id"])
     approval = pending["approval"]
     assert approval["fingerprint"] == rendition["fingerprint"] != snapshot["fingerprint"]
 
     detail = ok(await client.get(f"/api/v1/workspaces/{ws}/approvals/{approval['id']}"))
     assert detail["rendition"]["fingerprint"] == approval["fingerprint"]
+    exact_rows = detail["rendition"]["rows"]
+    assert exact_rows == _sealed_rows(world, ws, snapshot["id"]), "people see the file's count"
     ok(await client.post(f"/api/v1/workspaces/{ws}/approvals/{approval['id']}/approve", json={}))
     approved = await agent.call("get_delivery", delivery_id=delivery["id"])
     assert approved["status"] == "approved", "Padhoc does not push to agent destinations"
@@ -959,7 +960,7 @@ async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
         rows = list(csv.reader(io.StringIO(data.decode())))
         assert rows[0] == ["EMAIL"]
         hashes.update(row[0] for row in rows[1:])
-    assert len(hashes) == rendition["rows"]
+    assert len(hashes) == exact_rows
 
     confirmed = await agent.call(
         "confirm_delivery",
@@ -987,6 +988,46 @@ async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
     assert {"rendition.sealed", "grant.issued", "grant.redeemed", "delivery.confirmed"} <= {
         a["action"] for a in audit
     }
+
+
+async def test_a_token_never_sees_the_exact_rendition_count(
+    world: World, carry: dict[str, Any]
+) -> None:
+    """The file's row count would undo the snapshot's perturbation: before approval, every
+    delivery view a token reads (MCP and REST) carries the snapshot's perturbed count and no
+    count of skipped rows. A person sees the exact ones."""
+    ws, client = carry["ws"], world.client
+    agent = McpAgent(world, carry["carrier"], ws)
+    snapshot = await _carry_sealed(world, agent)
+    agent_rows = snapshot["rows"]["count"]
+    delivery = await agent.call(
+        "deliver_snapshot",
+        snapshot_id=snapshot["id"],
+        destination="fans-meta",
+        list_name="NL counts",
+    )
+    assert delivery["rendition"] is None or delivery["rendition"]["rows"] == agent_rows
+    await world.drain()
+    seen = [await agent.call("get_delivery", delivery_id=delivery["id"])]
+    mcp_snapshot = await agent.call("get_snapshot", snapshot_id=snapshot["id"])
+    seen += mcp_snapshot["deliveries"]
+    async with world.agent(carry["carrier"]) as rest:
+        seen.append(ok(await rest.get(f"/api/v1/workspaces/{ws}/deliveries/{delivery['id']}")))
+        seen += ok(
+            await rest.get(
+                f"/api/v1/workspaces/{ws}/deliveries", params={"snapshot_id": snapshot["id"]}
+            )
+        )["items"]
+        seen += ok(await rest.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}"))[
+            "deliveries"
+        ]
+    assert len(seen) == 5
+    for view in seen:
+        assert view["status"] == "pending_approval"
+        assert view["rendition"]["rows"] == agent_rows and view["rendition"]["skipped"] is None
+    person = ok(await client.get(f"/api/v1/workspaces/{ws}/deliveries/{delivery['id']}"))
+    assert person["rendition"]["rows"] == _sealed_rows(world, ws, snapshot["id"])
+    assert person["rendition"]["skipped"] is not None
 
 
 async def test_proposed_destinations_and_delivery_scopes(

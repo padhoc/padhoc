@@ -102,7 +102,7 @@ async def request_delivery_grant(
 ) -> dict[str, Any]:
     _require_carrier(principal)
     assert principal.token is not None
-    destination, _snapshot, rendition = await _carried(session, principal, delivery)
+    destination, snapshot, rendition = await _carried(session, principal, delivery)
     issued = await session.execute(
         select(func.count(Grant.id)).where(
             Grant.delivery_id == delivery.id, Grant.kind == GrantKind.CARRY
@@ -166,7 +166,12 @@ async def request_delivery_grant(
             "platform": (destination.config or {}).get("platform"),
             "account": (destination.config or {}).get("account"),
         },
-        "rendition": renditions_service.rendition_view(rendition),
+        # Only tokens carry: the grant's answer reaches the model, so its counts are perturbed.
+        "rendition": renditions_service.rendition_view(
+            rendition,
+            for_agent=True,
+            agent_rows=snapshots_service.agent_rows(snapshot)["count"],
+        ),
         "redeem": (
             "Redeem once, in your sandbox, never in this conversation: "
             "`padhoc redeem <grant> --out ./delivery` (Python SDK) or redeemDeliveryGrant() "

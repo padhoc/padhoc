@@ -27,7 +27,29 @@ from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 
 
-def approval_view(approval: Approval) -> dict[str, Any]:
+def agent_rule_check(check: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A rule check as a token may see it: which rule approved and which conditions failed.
+    The facts (the file's exact rows, who entered and left) and the failure messages, which
+    quote them, are for people."""
+    if not check:
+        return None
+    redacted: dict[str, Any] = {
+        "results": [
+            {
+                "rule_id": result.get("rule_id"),
+                "version": result.get("version"),
+                "failed": [{"condition": f.get("condition")} for f in result.get("failed", [])],
+            }
+            for result in check.get("results", [])
+        ]
+    }
+    if "approved_by" in check:
+        redacted["approved_by"] = check["approved_by"]
+    return redacted
+
+
+def approval_view(approval: Approval, *, for_agent: bool = False) -> dict[str, Any]:
+    rule_check = approval.rule_check or None
     return {
         "id": str(approval.id),
         "delivery_id": str(approval.delivery_id),
@@ -45,7 +67,7 @@ def approval_view(approval: Approval) -> dict[str, Any]:
         else None,
         "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
         "comment": approval.comment,
-        "rule_check": approval.rule_check or None,
+        "rule_check": agent_rule_check(rule_check) if for_agent else rule_check,
         "created_at": approval.created_at.isoformat(),
     }
 
@@ -58,7 +80,10 @@ def delivery_view(
     snapshot: Snapshot | None = None,
     rendition: Rendition | None = None,
     carry: dict[str, Any] | None = None,
+    for_agent: bool = False,
 ) -> dict[str, Any]:
+    """``for_agent`` (every token): counts derived from the file are replaced by the snapshot's
+    perturbed count, or withheld (ADR 0013). People see them exact."""
     transport = None
     if destination is not None:
         transport = "agent" if destination.type == DestinationType.AGENT else "padhoc"
@@ -78,8 +103,14 @@ def delivery_view(
         "rationale": delivery.rationale,
         "questions": list(delivery.questions or []),
         "status": delivery.status,
-        "approval": approval_view(approval) if approval else None,
-        "rendition": renditions_service.rendition_view(rendition) if rendition else None,
+        "approval": approval_view(approval, for_agent=for_agent) if approval else None,
+        "rendition": renditions_service.rendition_view(
+            rendition,
+            for_agent=for_agent,
+            agent_rows=snapshots_service.agent_rows(snapshot)["count"] if snapshot else None,
+        )
+        if rendition
+        else None,
         "carry": carry,
         "result": {k: v for k, v in (delivery.result or {}).items() if k != "remote_check"},
         "error": delivery.error,
@@ -115,6 +146,7 @@ async def describe_delivery(
     *,
     destination: Destination | None = None,
     snapshot: Snapshot | None = None,
+    for_agent: bool = False,
 ) -> dict[str, Any]:
     destination = destination or await destinations_service.get_destination(
         session, workspace_id, delivery.destination_id
@@ -134,6 +166,7 @@ async def describe_delivery(
         snapshot=snapshot,
         rendition=await renditions_service.current_rendition(session, delivery.id),
         carry=carry,
+        for_agent=for_agent,
     )
 
 

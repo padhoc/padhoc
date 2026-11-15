@@ -59,9 +59,17 @@ async def start_rendition(
     return rendition
 
 
-def rendition_view(rendition: Rendition) -> dict[str, Any]:
-    """What agents and approvers see of a rendition: the shape of the file, never its rows."""
+def rendition_view(
+    rendition: Rendition, *, for_agent: bool = False, agent_rows: int | None = None
+) -> dict[str, Any]:
+    """What agents and approvers see of a rendition: the shape of the file, never its rows.
+
+    ``for_agent`` (every token): the file's exact row count would undo the snapshot's
+    perturbation, so a token gets ``agent_rows`` (the snapshot's perturbed count, or ``None``)
+    and no count of skipped rows. People see the exact counts."""
     recipe = rendition.recipe or {}
+    rows = agent_rows if for_agent else rendition.row_count
+    skipped = None if for_agent else rendition.skipped_count
     return {
         "id": str(rendition.id),
         "status": rendition.status,
@@ -70,8 +78,8 @@ def rendition_view(rendition: Rendition) -> dict[str, Any]:
         "hashed": recipe.get("name") in HASHED_RECIPES,
         "format": "csv",
         "header": list(rendition.header or []),
-        "rows": rendition.row_count,
-        "skipped": rendition.skipped_count,
+        "rows": rows,
+        "skipped": skipped,
         "files": len(rendition.files or []),
         "fingerprint": rendition.fingerprint,
         "sealed_at": rendition.sealed_at.isoformat() if rendition.sealed_at else None,
