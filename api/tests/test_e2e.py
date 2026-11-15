@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from padhoc import MembershipIndex, verify_signature
+from padhoc_core.disclosure import COUNT_SPREAD
 from padhoc_core.storage import snapshot_prefix
 
 from .conftest import World
@@ -188,7 +189,11 @@ async def test_snapshot_lifecycle_and_grant(world: World, setup: dict[str, Any])
             verify_signature(stored_manifest, stored_signature, public_key=public_key)
             == snapshot["fingerprint"]
         )
-        assert stored_manifest["rows"]["count"] == snapshot["rows"]["count"]
+        # A person sees the exact count; the token saw it perturbed (ADR 0013).
+        exact = ok(await client.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}"))
+        assert stored_manifest["rows"]["count"] == exact["rows"]["count"]
+        assert abs(snapshot["rows"]["count"] - exact["rows"]["count"]) <= COUNT_SPREAD
+        assert snapshot["report"]["perturbed"] is True and "perturbed" not in exact["report"]
 
         child = ok(
             await agent.post(
@@ -261,8 +266,7 @@ async def test_snapshot_lifecycle_and_grant(world: World, setup: dict[str, Any])
         )
         pending = ok(await client.get(f"/api/v1/workspaces/{ws}/approvals"))["items"]
         assert (
-            len(pending) == 1
-            and pending[0]["snapshot"]["rows"]["count"] == snapshot["rows"]["count"]
+            len(pending) == 1 and pending[0]["snapshot"]["rows"]["count"] == exact["rows"]["count"]
         )
         approval_id = pending[0]["approval"]["id"]
         assert (
@@ -416,8 +420,13 @@ async def test_deletion_request_derives_child_and_logs_delivered(
             await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{parent['superseded_by_id']}")
         )
         assert derived["status"] == "sealed" and derived["derivation"]["type"] == "remove_keys"
-        assert derived["rows"]["count"] == parent["rows"]["count"] - 1
-        assert derived["report"]["diff"]["removed"] == 1
+        # Exact for a person, perturbed for the token (ADR 0013).
+        exact_parent = ok(await client.get(f"/api/v1/workspaces/{ws}/snapshots/{parent['id']}"))
+        exact = ok(await client.get(f"/api/v1/workspaces/{ws}/snapshots/{derived['id']}"))
+        assert exact["rows"]["count"] == exact_parent["rows"]["count"] - 1
+        assert exact["report"]["diff"]["removed"] == 1
+        assert 1 <= derived["report"]["diff"]["removed"] <= 1 + COUNT_SPREAD
+        assert abs(derived["rows"]["count"] - exact["rows"]["count"]) <= COUNT_SPREAD
         prefix = snapshot_prefix(ws, derived["id"])
         manifest = json.loads(world.storage.get_bytes(prefix + "manifest.json"))
         assert verify_signature(
@@ -426,7 +435,7 @@ async def test_deletion_request_derives_child_and_logs_delivered(
             public_key=public_key,
         )
         index = MembershipIndex.from_bytes(world.storage.get_bytes(prefix + "membership.bin"))
-        assert len(index) == derived["rows"]["count"]
+        assert len(index) == exact["rows"]["count"] == manifest["rows"]["count"]
         err(
             await agent.post(
                 f"/api/v1/workspaces/{ws}/deliveries",
@@ -879,7 +888,14 @@ async def _carry_sealed(world: World, agent: McpAgent) -> dict[str, Any]:
     await world.drain()
     snapshot = await agent.call("get_snapshot", snapshot_id=created["id"])
     assert snapshot["status"] == "sealed", snapshot
+    assert snapshot["report"]["perturbed"] is True, "a token sees the agent view"
     return snapshot
+
+
+def _sealed_rows(world: World, ws: str, snapshot_id: str) -> int:
+    """The exact count, from the signed manifest: the agent saw a perturbed one."""
+    manifest = world.storage.get_bytes(snapshot_prefix(ws, snapshot_id) + "manifest.json")
+    return int(json.loads(manifest)["rows"]["count"])
 
 
 async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
@@ -905,7 +921,7 @@ async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
     rendition = pending["rendition"]
     assert pending["status"] == "pending_approval" and rendition["status"] == "sealed"
     assert rendition["hashed"] is True and rendition["header"] == ["EMAIL"]
-    assert rendition["rows"] == snapshot["rows"]["count"]
+    assert rendition["rows"] == _sealed_rows(world, ws, snapshot["id"])
     approval = pending["approval"]
     assert approval["fingerprint"] == rendition["fingerprint"] != snapshot["fingerprint"]
 
@@ -961,7 +977,7 @@ async def test_agent_carries_an_approved_rendition_and_never_sees_a_row(
     for entry in json.loads(world.storage.get_bytes(prefix + "manifest.json"))["files"]:
         table = pq.read_table(io.BytesIO(world.storage.get_bytes(prefix + entry["path"])))
         emails.update(table.column("email").to_pylist())
-    assert len(emails) == snapshot["rows"]["count"]
+    assert len(emails) == _sealed_rows(world, ws, snapshot["id"])
     transcript = "\n".join(agent.seen + plain.seen)
     assert not [e for e in emails if e in transcript], "an e-mail address reached the model"
     assert not [h for h in hashes if h in transcript], "a hashed key reached the model"

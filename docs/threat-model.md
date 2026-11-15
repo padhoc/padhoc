@@ -47,8 +47,10 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
   averages many *different* trackers around the same person can still chip away at it.
   Mitigations: no examples and no distributions below k rows (default 100), cells below k
   withheld; rate limits on previews, questions and snapshots per token; everything in the audit
-  log, where repeated narrow questions stand out. Sealed snapshots keep their exact count,
-  because the approver needs it; a snapshot costs a rate-limited, audited request. Residual risk
+  log, where repeated narrow questions stand out. A sealed snapshot is exact for people, because
+  the approver needs the exact file, and perturbed for agents: tokens only ever read its agent
+  view, whose counts, distributions and differences are protected like a preview's; a snapshot
+  costs a rate-limited, audited request. Residual risk
   is real; choose k and the rate limits for your data. A privacy budget per token can follow if
   a deployment needs one.
 - **An agent abusing a legitimate destination**, e.g. adding everyone to a Brevo list. The

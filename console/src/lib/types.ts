@@ -390,8 +390,15 @@ export interface DistributionValue {
   count: number;
 }
 
+/** `distinct` is null in perturbed reports (previews), which show only values held by at least k people. */
 export type Distribution =
-  | { values: DistributionValue[]; distinct: number; nulls?: number; other: number; high_cardinality?: false }
+  | {
+      values: DistributionValue[];
+      distinct: number | null;
+      nulls?: number;
+      other: number;
+      high_cardinality?: false;
+    }
   | { high_cardinality: true; nulls?: number };
 
 export interface SnapshotDiff {
@@ -519,7 +526,8 @@ export interface Question {
   asof: string;
   columns: string[];
   cells: QuestionCell[];
-  withheld_cells: number;
+  /** A constant note: how many groups were too small is not published. */
+  withheld: string;
   withheld_values: number;
   truncated: boolean;
   warnings: string[];

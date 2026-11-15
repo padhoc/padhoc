@@ -16,8 +16,10 @@ from padhoc_core.config import Settings
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Snapshot, Source, Workspace
 from padhoc_core.definitions import ListDefinition
+from padhoc_core.disclosure import Perturber
 from padhoc_core.enums import SnapshotStatus
 from padhoc_core.errors import InvalidState, NotFound, RowLimitExceeded, ValidationFailed
+from padhoc_core.report import AGENT_VIEW, CELL_KEY
 from padhoc_core.services import outbox
 from padhoc_core.services import queries as queries_service
 from padhoc_core.services import sources as sources_service
@@ -27,6 +29,7 @@ from padhoc_core.services.common import (
     next_snapshot_number,
     parse_uuid,
 )
+from padhoc_core.sqlcheck import DIALECTS
 
 
 async def get_snapshot(
@@ -116,11 +119,21 @@ async def create_snapshot(
     validated = prepared.validated
 
     adapter = sources_service.adapter_for(keyring, source)
-    total = await asyncio.to_thread(adapter.count, validated.resolved)
+    perturber = Perturber.for_workspace(keyring)
+    total, key = await asyncio.to_thread(
+        queries_service.count_with_cell_key,
+        adapter,
+        validated.resolved,
+        source.key_column,
+        DIALECTS.get(source.type, "postgres"),
+        perturber.salt,
+    )
     if total > source.max_rows:
+        published = perturber.count(total, key)  # the same number the preview showed
         raise RowLimitExceeded(
-            f"query returns {total} rows; the source allows at most {source.max_rows}",
-            details={"rows": total, "max_rows": source.max_rows},
+            f"query returns about {published:,} rows; the source allows at most "
+            f"{source.max_rows:,}",
+            details={"rows": published, "max_rows": source.max_rows},
         )
 
     ttl = ttl_days if ttl_days is not None else (source.default_ttl_days or policy.default_ttl_days)
@@ -232,10 +245,79 @@ def require_deliverable(snapshot: Snapshot) -> None:
         )
 
 
+LEGACY_WITHHELD = (
+    "sealed before counts for agents were perturbed: its counts, distributions and differences "
+    "are withheld; a person sees them in the console"
+)
+_PRIVATE_REPORT_KEYS = (AGENT_VIEW, CELL_KEY)
+
+
+def cell_key(snapshot: Snapshot) -> int | None:
+    """The sealed rows' cell key, which a child's diff is perturbed with. Never published."""
+    value = (snapshot.report or {}).get(CELL_KEY)
+    return int(value) if value is not None else None
+
+
+def agent_rows(snapshot: Snapshot) -> dict[str, Any]:
+    """The row counts a token sees: perturbed from the sealed agent view; withheld for a
+    snapshot that is not sealed yet or was sealed before agent views existed."""
+    view = (snapshot.report or {}).get(AGENT_VIEW)
+    if view is None:
+        return {"count": None, "source_rows": None, "invalid": None, "duplicates": None}
+    rows = {k: v for k, v in (view.get("rows") or {}).items() if k != "invalid_reasons"}
+    return rows
+
+
+def agent_report(snapshot: Snapshot) -> dict[str, Any] | None:
+    """The report a token sees (ADR 0013). Never the exact one."""
+    report = snapshot.report or {}
+    if not report:
+        return None
+    view = report.get(AGENT_VIEW)
+    if view is not None:
+        return dict(view)
+    diff = report.get("diff")
+    return {
+        "rows": agent_rows(snapshot),
+        "columns": report.get("columns", []),
+        "warnings": [],
+        "suppressed": report.get("suppressed", True),
+        "withheld": LEGACY_WITHHELD,
+        "distributions": {},
+        "examples": report.get("examples", []),
+        **(
+            {
+                "diff": {
+                    "parent_id": diff.get("parent_id"),
+                    "added": None,
+                    "removed": None,
+                    "unchanged": None,
+                }
+            }
+            if diff
+            else {}
+        ),
+    }
+
+
+def report_diff(snapshot: Snapshot, *, for_agent: bool = False) -> dict[str, Any] | None:
+    report = agent_report(snapshot) if for_agent else snapshot.report
+    return (report or {}).get("diff")
+
+
 def public_view(
-    snapshot: Snapshot, *, source: Source | None = None, include_manifest: bool = False
+    snapshot: Snapshot,
+    *,
+    source: Source | None = None,
+    include_manifest: bool = False,
+    for_agent: bool = False,
 ) -> dict[str, Any]:
-    """What agents and approvers see. Counts, distributions, masked examples; never rows or URLs."""
+    """What agents and approvers see. Counts, distributions, masked examples; never rows or URLs.
+
+    ``for_agent`` (every token) swaps in the perturbed agent view: tokens never see an exact
+    number. People in the console see the exact report, which the approval needs. Nobody sees a
+    cell key."""
+    report = {k: v for k, v in (snapshot.report or {}).items() if k not in _PRIVATE_REPORT_KEYS}
     data: dict[str, Any] = {
         "id": str(snapshot.id),
         "number": snapshot.number,
@@ -265,7 +347,7 @@ def public_view(
         },
         "columns": [c.get("name") for c in (snapshot.schema or {}).get("columns", [])],
         "fingerprint": snapshot.fingerprint,
-        "report": snapshot.report or None,
+        "report": report or None,
         "warnings": snapshot.warnings or [],
         "derivation": snapshot.derivation,
         "ttl_days": snapshot.ttl_days,
@@ -277,13 +359,20 @@ def public_view(
         else None,
         "error": snapshot.error,
     }
+    if for_agent:
+        view = agent_report(snapshot)
+        data["rows"] = agent_rows(snapshot)
+        data["report"] = view
+        if view is not None:
+            data["warnings"] = list(view.get("warnings") or [])
+        include_manifest = False  # the manifest carries the exact counts
     if include_manifest:
         data["manifest"] = snapshot.manifest or None
         data["signature"] = snapshot.signature or None
     return data
 
 
-def summary_view(snapshot: Snapshot) -> dict[str, Any]:
+def summary_view(snapshot: Snapshot, *, for_agent: bool = False) -> dict[str, Any]:
     return {
         "id": str(snapshot.id),
         "number": snapshot.number,
@@ -291,7 +380,7 @@ def summary_view(snapshot: Snapshot) -> dict[str, Any]:
         "source_id": str(snapshot.source_id),
         "purpose": snapshot.purpose,
         "parent_id": str(snapshot.parent_id) if snapshot.parent_id else None,
-        "row_count": snapshot.row_count,
+        "row_count": agent_rows(snapshot)["count"] if for_agent else snapshot.row_count,
         "fingerprint": snapshot.fingerprint,
         "created_at": snapshot.created_at.isoformat(),
         "sealed_at": snapshot.sealed_at.isoformat() if snapshot.sealed_at else None,

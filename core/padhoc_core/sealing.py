@@ -26,9 +26,16 @@ from padhoc_core.adapters.base import ColumnInfo, StreamHeader
 from padhoc_core.arrow import convert, schema_for
 from padhoc_core.catalog.schema import Catalog
 from padhoc_core.crypto import WorkspaceKeyring
+from padhoc_core.disclosure import Perturber
 from padhoc_core.errors import ValidationFailed
 from padhoc_core.manifest import build_manifest
-from padhoc_core.report import ReportBuilder, column_policies, standard_warnings
+from padhoc_core.report import (
+    AGENT_VIEW,
+    CELL_KEY,
+    ReportBuilder,
+    column_policies,
+    standard_warnings,
+)
 from padhoc_core.rows import RowProcessor
 from padhoc_core.storage import Storage, snapshot_prefix
 
@@ -64,6 +71,8 @@ class SealInput:
     warnings: list[str] = field(default_factory=list)
     sensitive_columns: list[str] = field(default_factory=list)
     k_anonymity: int = 100
+    # The parent's cell key (its report's ``CELL_KEY``), for perturbing the diff agents see.
+    parent_cell_key: int | None = None
     chunk_rows: int = 50_000
     part_rows: int = 250_000
 
@@ -178,12 +187,14 @@ def seal(
             f"snapshot {spec.snapshot_id} already has a manifest; Padhoc never overwrites"
         )
 
+    perturber = Perturber.for_workspace(keyring)
     report = ReportBuilder(
         columns=names,
         key_column=spec.key_column,
         key_type=spec.key_type,
         policies=column_policies(spec.catalog, names, spec.sensitive_columns),
         k_anonymity=spec.k_anonymity,
+        perturber=perturber,
     )
     processor = RowProcessor(
         columns=names,
@@ -253,7 +264,18 @@ def seal(
         source_rows=processor.source_rows,
         warnings=warnings,
         diff=diff,
+        perturb=False,
     )
+    built_report[AGENT_VIEW] = report.agent_view(
+        valid_rows=processor.valid_rows,
+        invalid_rows=processor.invalid_rows,
+        duplicate_rows=processor.duplicate_rows,
+        source_rows=processor.source_rows,
+        warnings=spec.warnings,
+        diff=diff,
+        parent_cell_key=spec.parent_cell_key,
+    )
+    built_report[CELL_KEY] = report.cell_key
     sealed_at = datetime.now(UTC)
     manifest_columns = [
         {"name": c.name, "type": c.arrow_type, "db_type": c.db_type} for c in columns

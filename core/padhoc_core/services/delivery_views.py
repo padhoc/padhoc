@@ -141,7 +141,7 @@ async def approval_detail(
     session: AsyncSession, workspace_id: uuid.UUID, approval: Approval
 ) -> dict[str, Any]:
     """Everything an approver needs: report, query, purpose, catalog version, destination, the
-    rendition that would leave, and the diff with the parent."""
+    rendition that would leave, and the diff with the parent. Exact: only people read it."""
     delivery = await deliveries_service.get_delivery(session, workspace_id, approval.delivery_id)
     snapshot = await snapshots_service.get_snapshot(session, workspace_id, approval.snapshot_id)
     destination = await destinations_service.get_destination(

@@ -76,6 +76,13 @@ async def _only_delivery(agent: httpx.AsyncClient, ws: str, snapshot_id: str) ->
     return dict(ok(await agent.get(f"/api/v1/workspaces/{ws}/deliveries/{items[0]['id']}")))
 
 
+async def _exact_rows(person: httpx.AsyncClient, ws: str, snapshot_id: str) -> int:
+    """A person in the console sees the exact count; a token sees it perturbed (ADR 0013)."""
+    return int(
+        ok(await person.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot_id}"))["rows"]["count"]
+    )
+
+
 async def test_a_living_list_refreshes_into_a_feed(world: World, lists: dict[str, Any]) -> None:
     ws, client, feed = lists["ws"], world.client, lists["feed"]
     address = feed["feed_address"]
@@ -127,7 +134,9 @@ async def test_a_living_list_refreshes_into_a_feed(world: World, lists: dict[str
                 "text/csv"
             )
             rows = list(csv.reader(io.StringIO(fetched.text)))
-            assert rows[0] == ["email", "tier"] and len(rows) - 1 == first["rows"]["count"]
+            assert rows[0] == ["email", "tier"] and len(rows) - 1 == await _exact_rows(
+                client, ws, first["id"]
+            ), "the file has the exact count a person sees; the agent saw it perturbed"
             assert fetched.headers["x-padhoc-snapshot"] == str(first["number"])
 
             err(
@@ -159,7 +168,9 @@ async def test_a_living_list_refreshes_into_a_feed(world: World, lists: dict[str
             assert refreshed["status"] == "approved" and refreshed["approval"]["auto"] is True
 
             newer = await platform.get(path)
-            assert len(list(csv.reader(io.StringIO(newer.text)))) - 1 == second["rows"]["count"]
+            assert len(list(csv.reader(io.StringIO(newer.text)))) - 1 == await _exact_rows(
+                client, ws, second["id"]
+            )
             assert newer.headers["etag"] != fetched.headers["etag"]
 
         previous = ok(await agent.get(f"/api/v1/workspaces/{ws}/deliveries/{delivery['id']}"))

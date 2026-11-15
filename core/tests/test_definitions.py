@@ -115,6 +115,75 @@ def test_a_question_compiles_to_aggregate_sql(dialect: str) -> None:
             dialect=dialect,
         )
     assert "key_column_missing" in problems(error), "list mode still wants the key"
+    assert " JOIN fan_orders AS r" in compiled.sql and "LEFT JOIN" not in compiled.sql, (
+        "related dimensions and row conditions need a related row"
+    )
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_root_values_count_once_per_person(dialect: str) -> None:
+    """A person's own value repeats on each related row; it is taken once. A related dataset
+    that only feeds measures keeps people without related rows."""
+    compiled = compile_question(
+        DEMO,
+        parse_question(
+            {"measures": ["people", "events_attended:sum", "fan_orders:count"], "by": ["tier"]}
+        ),
+        purpose="analysis",
+        key_column="email",
+        dialect=Dialect(dialect),
+        salt="0123",
+    )
+    assert compiled.values == ["marketing_contacts.events_attended"]
+    assert "MAX(__v0) AS __v0" in compiled.sql and "SUM(__v0) AS __v0" not in compiled.sql
+    assert "MAX(CASE WHEN __v0 IS NULL THEN 0 ELSE 1 END) AS __n0" in compiled.sql
+    assert "LEFT JOIN fan_orders AS r" in compiled.sql and "COUNT(__rel) AS __rows" in compiled.sql
+    validate_query(
+        compiled.sql,
+        catalog=DEMO,
+        views_schema="padhoc",
+        purpose="analysis",
+        key_column="email",
+        key_type="email",
+        asof=ASOF,
+        dialect=dialect,
+        aggregate=True,
+    )
+    related = compile_question(
+        DEMO,
+        parse_question({"measures": ["fan_orders.amount:sum"], "by": ["tier"]}),
+        purpose="analysis",
+        key_column="email",
+        dialect=Dialect(dialect),
+        salt="0123",
+    )
+    assert "SUM(__v0) AS __v0" in related.sql and "COUNT(__v0) AS __n0" in related.sql
+
+
+def test_proposed_segments_may_not_test_pii_with_values() -> None:
+    from padhoc_core.errors import ValidationFailed
+    from padhoc_core.services.segment_proposals import check_condition
+
+    def check(condition: str) -> None:
+        check_condition(
+            DEMO,
+            condition,
+            ["marketing_contacts"],
+            "postgres",
+            key_column="email",
+            key_type="email",
+        )
+
+    check("events_attended >= 10 AND email IS NOT NULL")
+    check("fan_id IN (SELECT fan_id FROM fan_orders WHERE amount > 100)")
+    for smuggled in (
+        "email = 'fan7@example.org'",
+        "lower(email) LIKE 'fan7%'",
+        "first_name = 'Ada' OR tier = 'gold'",
+    ):
+        with pytest.raises(ValidationFailed) as error:
+            check(smuggled)
+        assert error.value.code == "sensitive_filter" and "sensitive" in error.value.message
 
 
 def test_column_roles_follow_the_catalog() -> None:

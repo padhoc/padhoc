@@ -162,6 +162,7 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
         warnings=list(snapshot.warnings or []),
         sensitive_columns=_sensitive_columns(snapshot),
         k_anonymity=policy.k_anonymity,
+        parent_cell_key=snapshots_service.cell_key(parent) if parent else None,
         chunk_rows=settings.export_chunk_rows,
         part_rows=settings.export_part_rows,
     )
@@ -393,6 +394,7 @@ async def derive_snapshot(
         warnings=list(parent.warnings or []),
         sensitive_columns=_sensitive_columns(parent_snapshot),
         k_anonymity=policy.k_anonymity,
+        parent_cell_key=snapshots_service.cell_key(parent_snapshot),
         chunk_rows=settings.export_chunk_rows,
         part_rows=settings.export_part_rows,
     )

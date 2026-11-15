@@ -98,7 +98,7 @@ async def analyze(
     )
     if len(rows) >= FETCH_CELLS:
         answer["truncated"] = True
-    answer["warnings"] = _warnings(answer, len(rows))
+    answer["warnings"] = _warnings(answer)
     stored = Question(
         workspace_id=workspace.id,
         number=await _next_number(session, workspace.id),
@@ -117,12 +117,14 @@ async def analyze(
     return stored
 
 
-def _warnings(answer: dict[str, Any], fetched: int) -> list[str]:
+def _warnings(answer: dict[str, Any]) -> list[str]:
+    """Only from what is published: whether a small group exists, or no group at all, must not
+    show."""
     warnings: list[str] = []
-    if answer["withheld_cells"]:
+    if not answer["cells"]:
         warnings.append(
-            f"{answer['withheld_cells']} groups had fewer than "
-            f"{answer['protection']['min_people']} people and are not shown"
+            f"no group has at least {answer['protection']['min_people']} people; use fewer or "
+            "coarser dimensions, or fewer conditions"
         )
     if answer["withheld_values"]:
         warnings.append(
@@ -134,8 +136,6 @@ def _warnings(answer: dict[str, Any], fetched: int) -> list[str]:
             f"only the first {MAX_CELLS} groups are shown; narrow the question with 'where' or "
             "fewer dimensions"
         )
-    if fetched and not answer["cells"]:
-        warnings.append("every group is too small to show; use fewer or coarser dimensions")
     return warnings
 
 
@@ -188,15 +188,29 @@ async def list_questions(
     return list(result.scalars())
 
 
+def visible(principal: Principal, question: Question) -> bool:
+    """A token reads only questions about its sources and purposes."""
+    return principal.allowed_source(question.source_id) and principal.allowed_purpose(
+        question.purpose
+    )
+
+
 async def cited_questions(
-    session: AsyncSession, workspace_id: uuid.UUID, source_id: uuid.UUID, refs: list[str]
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    principal: Principal,
+    source_id: uuid.UUID,
+    refs: list[str],
 ) -> list[Question]:
-    """The questions a delivery request cites: same workspace and same source as the list."""
+    """The questions a delivery request cites: same workspace and same source as the list, and
+    ones the principal may read."""
     if len(refs) > 10:
         raise ValidationFailed("cite at most 10 questions")
     found: list[Question] = []
     for ref in refs:
         question = await get_question(session, workspace_id, ref)
+        if not visible(principal, question):
+            raise NotFound(f"question {ref!r} not found", code="unknown_question")
         if question.source_id != source_id:
             raise ValidationFailed(
                 f"question #{question.number} is about another source", code="question_mismatch"

@@ -105,10 +105,12 @@ def compile_question(
     rows_where = compiler.conditions(row_where, Scope(related.dataset, "r")) if related else []
 
     people = [f"{root.name}.{key_column} AS __key"]
+    base = ["p.__key"]
     if related:
         people.append(f"{root.name}.{related.root_column} AS __join")
-    base = ["p.__key"]
+        base.append(f"r.{related.related_column} AS __rel")
     dimensions: list[Dimension] = []
+    related_dimensions = False
     for index, ref in enumerate(question.by):
         dimension, expression, on_root = _dimension(compiler, root, related, ref, key_column)
         if dimension is None:
@@ -120,6 +122,7 @@ def compile_question(
             people.append(f"{expression.replace(QUALIFIER, root.name)} AS {alias}")
             base.append(f"p.{alias}")
         else:
+            related_dimensions = True
             base.append(f"{expression.replace(QUALIFIER, 'r')} AS {alias}")
 
     measures: list[MeasureSpec] = []
@@ -139,12 +142,23 @@ def compile_question(
         sql += " WHERE " + " AND ".join(people_where)
     sql += "), base AS (SELECT " + ", ".join(base) + " FROM people AS p"
     if related:
-        sql += f" JOIN {related.dataset.name} AS r ON r.{related.related_column} = p.__join"
+        # A related dataset that only feeds measures keeps people without related rows (they
+        # count, with zero rows); related dimensions or row conditions need a related row.
+        join = "JOIN" if related_dimensions or rows_where else "LEFT JOIN"
+        sql += f" {join} {related.dataset.name} AS r ON r.{related.related_column} = p.__join"
         if rows_where:
             sql += " WHERE " + " AND ".join(rows_where)
-    per_person = ["__key", *dims, "COUNT(*) AS __rows"]
-    for index, _ in enumerate(values):
-        per_person += [f"SUM(__v{index}) AS __v{index}", f"COUNT(__v{index}) AS __n{index}"]
+    per_person = ["__key", *dims, "COUNT(__rel) AS __rows" if related else "COUNT(*) AS __rows"]
+    root_prefix = f"{root.name}."
+    for index, source in enumerate(values):
+        if source.startswith(root_prefix):
+            # A person's own value repeats on each of their related rows: take it once.
+            per_person += [
+                f"MAX(__v{index}) AS __v{index}",
+                f"MAX(CASE WHEN __v{index} IS NULL THEN 0 ELSE 1 END) AS __n{index}",
+            ]
+        else:
+            per_person += [f"SUM(__v{index}) AS __v{index}", f"COUNT(__v{index}) AS __n{index}"]
     sql += "), per_person AS (SELECT " + ", ".join(per_person) + " FROM base GROUP BY __key"
     sql += (", " + group if dims else "") + ")"
     clipped = ["__key", *dims, "__rows"]

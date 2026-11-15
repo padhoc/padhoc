@@ -53,7 +53,7 @@ async def list_questions(
         "items": [
             questions_service.summary_view(q)
             for q in items
-            if ctx.principal.allowed_source(q.source_id)
+            if questions_service.visible(ctx.principal, q)
         ]
     }
 
@@ -62,7 +62,7 @@ async def list_questions(
 async def get_question(question_ref: str, ctx: WorkspaceDep, session: SessionDep) -> dict[str, Any]:
     ctx.principal.require_member()
     question = await questions_service.get_question(session, ctx.workspace.id, question_ref)
-    if not ctx.principal.allowed_source(question.source_id):
+    if not questions_service.visible(ctx.principal, question):
         raise NotFound("question not found", code="unknown_question")
     source = await session.get(Source, question.source_id)
     return questions_service.question_view(question, source=source)

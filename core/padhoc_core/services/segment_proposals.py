@@ -29,8 +29,9 @@ from padhoc_core.errors import Conflict, InvalidState, NotFound, ValidationFaile
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services.common import Principal, parse_uuid
-from padhoc_core.sqlcheck import DIALECTS
+from padhoc_core.sqlcheck import DIALECTS, sensitive_names
 from padhoc_core.sqlfunctions import disallowed_functions
+from padhoc_core.sqlsensitive import check_sensitive
 
 _SLUG = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -77,7 +78,14 @@ async def propose_segment(
     )
     if pending.scalar_one_or_none() is not None:
         raise Conflict(f"segment {slug!r} is already proposed", code="segment_proposed")
-    check_condition(catalog, definition, datasets, DIALECTS.get(source.type, "postgres"))
+    check_condition(
+        catalog,
+        definition,
+        datasets,
+        DIALECTS.get(source.type, "postgres"),
+        key_column=source.key_column,
+        key_type=source.key_type,
+    )
     proposal = SegmentProposal(
         workspace_id=workspace.id,
         template_id=template.id,
@@ -114,9 +122,19 @@ async def propose_segment(
     return proposal
 
 
-def check_condition(catalog: Catalog, definition: str, datasets: list[str], dialect: str) -> None:
+def check_condition(
+    catalog: Catalog,
+    definition: str,
+    datasets: list[str],
+    dialect: str,
+    *,
+    key_column: str,
+    key_type: str | None,
+) -> None:
     """A boolean SQL expression over the named datasets' columns; no statements, no tables
-    outside the catalog, no functions outside the allow-list."""
+    outside the catalog, no functions outside the allow-list, and no PII or key column compared
+    with a value: a published segment is trusted, so a proposal must not smuggle in
+    ``email = '…'`` for an admin to wave through."""
     if not datasets:
         raise ValidationFailed("name the datasets the segment applies to")
     known = [catalog.dataset(name) for name in datasets]
@@ -142,6 +160,32 @@ def check_condition(catalog: Catalog, definition: str, datasets: list[str], dial
     blocked = disallowed_functions(tree)
     if blocked:
         raise ValidationFailed(f"functions that are not allowed: {', '.join(blocked).lower()}")
+    _check_sensitive_uses(catalog, definition, datasets[0], dialect, key_column, key_type)
+
+
+def _check_sensitive_uses(
+    catalog: Catalog,
+    definition: str,
+    dataset: str,
+    dialect: str,
+    key_column: str,
+    key_type: str | None,
+) -> None:
+    """The same rule as agent SQL (``sqlsensitive``), on the condition as a WHERE clause."""
+    try:
+        wrapped = sqlglot.parse_one(f"SELECT 1 FROM {dataset} WHERE {definition}", read=dialect)
+    except ParseError as exc:
+        raise ValidationFailed(f"the condition could not be parsed: {exc}") from exc
+    if not isinstance(wrapped, exp.Select):
+        raise ValidationFailed("a segment is a condition (WHERE …), not a statement")
+    check = check_sensitive(wrapped, sensitive_names(catalog, key_column, key_type))
+    if check.problems:
+        message = check.problems[0][1]
+        raise ValidationFailed(
+            f"{message}; a segment may test PII and key columns only with IS NULL or joins",
+            code="sensitive_filter",
+            details={"problems": [{"message": m, "hint": h} for _c, m, h in check.problems]},
+        )
 
 
 async def list_proposals(

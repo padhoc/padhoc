@@ -44,15 +44,16 @@ class RowProcessor:
             self.report.note_invalid(normalized.reason or "invalid", row[self._key_index])
             return None
         digest = self.digest(normalized.value)
+        raw_key = row[self._key_index]
         if digest in self._seen:
             self.duplicate_rows += 1
-            self.report.note_duplicate(normalized.value)
+            self.report.note_duplicate(raw_key)
             return None
         self._seen.add(digest)
         self.valid_rows += 1
         record = dict(zip(self.columns, row, strict=True))
         record[self.key_column] = normalized.value
-        self.report.observe(record, normalized.value)
+        self.report.observe(record, normalized.value, raw_key)
         return record, normalized.value, digest
 
 

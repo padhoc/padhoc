@@ -266,7 +266,7 @@ async def preview(
         DIALECTS.get(source.type, "postgres"),
         perturber.salt,
     )
-    published_total = perturber.count(total, cell_key, "rows")
+    published_total = perturber.count(total, cell_key)
     if total > source.max_rows:
         raise RowLimitExceeded(
             f"query returns about {published_total:,} rows; "
@@ -296,8 +296,9 @@ async def preview(
     for row in rows:
         processor.process(row)
     based_on_sample = total > len(rows)
-    withheld = 0 < total < policy.k_anonymity
-    valid, invalid, duplicates = report.published_counts(
+    # An empty list looks like a small one: both only say "fewer than k".
+    withheld = total < policy.k_anonymity
+    _valid, invalid, duplicates = report.published_counts(
         valid=processor.valid_rows,
         invalid=processor.invalid_rows,
         duplicates=processor.duplicate_rows,
@@ -305,13 +306,15 @@ async def preview(
     warnings = list(validated.warnings)
     if not withheld:  # the standard warnings quote counts
         warnings += standard_warnings(
-            total_rows=valid,
+            total_rows=published_total,
             invalid_rows=invalid,
             duplicate_rows=duplicates,
-            source_rows=published_total if based_on_sample else valid + invalid + duplicates,
+            source_rows=published_total,
         )
+    # One count for the list: the report says what estimated_rows says, so the same people are
+    # never published twice with two different noises.
     built = report.build(
-        total_rows=valid if not based_on_sample else published_total,
+        total_rows=published_total,
         invalid_rows=invalid,
         duplicate_rows=duplicates,
         source_rows=published_total,
@@ -319,7 +322,7 @@ async def preview(
         based_on_sample=based_on_sample,
         sample_rows=len(rows),
         withhold_counts=True,
-        true_rows=processor.valid_rows if not based_on_sample else total,
+        true_rows=total,
     )
     query: dict[str, Any] = {
         "resolved": validated.resolved,

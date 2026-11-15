@@ -44,7 +44,8 @@ cd sdk/typescript && npm run check && npm test && npm run build
 
 - Rows never enter a language model's context. Tool results are protected totals, masked
   examples and identifiers: every number describes at least k people and is perturbed with the
-  cell key method in `disclosure.py` (ADR 0013); only a sealed snapshot's own count is exact. A
+  cell key method in `disclosure.py` (ADR 0013); a sealed snapshot is exact only for people
+  (tokens get its perturbed `agent_view`: pass `for_agent` to the snapshot views). A
   file reaches an agent's sandbox only through a single-use delivery grant that works after a
   human, or a rule a human set (ADR 0010), approved that exact rendition for that destination
   (ADR 0009). If a change would put a row, or an unprotected number, in a tool result, stop.

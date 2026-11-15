@@ -74,8 +74,10 @@ Two things stand in the way of answering them with the SQL of ADR 0001:
      a cell where the two largest contributions make up more than 80% of the total is withheld
      (dominance rule); the published total moves by up to the largest single contribution;
    - there is no `min` or `max`: those are one person's value.
-   Previews perturb their counts and distributions the same way. A sealed snapshot keeps its
-   exact count, because the approver needs it; a snapshot is rate limited and audited.
+   Previews perturb their counts and distributions the same way. A sealed snapshot is exact
+   for people, because the approver needs it, and perturbed for agents: sealing also builds an
+   agent view (counts, distributions and the diff with its parent, perturbed by cell key), and
+   that is all a token reads. A snapshot is rate limited and audited.
 5. **Questions are kept and can be cited.** `analyze` stores the question and its protected
    answer. `deliver_snapshot` takes a `rationale` and the ids of the questions that led to the
    list; the approval page shows them, so a person approves an argued proposal, not a bare
