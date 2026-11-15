@@ -14,6 +14,7 @@ from padhoc_core.db.models import Delivery, Destination, Rendition, Snapshot
 from padhoc_core.enums import RenditionStatus
 from padhoc_core.renditions import HASHED_RECIPES, Recipe
 from padhoc_core.services import outbox
+from padhoc_core.urls import withhold_urls
 
 
 async def current_rendition(session: AsyncSession, delivery_id: uuid.UUID) -> Rendition | None:
@@ -86,5 +87,6 @@ def rendition_view(
         "data_deleted_at": rendition.data_deleted_at.isoformat()
         if rendition.data_deleted_at
         else None,
-        "error": rendition.error,
+        # A token never gets a URL, not even one an error text quotes.
+        "error": withhold_urls(rendition.error) if for_agent else rendition.error,
     }

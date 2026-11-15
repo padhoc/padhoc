@@ -37,6 +37,7 @@ from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal
 from padhoc_core.storage import Storage
+from padhoc_core.urls import withhold_urls
 
 GRANT_PREFIX = "ph_grant_"
 COUNT_KEYS = frozenset({"received", "matched", "accepted", "invalid", "rejected", "skipped"})
@@ -157,7 +158,7 @@ async def request_delivery_grant(
             "expires_at": expires_at.isoformat(),
         },
     )
-    return {
+    answer: dict[str, Any] = {
         "grant": secret,
         "expires_at": expires_at.isoformat(),
         "delivery_id": str(delivery.id),
@@ -179,6 +180,9 @@ async def request_delivery_grant(
             "confirm_delivery with the counts the platform returned."
         ),
     }
+    # The grant's answer reaches the model: no URL in it, whatever an admin typed as account.
+    withheld: dict[str, Any] = withhold_urls(answer)
+    return withheld
 
 
 async def redeem_delivery_grant(
