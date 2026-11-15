@@ -20,6 +20,7 @@ from padhoc_api.mcp_server import PadhocMCP
 from padhoc_api.routers import (
     admin,
     agent,
+    analysis,
     approvals,
     auth,
     feeds,
@@ -98,6 +99,7 @@ def create_app(
     app.include_router(grants.router, prefix=api)
     app.include_router(feeds.router, prefix=api)
     app.include_router(lists.router, prefix=api)
+    app.include_router(analysis.router, prefix=api)
     # /api/v1/me is the documented alias of /api/v1/auth/me (what the SDKs call).
     app.add_api_route(f"{api}/me", auth.me, methods=["GET"], tags=["auth"])
 

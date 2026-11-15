@@ -15,6 +15,7 @@ from padhoc_core.audit import Actor
 from padhoc_core.config import Settings
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Snapshot, Source, Workspace
+from padhoc_core.definitions import ListDefinition
 from padhoc_core.enums import SnapshotStatus
 from padhoc_core.errors import InvalidState, NotFound, RowLimitExceeded, ValidationFailed
 from padhoc_core.services import outbox
@@ -83,11 +84,13 @@ async def create_snapshot(
     *,
     source: Source,
     purpose: str,
-    sql: str,
+    sql: str | None = None,
+    definition: ListDefinition | dict[str, Any] | None = None,
     ttl_days: int | None,
     parent_ref: str | None,
     idempotency_key: str | None,
 ) -> Snapshot:
+    """``sql`` or a structured ``definition`` (ADR 0013), exactly one."""
     if idempotency_key:
         existing = await session.execute(
             select(Snapshot).where(
@@ -102,7 +105,13 @@ async def create_snapshot(
         session, principal, "snapshot.create", policy.rate_limit_snapshots_per_hour
     )
     prepared = await queries_service.prepare(
-        session, workspace, principal, source=source, purpose=purpose, sql=sql
+        session,
+        workspace,
+        principal,
+        source=source,
+        purpose=purpose,
+        sql=sql,
+        definition=definition,
     )
     validated = prepared.validated
 
@@ -137,7 +146,9 @@ async def create_snapshot(
         purpose=purpose,
         parent_id=parent.id if parent else None,
         status=SnapshotStatus.QUEUED,
-        query=sql,
+        query=prepared.query_text,
+        definition=prepared.definition,
+        description=prepared.description,
         resolved_query=validated.resolved,
         query_sha256=validated.sha256,
         asof=validated.asof,
@@ -238,6 +249,8 @@ def public_view(
         "parent_id": str(snapshot.parent_id) if snapshot.parent_id else None,
         "superseded_by_id": str(snapshot.superseded_by_id) if snapshot.superseded_by_id else None,
         "key": {"column": snapshot.key_column, "type": snapshot.key_type},
+        "definition": snapshot.definition,
+        "description": snapshot.description,
         "query": snapshot.query,
         "resolved_query": snapshot.resolved_query,
         "asof": snapshot.asof.isoformat(),

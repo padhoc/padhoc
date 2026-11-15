@@ -47,6 +47,7 @@ async def preview_query(
         source=source,
         purpose=body.purpose,
         sql=body.query,
+        definition=body.definition,
     )
 
 
@@ -65,6 +66,7 @@ async def create_snapshot(
         source=source,
         purpose=body.purpose,
         sql=body.query,
+        definition=body.definition,
         ttl_days=body.ttl_days,
         parent_ref=body.parent_id,
         idempotency_key=idempotency_key,
@@ -173,6 +175,8 @@ async def deliver_snapshot(
         idempotency_key=idempotency_key,
         remote_check=remote_check,
         storage=storage,
+        rationale=body.rationale,
+        questions=body.questions,
     )
     await session.flush()
     return await delivery_views.describe_delivery(

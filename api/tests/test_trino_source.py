@@ -110,6 +110,7 @@ async def test_a_trino_source_works_like_postgres(
                 "connection": connection,
                 "key_column": "email",
                 "key_type": "email",
+                "agent_sql": True,
             },
         )
     )

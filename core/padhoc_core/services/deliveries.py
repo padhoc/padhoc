@@ -38,6 +38,7 @@ from padhoc_core.errors import Forbidden, InvalidState, NotFound, ValidationFail
 from padhoc_core.services import approval_rules, outbox
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
+from padhoc_core.services import questions as questions_service
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal, parse_uuid, workspace_policy
@@ -130,9 +131,12 @@ async def request_delivery(
     idempotency_key: str | None,
     remote_check: dict[str, Any] | None = None,
     storage: Storage | None = None,
+    rationale: str | None = None,
+    questions: list[str] | None = None,
 ) -> tuple[Delivery, Approval | None]:
     """Create a delivery. Destinations with their own format start a rendition and get their
-    approval request once it is sealed; the rest get it now (or are auto-approved)."""
+    approval request once it is sealed; the rest get it now (or are auto-approved).
+    ``rationale`` and ``questions`` (ids or numbers) tell the approver why (ADR 0013)."""
     principal.require_agent()
     if idempotency_key:
         existing = await session.execute(
@@ -164,6 +168,12 @@ async def request_delivery(
         raise ValidationFailed("list_name must be 1-120 characters")
     if snapshot.fingerprint is None:
         raise InvalidState("snapshot has no fingerprint", code="snapshot_not_sealed")
+    rationale = (rationale or "").strip() or None
+    if rationale is not None and len(rationale) > 4000:
+        raise ValidationFailed("rationale must be at most 4000 characters")
+    cited = await questions_service.cited_questions(
+        session, workspace.id, snapshot.source_id, list(questions or [])
+    )
 
     recipe = destinations_service.recipe_for(destination, snapshot)
     delivery = Delivery(
@@ -172,6 +182,8 @@ async def request_delivery(
         destination_id=destination.id,
         list_name=list_name,
         purpose=snapshot.purpose,
+        rationale=rationale,
+        questions=[str(question.id) for question in cited],
         status=DeliveryStatus.RENDERING if recipe else DeliveryStatus.PENDING_APPROVAL,
         requested_by_token_id=principal.token.id if principal.token else None,
         requested_by_user_id=principal.user.id if principal.user else None,

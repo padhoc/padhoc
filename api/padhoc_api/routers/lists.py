@@ -28,6 +28,7 @@ async def save_list(body: ListSave, ctx: WorkspaceDep, session: SessionDep) -> d
         source=source,
         purpose=body.purpose,
         query=body.query,
+        definition=body.definition,
         name=body.name,
         description=body.description,
         destination_ref=body.destination,

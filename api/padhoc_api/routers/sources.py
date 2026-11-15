@@ -19,6 +19,7 @@ from padhoc_api.schemas import (
 )
 from padhoc_core.catalog.schema import Catalog, catalog_to_yaml
 from padhoc_core.errors import NotFound, ValidationFailed
+from padhoc_core.services import describe as describe_service
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services.common import parse_uuid
 
@@ -71,6 +72,7 @@ def _source_view(source: Any, *, template: Any = None) -> dict[str, Any]:
         "statement_timeout_ms": source.statement_timeout_ms,
         "default_ttl_days": source.default_ttl_days,
         "enabled": source.enabled,
+        "agent_sql": source.agent_sql,
         "created_at": source.created_at.isoformat(),
     }
 
@@ -254,6 +256,7 @@ async def create_source(
             body.default_ttl_days or ctx.policy.default_ttl_days, ctx.policy.max_ttl_days
         ),
         actor=ctx.principal.actor(),
+        agent_sql=body.agent_sql,
     )
     return _source_view(source, template=template)
 
@@ -303,6 +306,7 @@ async def update_source(
         else None,
         enabled=body.enabled,
         actor=ctx.principal.actor(),
+        agent_sql=body.agent_sql,
     )
     return _source_view(source)
 
@@ -318,41 +322,12 @@ async def test_source(source_ref: str, ctx: WorkspaceDep, session: SessionDep) -
 async def describe_source(
     source_ref: str, ctx: WorkspaceDep, session: SessionDep
 ) -> dict[str, Any]:
-    """What the agent learns about a source: datasets, columns, segments, examples. Never rows."""
+    """What the agent learns about a source: datasets, column roles, segments, examples."""
     ctx.principal.require_member()
     source = await sources_service.get_source(session, ctx.workspace.id, source_ref)
     if not ctx.principal.allowed_source(source.id):
         raise NotFound("source not found", code="unknown_source")
-    template = await sources_service.get_template(session, ctx.workspace.id, source.template_id)
-    version = await sources_service.published_catalog(session, template.id)
-    purposes = ctx.principal.token.scopes.get("purposes") if ctx.principal.token else None
-    catalog = (
-        Catalog.model_validate(version.catalog).describe(purposes=purposes or None)
-        if version
-        else None
-    )
-    return {
-        "source": {
-            "id": str(source.id),
-            "slug": source.slug,
-            "name": source.name,
-            "type": source.type,
-            "query_language": "sql",
-        },
-        "key": {
-            "column": source.key_column,
-            "type": source.key_type,
-            "default_country": source.default_country,
-        },
-        "limits": {"max_rows": source.max_rows, "default_ttl_days": source.default_ttl_days},
-        "catalog_version": version.version if version else None,
-        "catalog": catalog,
-        "how_to_query": (
-            "Write one SELECT over the datasets below (no schema prefix needed). Include the key column in the output; "
-            "only exportable columns may be selected. Use {{segment:slug}} for named segments and :asof for the current "
-            "time. Call preview_query before create_snapshot."
-        ),
-    }
+    return await describe_service.describe_source(session, ctx.workspace.id, ctx.principal, source)
 
 
 @router.get("/sources/{source_ref}/datasets/{dataset}")
@@ -363,11 +338,4 @@ async def get_dataset(
     source = await sources_service.get_source(session, ctx.workspace.id, source_ref)
     if not ctx.principal.allowed_source(source.id):
         raise NotFound("source not found", code="unknown_source")
-    template = await sources_service.get_template(session, ctx.workspace.id, source.template_id)
-    version = await sources_service.published_catalog(session, template.id)
-    if version is None:
-        raise NotFound("the source has no published catalog", code="no_catalog")
-    described = Catalog.model_validate(version.catalog).describe_dataset(dataset)
-    if described is None:
-        raise NotFound(f"dataset {dataset!r} is not in the catalog", code="unknown_dataset")
-    return {"source_id": str(source.id), "catalog_version": version.version, **described}
+    return await describe_service.describe_dataset(session, ctx.workspace.id, source, dataset)

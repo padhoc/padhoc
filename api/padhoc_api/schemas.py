@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from padhoc_core.definitions import ListDefinition, QuestionDefinition
+
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -148,6 +150,9 @@ class SourceCreate(Strict):
     max_rows: int | None = None
     statement_timeout_ms: int | None = None
     default_ttl_days: int | None = None
+    agent_sql: bool = Field(
+        default=False, description="Let agent tokens send SQL; structured definitions always work"
+    )
 
 
 class SourceUpdate(Strict):
@@ -160,6 +165,7 @@ class SourceUpdate(Strict):
     statement_timeout_ms: int | None = None
     default_ttl_days: int | None = None
     enabled: bool | None = None
+    agent_sql: bool | None = None
 
 
 class ConnectionTest(Strict):
@@ -172,22 +178,52 @@ class ConnectionTest(Strict):
 
 class PreviewRequest(Strict):
     source_id: str = Field(description="Source id or slug")
-    query: str
     purpose: str
+    definition: ListDefinition | None = None
+    query: str | None = Field(default=None, description="SQL, where the source allows it")
 
 
 class SnapshotCreate(Strict):
     source_id: str
-    query: str
     purpose: str
+    definition: ListDefinition | None = None
+    query: str | None = Field(default=None, description="SQL, where the source allows it")
     ttl_days: int | None = None
     parent_id: str | None = None
+
+
+class QuestionCreate(QuestionDefinition):
+    source_id: str = Field(description="Source id or slug")
+    purpose: str
+
+    def definition(self) -> QuestionDefinition:
+        return QuestionDefinition.model_validate(
+            self.model_dump(by_alias=True, exclude={"source_id", "purpose"})
+        )
+
+
+class SegmentProposalCreate(Strict):
+    source_id: str = Field(description="Source id or slug")
+    slug: str = Field(min_length=1, max_length=63)
+    name: str = Field(min_length=1, max_length=200)
+    definition: str = Field(min_length=1, max_length=8000, description="A SQL condition")
+    datasets: list[str] = Field(min_length=1, max_length=10)
+    description: str | None = Field(default=None, max_length=2000)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class ProposalDecision(Strict):
+    comment: str | None = Field(default=None, max_length=1000)
 
 
 class DeliveryCreate(Strict):
     snapshot_id: str
     destination: str = Field(description="Destination id or slug")
     list_name: str
+    rationale: str | None = Field(default=None, max_length=4000)
+    questions: list[str] | None = Field(
+        default=None, max_length=10, description="Ids or numbers of the questions behind it"
+    )
 
 
 class DecisionBody(Strict):
@@ -232,7 +268,8 @@ class DestinationCreate(Strict):
 class ListSave(Strict):
     source_id: str
     purpose: str
-    query: str = Field(min_length=1, max_length=20_000)
+    definition: ListDefinition | None = None
+    query: str | None = Field(default=None, min_length=1, max_length=20_000)
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     destination: str | None = None

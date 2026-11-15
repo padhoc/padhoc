@@ -13,6 +13,8 @@ from typing import Any
 import psycopg
 import pytest
 
+from padhoc_core.disclosure import COUNT_SPREAD
+
 from .conftest import ROOT, TEST_DB, World, _recreate
 from .flows import _wait_sealed, err, ok
 
@@ -89,6 +91,7 @@ async def _source(
                 "connection": connection,
                 "key_column": "email",
                 "key_type": "email",
+                "agent_sql": True,  # the template's examples are SQL
             },
         )
     )
@@ -196,7 +199,9 @@ async def test_the_oap_template_answers_its_example_questions(
             202,
         )
         snapshot = await _wait_sealed(session, world, ws, created["id"])
-    assert snapshot["rows"]["count"] == counts["Lapsed members who still come"]["oap-postgres"]
+    # A preview's count is perturbed (ADR 0013); the sealed snapshot's is exact.
+    previewed = counts["Lapsed members who still come"]["oap-postgres"]
+    assert abs(snapshot["rows"]["count"] - previewed) <= COUNT_SPREAD
 
 
 # --- copying the canonical tables into the lakehouse ---------------------------------------------

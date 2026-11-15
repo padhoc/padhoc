@@ -83,5 +83,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
+# Tests share the app's loop: the MCP session manager runs in the lifespan's task group, and a
+# request from a test on another loop never gets its answer.
+asyncio_default_test_loop_scope = "session"
 testpaths = ["sdk/python/tests", "core/tests", "api/tests", "worker/tests"]
 markers = ["db: needs PADHOC_TEST_DATABASE_URL", "s3: needs PADHOC_TEST_S3_ENDPOINT"]
