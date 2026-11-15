@@ -336,3 +336,38 @@ def test_a_holdout_wraps_the_validated_sql() -> None:
     )
     assert wrapped.startswith("SELECT * FROM (SELECT email FROM padhoc.marketing_contacts)")
     assert "'holdout:spring:'" in wrapped and wrapped.endswith("% 10000 >= 1000")
+
+
+@pytest.mark.parametrize(
+    ("dialect", "instant"),
+    [
+        ("postgres", "CAST('2026-10-01 10:30:00+00:00' AS TIMESTAMPTZ)"),
+        ("trino", "CAST('2026-10-01 10:30:00 UTC' AS TIMESTAMP WITH TIME ZONE)"),
+    ],
+)
+def test_a_timestamp_with_an_offset_keeps_it(dialect: str, instant: str) -> None:
+    """``12:30+02:00`` is 10:30 UTC, not 12:30 in whatever zone the session uses."""
+    definition = {
+        "where": [{"field": "last_event_at", "gte": "2026-10-01T12:30:00+02:00"}],
+        "columns": ["tier"],
+    }
+    compiled = compile_list(
+        DEMO,
+        parse_list(definition),
+        purpose="marketing",
+        key_column="email",
+        dialect=Dialect(dialect),
+    )
+    assert f"marketing_contacts.last_event_at >= {instant}" in compiled.sql
+    validate_query(
+        compiled.sql,
+        catalog=DEMO,
+        views_schema="padhoc",
+        purpose="marketing",
+        key_column="email",
+        key_type="email",
+        asof=ASOF,
+        dialect=dialect,
+    )
+    naive = Dialect(dialect).timestamp(datetime(2026, 10, 1, 12, 30))
+    assert naive == "CAST('2026-10-01 12:30:00' AS TIMESTAMP)", "a wall-clock time stays one"
