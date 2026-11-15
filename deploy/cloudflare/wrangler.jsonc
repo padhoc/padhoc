@@ -18,6 +18,10 @@
 		{
 			"class_name": "Padhoc",
 			"scheduling_policy": "durable_object",
+			// The container's output (with the first admin's setup link) in the dashboard logs.
+			"observability": {
+				"enabled": true
+			},
 			"images": {
 				"app": {
 					"dockerfile": "../../Dockerfile",

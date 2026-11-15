@@ -24,10 +24,11 @@ unless you give it an R2 bucket. You need a Workers Paid plan ($5/month) for con
 ## Deploy from the dashboard
 
 1. Fork `padhoc/padhoc` on GitHub.
-2. In the Cloudflare dashboard, go to **Workers & Pages → Create → Import a repository** and pick
+2. In the Cloudflare dashboard, go to **Workers & Pages → Create application → GitHub** and pick
    your fork.
-3. Set the **root directory** to `deploy/cloudflare`, keep the deploy command `npx wrangler
-   deploy`, and deploy. The first build makes the container image and takes a few minutes.
+3. Name the Worker `padhoc` (it must match `name` in `wrangler.jsonc`), set the **Root
+   directory** to `deploy/cloudflare`, keep the deploy command `npx wrangler deploy`, and choose
+   **Save and Deploy**. The first build makes the container image and takes a few minutes.
 4. In the Worker's **Settings → Variables and Secrets**, add two secrets: `PADHOC_DATABASE_URL`
    and `PADHOC_MASTER_KEY`.
 5. Open the Worker's `workers.dev` address. The first visit starts the container: it runs the
@@ -56,8 +57,9 @@ npx wrangler secret put PADHOC_MASTER_KEY
 ## The first admin
 
 At its first start, Padhoc prints a one-time link that creates the first admin, valid for 24
-hours. It is in the container's logs in the dashboard. You can also print a fresh one from a
-checkout, as long as no user exists yet:
+hours. It is in the container's logs: **Workers & Pages → Containers**, or the Worker's
+**Observability** tab. You can also print a fresh one from a checkout, as long as no user exists
+yet:
 
 ```bash
 PADHOC_DATABASE_URL=... PADHOC_MASTER_KEY=... PADHOC_STORAGE=postgres \
