@@ -186,7 +186,8 @@ export function useSource(ws: string, id: string) {
 export function useSourceDescription(ws: string, id: string, enabled = true) {
   return useQuery({
     queryKey: dataKeys.describe(ws, id),
-    queryFn: () => api.get<SourceDescription>(wsPath(ws, `/sources/${id}/describe`)),
+    // as_agent: what a token gets. Without it, a person is also shown the SQL instructions.
+    queryFn: () => api.get<SourceDescription>(wsPath(ws, `/sources/${id}/describe`), { as_agent: true }),
     enabled,
     retry: false,
   });

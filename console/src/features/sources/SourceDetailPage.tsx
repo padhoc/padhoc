@@ -189,6 +189,10 @@ function SourceDetail({ source }: { source: Source }) {
               { label: "Max rows", value: formatNumber(source.max_rows) },
               { label: "Statement timeout", value: formatDuration(source.statement_timeout_ms) },
               { label: "Default TTL", value: `${source.default_ttl_days} days` },
+              {
+                label: "Agents send",
+                value: source.agent_sql ? "Definitions or SQL" : "Definitions only (no SQL)",
+              },
               { label: "Created", value: <DateTime value={source.created_at} /> },
             ]}
           />

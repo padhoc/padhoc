@@ -112,7 +112,7 @@ example_definitions:
       by: ["fan_orders.ordered_at:month", fan_orders.category]
       where:
         - { segment: active_fan }
-        - { field: fan_orders.ordered_at, within: 1y }
+        - { field: fan_orders.ordered_at, within: 3y }
   - name: Tiers by attendance
     purpose: analysis
     kind: question
@@ -120,15 +120,15 @@ example_definitions:
     definition:
       measures: [people, "events_attended:avg"]
       by: [tier, events_attended]
-  - name: Ticket buyers without merchandise
+  - name: Food buyers without merchandise
     purpose: marketing
     kind: list
-    description: Active fans in NL or BE who bought a ticket recently but no merchandise in a year
+    description: Active fans in NL or BE who bought food but no merchandise in the last three years
     definition:
       where:
         - { segment: active_fan }
         - { field: country, in: [NL, BE] }
-        - { has: fan_orders, where: [{ field: category, eq: ticket }], within: 180d }
-        - { has_no: fan_orders, where: [{ field: category, eq: merchandise }], within: 1y }
-      columns: [first_name, tier, { name: tickets_spent, sum: fan_orders.amount, where: [{ field: category, eq: ticket }], within: 180d }]
+        - { has: fan_orders, where: [{ field: category, eq: food }], within: 3y }
+        - { has_no: fan_orders, where: [{ field: category, eq: merchandise }], within: 3y }
+      columns: [first_name, tier, { name: food_spent, sum: fan_orders.amount, where: [{ field: category, eq: food }], within: 3y }]
       holdout: 0.1

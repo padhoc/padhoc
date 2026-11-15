@@ -52,6 +52,16 @@ def agent(world: World, club: dict[str, Any]) -> httpx.AsyncClient:
     return world.agent(club["agent"])
 
 
+async def test_people_can_read_what_an_agent_is_told(world: World, club: dict[str, Any]) -> None:
+    path = f"/api/v1/workspaces/{club['ws']}/sources/demo-club/describe"
+    as_person = ok(await world.client.get(path))
+    as_agent = ok(await world.client.get(path, params={"as_agent": "true"}))
+    assert "takes SQL" in as_person["how_to_query"]
+    assert "takes SQL" not in as_agent["how_to_query"]
+    assert as_agent["source"]["query_language"] == "definition"
+    assert as_agent["catalog"]["example_queries"] == []
+
+
 async def test_a_new_source_takes_definitions_not_sql(world: World, club: dict[str, Any]) -> None:
     ws = club["ws"]
     async with agent(world, club) as session:
