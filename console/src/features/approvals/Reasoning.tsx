@@ -11,7 +11,14 @@ function display(value: QuestionCell[string] | undefined): string {
 
 /** One `analyze` answer as a table. Every number describes at least k people (ADR 0013). */
 export function QuestionCard({ question }: { question: Question }) {
-  const measures = question.columns.filter((c) => question.cells.some((cell) => typeof cell[c] === "number"));
+  // Cells name a measure like the server does ("fan_orders.amount:sum" -> fan_orders_amount_sum);
+  // a numeric group-by column is a dimension, not a measure.
+  const asked = question.definition.measures;
+  const measureNames = Array.isArray(asked) ? asked.map((m) => String(m).replace(/[.:]/g, "_")) : null;
+  const measures = question.columns.filter((c) =>
+    measureNames ? measureNames.includes(c) : question.cells.some((cell) => typeof cell[c] === "number"),
+  );
+  const hasTotals = measures.some((c) => c.endsWith("_sum") || c.endsWith("_avg"));
   const first = measures[0];
   const largest = first
     ? Math.max(
@@ -33,7 +40,10 @@ export function QuestionCard({ question }: { question: Question }) {
             <thead>
               <tr>
                 {question.columns.map((c) => (
-                  <th key={c} className="font-mono">
+                  <th
+                    key={c}
+                    className={`sticky top-0 z-10 bg-card font-mono ${measures.includes(c) ? "text-right" : ""}`}
+                  >
                     {c}
                   </th>
                 ))}
@@ -43,10 +53,7 @@ export function QuestionCard({ question }: { question: Question }) {
               {question.cells.map((cell, i) => (
                 <tr key={i}>
                   {question.columns.map((c) => (
-                    <td
-                      key={c}
-                      className={typeof cell[c] === "number" ? "text-right font-mono text-xs" : "text-xs"}
-                    >
+                    <td key={c} className={measures.includes(c) ? "text-right font-mono text-xs" : "text-xs"}>
                       {c === first && typeof cell[c] === "number" ? (
                         <span className="inline-flex items-center justify-end gap-2">
                           <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:inline-block">
@@ -74,7 +81,9 @@ export function QuestionCard({ question }: { question: Question }) {
       )}
       <div className="border-t px-4 py-2 text-xs text-muted-foreground">
         Each number describes at least {question.protection.min_people} people; counts move by up to{" "}
-        {question.protection.count_noise.replace("±", "")}. Smaller groups are not shown.
+        {question.protection.count_noise.replace("±", "")}.{" "}
+        {hasTotals ? `Sums and averages ${question.protection.totals}. ` : ""}Smaller groups are not shown
+        {question.withheld_values ? "; – marks a withheld value" : ""}.
       </div>
     </div>
   );

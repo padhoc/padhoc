@@ -2,11 +2,22 @@ import { Mono } from "@/components/Fingerprint";
 import { SectionTitle } from "@/components/PageHeader";
 import { SqlBlock } from "@/components/SqlBlock";
 import { Badge } from "@/components/ui/badge";
-import type { Catalog, CatalogDataset } from "@/lib/types";
+import type { Catalog, CatalogColumn, CatalogDataset } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Lock, ShieldAlert } from "lucide-react";
 
+/** What an agent may do with a column in a definition (ADR 0013), as describe_source reports it. */
+function rolesText(roles: NonNullable<CatalogColumn["roles"]>): string {
+  const parts: string[] = [];
+  if (roles.filter === true) parts.push("filter");
+  else if (typeof roles.filter === "string") parts.push(`filter (${roles.filter})`);
+  if (roles.group_by) parts.push("group by");
+  if (roles.measures?.length) parts.push(roles.measures.join(", "));
+  return parts.length ? parts.join(" · ") : "join only";
+}
+
 function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: boolean }) {
+  const showRoles = dataset.columns.some((c) => c.roles);
   return (
     <div className="rounded-xl border bg-card">
       <div className="border-b px-4 py-3">
@@ -33,6 +44,7 @@ function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: b
               <th>Type</th>
               {!compact ? <th>Description</th> : null}
               <th>Flags</th>
+              {showRoles ? <th>Agents can</th> : null}
               {!compact ? <th>Allowed values</th> : null}
             </tr>
           </thead>
@@ -61,15 +73,20 @@ function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: b
                     ) : null}
                   </span>
                 </td>
+                {showRoles ? (
+                  <td className="whitespace-nowrap text-xs">{c.roles ? rolesText(c.roles) : "–"}</td>
+                ) : null}
                 {!compact ? (
                   <td className="text-xs">
-                    {c.allowed_values?.length
-                      ? c.allowed_values.map((v) => (
-                          <Mono key={v} className="mr-1">
-                            {v}
-                          </Mono>
-                        ))
-                      : "–"}
+                    {c.allowed_values?.length ? (
+                      <span className="flex flex-wrap gap-1">
+                        {c.allowed_values.map((v) => (
+                          <Mono key={v}>{v}</Mono>
+                        ))}
+                      </span>
+                    ) : (
+                      "–"
+                    )}
                   </td>
                 ) : null}
               </tr>
@@ -136,9 +153,9 @@ export function CatalogView({ catalog, compact = false }: { catalog: Catalog; co
                       <Mono>{`{{segment:${s.slug}}}`}</Mono>
                     </td>
                     <td className="font-medium">{s.name}</td>
-                    <td className="text-xs text-muted-foreground">{s.description}</td>
+                    <td className="min-w-40 text-xs text-muted-foreground">{s.description}</td>
                     <td className="text-xs">{(s.datasets ?? []).join(", ")}</td>
-                    {!compact ? <td className="font-mono text-xs">{s.sql ?? "–"}</td> : null}
+                    {!compact ? <td className="min-w-64 font-mono text-xs">{s.definition ?? "–"}</td> : null}
                   </tr>
                 ))}
               </tbody>

@@ -183,7 +183,11 @@
     @apply w-full text-sm;
   }
   .data-table thead th {
-    @apply h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-medium text-muted-foreground;
+    @apply h-10 whitespace-nowrap px-4 align-middle text-xs font-medium text-muted-foreground;
+  }
+  /* Zero specificity, so `text-right` on a numeric column's header wins. */
+  :where(.data-table thead th) {
+    text-align: left;
   }
   .data-table thead tr {
     @apply border-b;

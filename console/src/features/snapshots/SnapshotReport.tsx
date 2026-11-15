@@ -186,13 +186,15 @@ export function SnapshotReportView({
             { label: "As of", value: <DateTime value={snapshot.asof} /> },
             {
               label: "Columns",
-              value: snapshot.columns.length
-                ? snapshot.columns.map((c) => (
-                    <Mono key={c} className="mr-1">
-                      {c}
-                    </Mono>
-                  ))
-                : "–",
+              value: snapshot.columns.length ? (
+                <span className="flex flex-wrap gap-1">
+                  {snapshot.columns.map((c) => (
+                    <Mono key={c}>{c}</Mono>
+                  ))}
+                </span>
+              ) : (
+                "–"
+              ),
             },
           ]}
         />
