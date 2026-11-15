@@ -88,7 +88,9 @@ create_snapshot({"source": "demo-store", "purpose": "marketing", "definition": {
 - Conditions: `{"field": …, <operator>: …}` with `eq`, `ne`, `in`, `not_in`, `gt`, `gte`, `lt`,
   `lte`, `between`, `is_null` or `within` (`30d`, `12w`, `6m`, `1y`, up to `:asof`);
   `{"segment": slug}`; `{"has" | "has_no": dataset, "where": […], "within": …}` with
-  `min_count` or a `total` and a comparison; `{"any": […]}`; `{"not": …}`.
+  `min_count` or a `total` and a comparison; `{"any": […]}`; `{"not": …}`. `ne`, `not_in` and
+  `not` follow SQL: rows where the column is empty do not match them; add an `is_null`
+  condition in an `any` to include those.
 - Measures: `people`, `<dataset>:count`, `<column>:sum`, `<column>:avg`. No min or max: those
   are one person's value. Dimensions: a column, `<column>:<grain>` (day, week, month, quarter,
   year), numeric buckets the catalog defines, `segment:<slug>`. At most one related dataset per

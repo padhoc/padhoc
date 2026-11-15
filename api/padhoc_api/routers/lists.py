@@ -34,7 +34,7 @@ async def save_list(body: ListSave, ctx: WorkspaceDep, session: SessionDep) -> d
         destination_ref=body.destination,
         ttl_days=body.ttl_days,
     )
-    return await lists_service.describe_list(session, living)
+    return await lists_service.describe_list(session, living, for_agent=ctx.principal.is_token)
 
 
 @router.get("")
@@ -58,7 +58,7 @@ async def list_lists(
 async def get_list(list_ref: str, ctx: WorkspaceDep, session: SessionDep) -> dict[str, Any]:
     ctx.principal.require_agent()
     living = await _visible(session, ctx, list_ref)
-    return await lists_service.describe_list(session, living)
+    return await lists_service.describe_list(session, living, for_agent=ctx.principal.is_token)
 
 
 @router.post("/{list_ref}/refresh", status_code=202)
@@ -76,7 +76,10 @@ async def refresh_list(
         living=living,
         idempotency_key=idempotency_key,
     )
-    return {**snapshots_service.public_view(snapshot), "list_id": str(living.id)}
+    return {
+        **snapshots_service.public_view(snapshot, for_agent=ctx.principal.is_token),
+        "list_id": str(living.id),
+    }
 
 
 @router.delete("/{list_ref}")

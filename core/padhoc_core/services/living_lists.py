@@ -386,9 +386,12 @@ def list_view(
     }
 
 
-async def describe_list(session: AsyncSession, living: LivingList) -> dict[str, Any]:
+async def describe_list(
+    session: AsyncSession, living: LivingList, *, for_agent: bool = False
+) -> dict[str, Any]:
     """The definition, the last refreshes with their deliveries, and what a refresh is measured
-    against: the last delivery under this name that a person approved."""
+    against: the last delivery under this name that a person approved. ``for_agent`` (tokens)
+    gives perturbed counts and differences, as ``snapshots.public_view`` does."""
     source = await session.get(Source, living.source_id)
     destination = (
         await session.get(Destination, living.destination_id) if living.destination_id else None
@@ -404,8 +407,8 @@ async def describe_list(session: AsyncSession, living: LivingList) -> dict[str, 
         deliveries = await deliveries_service.list_deliveries(
             session, living.workspace_id, snapshot_id=snapshot.id, limit=5
         )
-        entry = snapshots_service.summary_view(snapshot)
-        entry["diff"] = (snapshot.report or {}).get("diff")
+        entry = snapshots_service.summary_view(snapshot, for_agent=for_agent)
+        entry["diff"] = snapshots_service.report_diff(snapshot, for_agent=for_agent)
         entry["deliveries"] = []
         for delivery in deliveries:
             approval = await deliveries_service.approval_for_delivery(session, delivery.id)

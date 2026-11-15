@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -12,8 +14,12 @@ from padhoc import MembershipIndex, VerificationError, verify_signature, verify_
 from padhoc_core.adapters.base import ColumnInfo, StreamHeader
 from padhoc_core.catalog.schema import Catalog
 from padhoc_core.crypto import WorkspaceKeyring
+from padhoc_core.db.models import Snapshot
+from padhoc_core.disclosure import COUNT_SPREAD, Perturber, record_key
 from padhoc_core.errors import ValidationFailed
+from padhoc_core.report import AGENT_VIEW, CELL_KEY
 from padhoc_core.sealing import SealInput, filter_rows, rows_from_parquet, seal
+from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.storage import MemoryStorage, snapshot_prefix
 
 WS = "00000000-0000-4000-8000-000000000001"
@@ -163,6 +169,111 @@ def test_derived_child_inherits_rows_minus_removed(
     assert verify_snapshot_dir(local, public_key=keyring.public_key_b64).rows == 6
     index = MembershipIndex.from_path(local / "membership.bin")
     assert not index.contains_key(keyring.hmac_key, "user3@example.org")
+
+
+def test_tokens_get_a_perturbed_agent_view(keyring: WorkspaceKeyring, catalog: Catalog) -> None:
+    storage = MemoryStorage()
+    parent = seal(_rows(), spec=_spec("parent", catalog=catalog), storage=storage, keyring=keyring)
+    exact, view = parent.report, parent.report[AGENT_VIEW]
+    assert exact["rows"]["count"] == 7 and "perturbed" not in exact
+    assert exact["distributions"]["country"]["distinct"] == 2
+    perturber = Perturber.for_workspace(keyring)
+    raw = [f"User{i}@Example.org" for i in range(7)]
+    key = sum(record_key(perturber.salt, k) for k in raw) % 2**32
+    assert exact[CELL_KEY] == key, "record keys hash the key as the source returned it"
+    assert view["perturbed"] is True and view["rows"]["count"] == perturber.count(7, key)
+    every_row = [*raw, "user1@example.org", "broken"]
+    assert view["rows"]["source_rows"] == perturber.count(
+        9, sum(record_key(perturber.salt, k) for k in every_row) % 2**32
+    ), "the same people as the SQL count, so the same number the preview showed"
+    assert view["distributions"]["country"]["distinct"] is None
+    assert CELL_KEY not in view and str(key) not in json.dumps(view)
+
+    def refreshed():
+        yield StreamHeader(executed_at=datetime(2026, 10, 28, tzinfo=UTC), columns=COLUMNS)
+        yield [(f"User{i}@Example.org", f"Name{i}", "NL", i) for i in range(1, 8)]
+
+    membership = storage.get_bytes(snapshot_prefix(WS, "parent") + "membership.bin")
+    spec = _spec("child", parent_id="parent", catalog=catalog)
+    spec.parent_cell_key = exact[CELL_KEY]
+    child = seal(
+        refreshed(), spec=spec, storage=storage, keyring=keyring, parent_membership=membership
+    )
+    assert child.report["diff"] == {"parent_id": "parent", "added": 1, "removed": 1, "unchanged": 6}
+    diff = child.report[AGENT_VIEW]["diff"]
+    assert diff["parent_id"] == "parent"
+    for name, true in (("added", 1), ("removed", 1), ("unchanged", 6)):
+        assert diff[name] >= 1 and abs(diff[name] - true) <= COUNT_SPREAD
+    again = seal(
+        refreshed(),
+        spec=replace(spec, snapshot_id="child-again"),
+        storage=storage,
+        keyring=keyring,
+        parent_membership=membership,
+    )
+    assert again.report[AGENT_VIEW]["diff"] == diff, "the same two sets of people, the same noise"
+
+
+def test_snapshot_views_keep_exact_numbers_for_people_only(
+    keyring: WorkspaceKeyring, catalog: Catalog
+) -> None:
+    storage = MemoryStorage()
+    result = seal(_rows(), spec=_spec("snap", catalog=catalog), storage=storage, keyring=keyring)
+    now = datetime(2026, 10, 27, 12, 0, tzinfo=UTC)
+    snapshot = Snapshot(
+        id=uuid.uuid4(),
+        number=1,
+        status="sealed",
+        source_id=uuid.uuid4(),
+        purpose="marketing",
+        key_column="email",
+        key_type="email",
+        query="SELECT email FROM marketing_contacts",
+        asof=now,
+        row_count=result.row_count,
+        source_row_count=result.source_rows,
+        invalid_count=result.invalid_rows,
+        duplicate_count=result.duplicate_rows,
+        report=result.report,
+        warnings=result.warnings,
+        ttl_days=7,
+        created_at=now,
+        expires_at=now + timedelta(days=7),
+        manifest=result.manifest,
+    )
+    person = snapshots_service.public_view(snapshot, include_manifest=True)
+    agent = snapshots_service.public_view(snapshot, include_manifest=True, for_agent=True)
+    assert person["rows"] == {"count": 7, "source_rows": 9, "invalid": 1, "duplicates": 1}
+    assert person["report"]["rows"]["count"] == 7 and person["manifest"]
+    assert AGENT_VIEW not in person["report"] and CELL_KEY not in person["report"]
+    view = result.report[AGENT_VIEW]
+    assert agent["rows"]["count"] == view["rows"]["count"] and agent["report"] == view
+    assert agent["warnings"] == view["warnings"] and "manifest" not in agent
+    assert CELL_KEY not in json.dumps(agent)
+    assert (
+        snapshots_service.summary_view(snapshot, for_agent=True)["row_count"]
+        == (view["rows"]["count"])
+    )
+
+    # Sealed before agent views existed: withheld, never exact.
+    legacy_report = {k: v for k, v in result.report.items() if k not in (AGENT_VIEW, CELL_KEY)}
+    legacy_report["diff"] = {"parent_id": "p", "added": 2, "removed": 0, "unchanged": 5}
+    snapshot.report = legacy_report
+    legacy = snapshots_service.public_view(snapshot, for_agent=True)
+    assert legacy["rows"]["count"] is None and legacy["report"]["distributions"] == {}
+    assert legacy["report"]["diff"] == {
+        "parent_id": "p",
+        "added": None,
+        "removed": None,
+        "unchanged": None,
+    }
+    assert legacy["warnings"] == [] and legacy["report"]["withheld"]
+    assert snapshots_service.summary_view(snapshot, for_agent=True)["row_count"] is None
+
+    # Not sealed yet: the count taken at creation is not shown either.
+    snapshot.report, snapshot.row_count = None, None
+    queued = snapshots_service.public_view(snapshot, for_agent=True)
+    assert queued["rows"]["source_rows"] is None and queued["report"] is None
 
 
 def test_tampered_part_is_refused_when_deriving(

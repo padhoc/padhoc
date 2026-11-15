@@ -68,12 +68,13 @@ export function QuestionCard({ question }: { question: Question }) {
           </table>
         </div>
       ) : (
-        <p className="px-4 py-3 text-sm text-muted-foreground">Every group was too small to show.</p>
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          No group had at least {question.protection.min_people} people.
+        </p>
       )}
       <div className="border-t px-4 py-2 text-xs text-muted-foreground">
         Each number describes at least {question.protection.min_people} people; counts move by up to{" "}
-        {question.protection.count_noise.replace("±", "")}.
-        {question.withheld_cells ? ` ${question.withheld_cells} smaller groups withheld.` : ""}
+        {question.protection.count_noise.replace("±", "")}. Smaller groups are not shown.
       </div>
     </div>
   );

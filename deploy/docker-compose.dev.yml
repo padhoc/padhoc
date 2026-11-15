@@ -15,7 +15,7 @@ services:
       - pg-dev:/var/lib/postgresql/data
       - ../examples/fanalists-demo/sql:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U padhoc -d padhoc"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U padhoc -d padhoc"]
       interval: 3s
       timeout: 3s
       retries: 20

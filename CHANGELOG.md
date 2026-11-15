@@ -46,7 +46,8 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 - Agent SQL is a per-source switch (`agent_sql`), off for new sources and on for sources that
   existed. Agent SQL may only call functions on an allow-list, and a CTE may read an earlier one.
 - Preview counts and distributions are perturbed like answers to questions; a sealed snapshot
-  keeps its exact count.
+  is exact for people in the console and perturbed for tokens (its `agent_view`), diff
+  included. An empty preview or question looks like one with fewer than k people.
 - Renamed the project from Sealpod to Padhoc. Packages are now `padhoc` (SDK), `padhoc-core`,
   `padhoc-api` and `padhoc-worker`, the commands `padhoc-server` and `padhoc-worker`, the npm
   package `@padhoc/sdk`, and every environment variable starts with `PADHOC_`. Manifests carry

@@ -23,9 +23,9 @@ PERTURBER = Perturber(salt="0123456789abcdef")
 def test_counts_move_a_little_the_same_way_every_time() -> None:
     seen = set()
     for cell_key in range(500):
-        published = PERTURBER.count(1000, cell_key, "people")
+        published = PERTURBER.count(1000, cell_key)
         assert abs(published - 1000) <= COUNT_SPREAD
-        assert published == PERTURBER.count(1000, cell_key, "people")
+        assert published == PERTURBER.count(1000, cell_key)
         seen.add(published)
     assert seen == set(range(1000 - COUNT_SPREAD, 1000 + COUNT_SPREAD + 1))
     assert PERTURBER.count(0, 7) == 0
@@ -100,7 +100,8 @@ def test_cells_below_k_and_dominated_totals_are_withheld() -> None:
         perturber=PERTURBER,
         k=10,
     )
-    assert answer["withheld_cells"] == 1
+    assert "withheld_cells" not in answer
+    assert answer["withheld"] == "groups with fewer than 10 people are not shown"
     assert [cell["tier"] for cell in answer["cells"]] == ["bronze", "silver"]
     bronze, silver = answer["cells"]
     assert silver["orders_amount_sum"] is None, "one person makes up most of the total"
@@ -133,6 +134,123 @@ def test_preview_reports_perturb_every_count() -> None:
     gold = built["distributions"]["tier"]["values"][0]["count"]
     assert abs(gold - 30) <= COUNT_SPREAD and built["perturbed"] is True
     assert abs(built["distributions"]["tier"]["nulls"] - 10) <= COUNT_SPREAD
+
+
+def _question_without_dimensions() -> tuple[CompiledQuestion, list[str]]:
+    compiled = CompiledQuestion(
+        sql="",
+        dataset="people",
+        related=None,
+        dimensions=[],
+        measures=[MeasureSpec("people", "people", "people")],
+    )
+    return compiled, ["__people", "__ck", "__rows_sum", "__rows_top1", "__rows_top2"]
+
+
+def test_nobody_looks_like_a_few_people() -> None:
+    """A question without dimensions returns one row even for nobody: zero people and three
+    people must give the same answer and the same warnings."""
+    from padhoc_core.services.questions import _warnings
+
+    compiled, columns = _question_without_dimensions()
+    nobody = protect_cells(compiled, columns, [(0, 0, 0, 0, 0)], perturber=PERTURBER, k=10)
+    few = protect_cells(compiled, columns, [(3, 987654, 3, 1, 2)], perturber=PERTURBER, k=10)
+    none_at_all = protect_cells(compiled, columns, [], perturber=PERTURBER, k=10)
+    assert nobody == few == none_at_all and nobody["cells"] == []
+    assert _warnings(nobody) == _warnings(few) and _warnings(nobody)
+    assert all("withheld_cells" not in answer for answer in (nobody, few))
+
+
+def _preview_builder(k: int = 5) -> ReportBuilder:
+    return ReportBuilder(
+        columns=["email", "tier"],
+        key_column="email",
+        key_type="email",
+        policies={"email": ColumnPolicy(pii=True), "tier": ColumnPolicy(enumerated=True)},
+        k_anonymity=k,
+        perturber=PERTURBER,
+    )
+
+
+def test_an_empty_preview_looks_like_a_small_one() -> None:
+    def rows(true: int) -> dict[str, Any]:
+        built = _preview_builder().build(
+            total_rows=PERTURBER.count(true, 4242),
+            invalid_rows=0,
+            duplicate_rows=0,
+            source_rows=PERTURBER.count(true, 4242),
+            warnings=[],
+            withhold_counts=True,
+            true_rows=true,
+        )
+        assert built["suppressed"] is True and built["distributions"] == {}
+        return dict(built["rows"])
+
+    assert (
+        rows(0)
+        == rows(3)
+        == {
+            "count": None,
+            "fewer_than": 5,
+            "source_rows": None,
+            "invalid": None,
+            "duplicates": None,
+            "invalid_reasons": {},
+        }
+    )
+
+
+def test_one_set_of_people_gets_one_noise() -> None:
+    """Everyone is gold: the gold count, the list count and the SQL total are the same people,
+    so they are one number, and the record keys hash the key as the source returned it."""
+    raw = [f" P{n}@Example.org" for n in range(40)]
+    report = _preview_builder()
+    for key in raw:
+        normalized = key.strip().lower()
+        report.observe({"email": normalized, "tier": "gold"}, normalized, key)
+    sql_key = sum(record_key(PERTURBER.salt, key) for key in raw) % 2**32
+    assert report.cell_key == sql_key
+    built = report.build(
+        total_rows=40, invalid_rows=0, duplicate_rows=0, source_rows=40, warnings=[], true_rows=40
+    )
+    gold = built["distributions"]["tier"]["values"][0]["count"]
+    assert gold == PERTURBER.count(40, sql_key)
+    assert report.published_counts(valid=40, invalid=0, duplicates=0)[0] == gold
+    assert report.published_source_rows(40) == gold
+    domain = built["distributions"]["_email_domain"]["values"][0]["count"]
+    assert domain == gold
+
+
+def test_perturbed_distributions_fold_values_below_k() -> None:
+    report = _preview_builder(k=5)
+    for n in range(40):
+        email = f"p{n}@example.org" if n < 38 else f"p{n}@rare.example"
+        report.observe({"email": email, "tier": "gold" if n < 37 else "platinum"}, email, email)
+    perturbed = report.build(
+        total_rows=40, invalid_rows=0, duplicate_rows=0, source_rows=40, warnings=[], true_rows=40
+    )
+    tier = perturbed["distributions"]["tier"]
+    assert [v["value"] for v in tier["values"]] == ["gold"] and tier["distinct"] is None
+    assert 1 <= tier["other"] <= 3 + COUNT_SPREAD, "three platinum people are only 'other'"
+    domains = perturbed["distributions"]["_email_domain"]
+    assert [v["value"] for v in domains["values"]] == ["example.org"]
+    assert domains["distinct"] is None and domains["other"] >= 1
+
+    exact = report.build(
+        total_rows=40,
+        invalid_rows=0,
+        duplicate_rows=0,
+        source_rows=40,
+        warnings=[],
+        perturb=False,
+    )
+    assert "perturbed" not in exact
+    assert exact["distributions"]["tier"]["values"] == [
+        {"value": "gold", "count": 37},
+        {"value": "platinum", "count": 3},
+    ]
+    assert exact["distributions"]["tier"]["distinct"] == 2
+    assert exact["distributions"]["_email_domain"]["distinct"] == 2
 
 
 def test_functions_come_from_an_allow_list() -> None:

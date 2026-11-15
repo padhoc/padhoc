@@ -158,7 +158,7 @@ async def request_delivery(
     cap = principal.max_delivery_rows
     if cap is not None and (snapshot.row_count or 0) > cap:
         raise Forbidden(
-            f"this token may deliver at most {cap:,} rows; the snapshot has {snapshot.row_count:,}",
+            f"this token may deliver at most {cap:,} rows; the snapshot has more",
             code="row_cap_exceeded",
         )
     snapshots_service.require_deliverable(snapshot)
@@ -172,7 +172,7 @@ async def request_delivery(
     if rationale is not None and len(rationale) > 4000:
         raise ValidationFailed("rationale must be at most 4000 characters")
     cited = await questions_service.cited_questions(
-        session, workspace.id, snapshot.source_id, list(questions or [])
+        session, workspace.id, principal, snapshot.source_id, list(questions or [])
     )
 
     recipe = destinations_service.recipe_for(destination, snapshot)

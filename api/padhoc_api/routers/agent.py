@@ -71,7 +71,7 @@ async def create_snapshot(
         parent_ref=body.parent_id,
         idempotency_key=idempotency_key,
     )
-    return snapshots_service.public_view(snapshot, source=source)
+    return snapshots_service.public_view(snapshot, source=source, for_agent=ctx.principal.is_token)
 
 
 @router.get("/snapshots")
@@ -98,7 +98,8 @@ async def list_snapshots(
         before=before,
     )
     items = [s for s in items if ctx.principal.allowed_source(s.source_id)]
-    return {"items": [snapshots_service.summary_view(s) for s in items]}
+    for_agent = ctx.principal.is_token
+    return {"items": [snapshots_service.summary_view(s, for_agent=for_agent) for s in items]}
 
 
 @router.get("/snapshots/{snapshot_ref}")
@@ -110,8 +111,12 @@ async def get_snapshot(
     if not ctx.principal.allowed_source(snapshot.source_id):
         raise NotFound("snapshot not found", code="unknown_snapshot")
     source = await session.get(Source, snapshot.source_id)
+    for_agent = ctx.principal.is_token
     data = snapshots_service.public_view(
-        snapshot, source=source, include_manifest=include_manifest and ctx.principal.is_user
+        snapshot,
+        source=source,
+        include_manifest=include_manifest and ctx.principal.is_user,
+        for_agent=for_agent,
     )
     deliveries = await deliveries_service.list_deliveries(
         session, ctx.workspace.id, snapshot_id=snapshot.id, limit=20
@@ -131,9 +136,11 @@ async def get_snapshot(
     ]
     children = await snapshots_service.list_snapshots(session, ctx.workspace.id, limit=20)
     parent = await session.get(Snapshot, snapshot.parent_id) if snapshot.parent_id else None
-    data["parent"] = snapshots_service.summary_view(parent) if parent else None
+    data["parent"] = snapshots_service.summary_view(parent, for_agent=for_agent) if parent else None
     data["children"] = [
-        snapshots_service.summary_view(c) for c in children if c.parent_id == snapshot.id
+        snapshots_service.summary_view(c, for_agent=for_agent)
+        for c in children
+        if c.parent_id == snapshot.id
     ]
     return data
 

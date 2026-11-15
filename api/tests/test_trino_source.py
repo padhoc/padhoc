@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 
+from padhoc_core.disclosure import COUNT_SPREAD
+
 from .conftest import World
 from .flows import _wait_sealed, ok
 
@@ -131,7 +133,7 @@ async def test_a_trino_source_works_like_postgres(
                 json={"source_id": "lakehouse", "query": query, "purpose": "marketing"},
             )
         )
-        assert preview["estimated_rows"] == expected
+        assert abs(preview["estimated_rows"] - expected) <= COUNT_SPREAD
         assert (
             "CAST('2026-" in preview["query"]["resolved"]
             and "INTERVAL '30' DAY" in (preview["query"]["resolved"])
@@ -144,10 +146,13 @@ async def test_a_trino_source_works_like_postgres(
             202,
         )
         snapshot = await _wait_sealed(client_agent, world, ws, created["id"])
-    assert snapshot["rows"]["count"] == expected
+    # The same people as the preview's SQL count, hashed the same way in Trino and in Python:
+    # the token sees the same perturbed number. A person sees the exact one.
+    assert snapshot["rows"]["count"] == preview["estimated_rows"]
     detail = ok(
         await client.get(
             f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}?include_manifest=true"
         )
     )
     assert detail["manifest"]["source"]["type"] == "trino"
+    assert detail["rows"]["count"] == expected

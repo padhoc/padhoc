@@ -315,7 +315,9 @@ class PadhocMCP:
                     parent_ref=parent_id,
                     idempotency_key=idempotency_key,
                 )
-                return snapshots_service.public_view(snapshot, source=src)
+                return snapshots_service.public_view(
+                    snapshot, source=src, for_agent=t.principal.is_token
+                )
 
         @tool(
             "get_snapshot",
@@ -330,7 +332,8 @@ class PadhocMCP:
                 if not t.principal.allowed_source(snapshot.source_id):
                     raise ToolError("unknown_snapshot: snapshot not found")
                 src = await t.session.get(Source, snapshot.source_id)
-                data = snapshots_service.public_view(snapshot, source=src)
+                for_agent = t.principal.is_token
+                data = snapshots_service.public_view(snapshot, source=src, for_agent=for_agent)
                 deliveries = await deliveries_service.list_deliveries(
                     t.session, t.workspace.id, snapshot_id=snapshot.id, limit=20
                 )
@@ -343,7 +346,9 @@ class PadhocMCP:
                     if snapshot.parent_id
                     else None
                 )
-                data["parent"] = snapshots_service.summary_view(parent) if parent else None
+                data["parent"] = (
+                    snapshots_service.summary_view(parent, for_agent=for_agent) if parent else None
+                )
                 data["deliveries"] = [
                     await delivery_views.describe_delivery(
                         t.session,
@@ -380,7 +385,7 @@ class PadhocMCP:
                 )
                 return {
                     "snapshots": [
-                        snapshots_service.summary_view(s)
+                        snapshots_service.summary_view(s, for_agent=t.principal.is_token)
                         for s in items
                         if t.principal.allowed_source(s.source_id)
                     ]
@@ -583,7 +588,9 @@ class PadhocMCP:
                     destination_ref=destination,
                     ttl_days=ttl_days,
                 )
-                return await lists_service.describe_list(t.session, living)
+                return await lists_service.describe_list(
+                    t.session, living, for_agent=t.principal.is_token
+                )
 
         @tool(
             "list_lists",
@@ -609,7 +616,9 @@ class PadhocMCP:
             async with tool_context(ctx) as t:
                 t.principal.require_agent()
                 living = await _list(t, list)
-                return await lists_service.describe_list(t.session, living)
+                return await lists_service.describe_list(
+                    t.session, living, for_agent=t.principal.is_token
+                )
 
         @tool(
             "refresh_list",
@@ -630,7 +639,10 @@ class PadhocMCP:
                     living=living,
                     idempotency_key=idempotency_key,
                 )
-                return {**snapshots_service.public_view(snapshot), "list_id": str(living.id)}
+                return {
+                    **snapshots_service.public_view(snapshot, for_agent=t.principal.is_token),
+                    "list_id": str(living.id),
+                }
 
     # -- ASGI --------------------------------------------------------------------------------
 

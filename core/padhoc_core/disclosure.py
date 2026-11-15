@@ -58,13 +58,22 @@ class Perturber:
         ).digest()
         return int.from_bytes(digest[:8], "big") / 2**64
 
-    def count(self, true: int, cell_key: int, label: str = "count") -> int:
-        """A non-zero count moves by up to ``count_spread`` and never reaches zero."""
+    def count(self, true: int, cell_key: int) -> int:
+        """A non-zero count moves by up to ``count_spread`` and never reaches zero. The noise
+        depends on the cell key alone: one set of people gets one value, whatever it is called,
+        so two names for the same people cannot be averaged against each other."""
         if true <= 0:
             return 0
         spread = self.count_spread
-        noise = int(self.uniform(cell_key, label) * (2 * spread + 1)) - spread
+        noise = int(self.uniform(cell_key, "count") * (2 * spread + 1)) - spread
         return max(1, true + noise)
+
+    def derive(self, *parts: int | str) -> int:
+        """A cell key for a set described by other cell keys (who entered a list between two
+        snapshots), when its own people cannot be enumerated."""
+        text = ":".join(str(part) for part in parts)
+        digest = hmac.new(self.salt.encode("ascii"), text.encode(), hashlib.sha256).digest()
+        return int.from_bytes(digest[:4], "big") % CELL_KEY_MODULUS
 
     def total(self, true: float, largest: float, cell_key: int, label: str) -> float:
         """A total moves by up to the largest single contribution."""
@@ -85,8 +94,8 @@ class Tally:
         self.counts[label] += 1
         self.keys[label] = (self.keys[label] + key) % CELL_KEY_MODULUS
 
-    def published(self, perturber: Perturber, label: str, name: str) -> int:
-        return perturber.count(self.counts[label], self.keys[label], name)
+    def published(self, perturber: Perturber, label: str) -> int:
+        return perturber.count(self.counts[label], self.keys[label])
 
 
 def protect_cells(
@@ -97,17 +106,17 @@ def protect_cells(
     perturber: Perturber,
     k: int,
 ) -> dict[str, Any]:
-    """Turn raw cells into what the agent may see."""
+    """Turn raw cells into what the agent may see.
+
+    A group with no people and a group with fewer than k look the same: both are left out, and
+    nothing says how many were left out, because that number would tell whether a small group
+    exists (a question without dimensions always returns one row, even for nobody)."""
     cells: list[dict[str, Any]] = []
-    withheld_cells = 0
     withheld_values = 0
     for row in rows:
         raw = dict(zip(columns, row, strict=True))
         people = int(raw.get("__people") or 0)
-        if people == 0:
-            continue
         if people < k:
-            withheld_cells += 1
             continue
         cell_key = int(raw.get("__ck") or 0)
         cell: dict[str, Any] = {}
@@ -126,7 +135,7 @@ def protect_cells(
     return {
         "columns": [d.name for d in compiled.dimensions] + [m.name for m in compiled.measures],
         "cells": cells[:MAX_CELLS],
-        "withheld_cells": withheld_cells,
+        "withheld": f"groups with fewer than {k} people are not shown",
         "withheld_values": withheld_values,
         "truncated": truncated,
         "protection": {
@@ -148,7 +157,7 @@ def _measure_value(
     k: int,
 ) -> int | float | None:
     if kind == "people":
-        return perturber.count(int(raw["__people"]), cell_key, "people")
+        return perturber.count(int(raw["__people"]), cell_key)
     if kind == "rows":
         total = float(raw.get("__rows_sum") or 0)
         if perturber.dominated(float(raw.get("__rows_top2") or 0), total):
@@ -166,7 +175,7 @@ def _measure_value(
     noisy = perturber.total(total, float(raw.get(f"__m{index}") or 0), cell_key, name)
     if kind == "sum":
         return round(noisy, 2)
-    divisor = perturber.count(count, cell_key, f"{name}:n")
+    divisor = perturber.count(count, cell_key)
     return round(noisy / divisor, 2) if divisor else None
 
 

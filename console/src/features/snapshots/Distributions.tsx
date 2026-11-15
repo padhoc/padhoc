@@ -22,7 +22,7 @@ export function DistributionCard({
         </h4>
         {"high_cardinality" in distribution && distribution.high_cardinality ? (
           <span className="text-2xs text-muted-foreground">high cardinality</span>
-        ) : (
+        ) : distribution.distinct === null ? null : (
           <span className="text-2xs text-muted-foreground">
             {formatNumber(distribution.distinct)} distinct
           </span>

@@ -120,11 +120,12 @@ async def test_questions_return_protected_totals(
             row[0]: row[1:]
             for row in truth(
                 databases,
-                "SELECT m.tier, count(DISTINCT m.email), count(*), sum(o.amount), "
+                # People without orders count too: the orders only feed measures.
+                "SELECT m.tier, count(DISTINCT m.email), count(o.fan_id), sum(o.amount), "
                 "max(per.total) FROM padhoc.marketing_contacts m "
-                "JOIN padhoc.fan_orders o ON o.fan_id = m.fan_id "
-                "JOIN (SELECT fan_id, sum(amount) AS total FROM padhoc.fan_orders GROUP BY fan_id)"
-                " per ON per.fan_id = m.fan_id GROUP BY m.tier",
+                "LEFT JOIN padhoc.fan_orders o ON o.fan_id = m.fan_id "
+                "LEFT JOIN (SELECT fan_id, sum(amount) AS total FROM padhoc.fan_orders "
+                "GROUP BY fan_id) per ON per.fan_id = m.fan_id GROUP BY m.tier",
             )
         }
         for cell in answer["cells"]:
@@ -173,7 +174,8 @@ async def test_questions_return_protected_totals(
             ),
             201,
         )
-        assert small["withheld_cells"] == 1 and small["warnings"]
+        assert "withheld_cells" not in small, "how many groups are small is not published"
+        assert small["withheld"] == f"groups with fewer than {K} people are not shown"
         assert [cell["tier"] for cell in small["cells"]] == ["bronze", "silver"]
         assert all(cell["people"] >= K - COUNT_SPREAD for cell in small["cells"])
 
@@ -438,3 +440,163 @@ async def test_analyze_over_mcp(world: World, club: dict[str, Any]) -> None:
         c["events_attended_avg"] is None or c["events_attended_avg"] >= 0 for c in answer["cells"]
     )
     assert "@" not in str(answer), "no addresses in an answer"
+
+
+async def test_root_measures_count_each_person_once(
+    world: World, club: dict[str, Any], databases: dict[str, str]
+) -> None:
+    """Every fan has two or three orders; their own events_attended must not be summed once
+    per order."""
+    ws = club["ws"]
+    async with agent(world, club) as session:
+        answer = ok(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/questions",
+                json={
+                    "source_id": "demo-club",
+                    "purpose": "analysis",
+                    "measures": ["people", "events_attended:sum", "fan_orders:count"],
+                    "by": ["tier"],
+                },
+            ),
+            201,
+        )
+    exact = {
+        row[0]: row[1:]
+        for row in truth(
+            databases,
+            "SELECT tier, count(*), sum(events_attended), max(events_attended) "
+            "FROM padhoc.marketing_contacts GROUP BY tier",
+        )
+    }
+    for cell in answer["cells"]:
+        people, total, largest = exact[cell["tier"]]
+        assert abs(cell["people"] - people) <= COUNT_SPREAD
+        assert abs(cell["events_attended_sum"] - float(total)) <= float(largest) + 0.01
+
+
+async def test_nobody_looks_like_a_few_people(world: World, club: dict[str, Any]) -> None:
+    """Three gold fans score between 50 and 50.1; nobody scores above 1000. An agent cannot
+    tell the two apart, in a question or in a preview."""
+    ws = club["ws"]
+    few = [{"field": "tier", "eq": "gold"}, {"field": "internal_score", "between": [50, 50.1]}]
+    nobody = [{"field": "tier", "eq": "gold"}, {"field": "internal_score", "gt": 1000}]
+    async with agent(world, club) as session:
+        answers = [
+            ok(
+                await session.post(
+                    f"/api/v1/workspaces/{ws}/questions",
+                    json={
+                        "source_id": "demo-club",
+                        "purpose": "analysis",
+                        "measures": ["people"],
+                        "where": where,
+                    },
+                ),
+                201,
+            )
+            for where in (few, nobody)
+        ]
+        previews = [
+            ok(
+                await session.post(
+                    f"/api/v1/workspaces/{ws}/preview",
+                    json={
+                        "source_id": "demo-club",
+                        "purpose": "analysis",
+                        "definition": {"where": where, "columns": ["tier"]},
+                    },
+                )
+            )
+            for where in (few, nobody)
+        ]
+    published = ("cells", "withheld", "withheld_values", "warnings", "truncated")
+    few_answer, nobody_answer = ({k: a[k] for k in published} for a in answers)
+    assert few_answer == nobody_answer
+    assert answers[0]["cells"] == [] and answers[0]["warnings"]
+    for preview in previews:
+        assert preview["estimated_rows"] is None and preview["estimated_rows_fewer_than"] == K
+    assert previews[0]["report"]["rows"] == previews[1]["report"]["rows"]
+    assert previews[0]["report"]["warnings"] == previews[1]["report"]["warnings"]
+
+
+async def test_tokens_read_only_their_purposes_and_perturbed_snapshots(
+    world: World, club: dict[str, Any]
+) -> None:
+    ws = club["ws"]
+    async with agent(world, club) as session:
+        analysis = ok(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/questions",
+                json={"source_id": "demo-club", "purpose": "analysis", "measures": ["people"]},
+            ),
+            201,
+        )
+    marketing_only = ok(
+        await world.client.post(
+            f"/api/v1/workspaces/{ws}/tokens",
+            json={"kind": "agent", "name": "marketing only", "purposes": ["marketing"]},
+        )
+    )
+    async with world.agent(marketing_only["token"]) as session:
+        err(
+            await session.get(f"/api/v1/workspaces/{ws}/questions/{analysis['number']}"),
+            404,
+            "unknown_question",
+        )
+        listed = ok(await session.get(f"/api/v1/workspaces/{ws}/questions"))["items"]
+        assert analysis["id"] not in {item["id"] for item in listed}
+
+        definition = {"where": ACTIVE_NL_BE, "columns": ["tier"]}
+        preview = ok(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={"source_id": "demo-club", "purpose": "marketing", "definition": definition},
+            )
+        )
+        assert preview["report"]["rows"]["count"] == preview["estimated_rows"], "one count"
+        created = ok(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/snapshots",
+                json={
+                    "source_id": "demo-club",
+                    "purpose": "marketing",
+                    "definition": {"where": ACTIVE_NL_BE, "columns": ["tier"]},
+                },
+            ),
+            202,
+        )
+        assert created["rows"] == {
+            "count": None,
+            "source_rows": None,
+            "invalid": None,
+            "duplicates": None,
+        }, "the count taken at creation is exact, so a token does not see it"
+        seen = await _wait_sealed(session, world, ws, created["id"])
+        err(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/deliveries",
+                json={
+                    "snapshot_id": seen["id"],
+                    "destination": "pull",
+                    "list_name": "Cites another purpose",
+                    "questions": [str(analysis["number"])],
+                },
+            ),
+            404,
+            "unknown_question",
+        )
+        listed_snapshots = ok(await session.get(f"/api/v1/workspaces/{ws}/snapshots"))["items"]
+    exact = ok(await world.client.get(f"/api/v1/workspaces/{ws}/snapshots/{created['id']}"))
+    assert exact["report"]["rows"]["count"] == exact["rows"]["count"]
+    assert "perturbed" not in exact["report"] and "agent_view" not in exact["report"]
+    assert seen["report"]["perturbed"] is True
+    assert abs(seen["rows"]["count"] - exact["rows"]["count"]) <= COUNT_SPREAD
+    assert seen["rows"]["source_rows"] == preview["estimated_rows"], (
+        "the rows the source returned are the people the preview counted in SQL: same noise"
+    )
+    assert seen["report"]["rows"]["count"] == seen["rows"]["count"]
+    assert seen["report"]["distributions"]["tier"]["distinct"] is None
+    assert "_cell_key" not in str(seen) and "_cell_key" not in str(exact)
+    row = next(s for s in listed_snapshots if s["id"] == created["id"])
+    assert row["row_count"] == seen["rows"]["count"]
