@@ -4,8 +4,9 @@
 another agent, or into the systems they work with. An agent asks a question of your data;
 Padhoc runs it read-only, freezes the answer as Parquet plus a signed manifest, a human
 approves exactly that file for exactly one destination, and every step lands in an audit log.
-Rows never enter the model's context: the agent sees counts, distributions and masked
-examples, and passes on identifiers.
+Rows never enter the model's context: the agent sees protected counts and totals (each
+describes at least k people and carries consistent noise), distributions and masked examples,
+and passes on identifiers.
 
 > **Status: alpha.** The whole chain works end to end (PostgreSQL or Trino source → sealed
 > snapshot → approval by a person or a rule → Brevo / Resend / S3 / pull-by-grant / feed /
@@ -19,9 +20,10 @@ examples, and passes on identifiers.
    analyze          ───►  totals per group; every number ≥ k people, perturbed
    preview_query    ───►  definition ─► SQL Padhoc writes ─► validate, count, masked sample
    create_snapshot  ───►  REPEATABLE READ export ─► Parquet ─► seal ─► manifest + signature
-   get_snapshot     ◄───  report: counts, distributions, examples, diff
-   deliver_snapshot ───►  approval request ─► human approves in the console
+   get_snapshot     ◄───  report: perturbed counts, distributions, examples, diff
+   deliver_snapshot ───►  approval request ─► a person, or a rule a person set, approves
                           worker pushes (Brevo, Resend, S3) ──────────►  or consumer pulls via grant
+                          or feed, or the agent carries it with a single-use grant
                           audit log: who, what, which fingerprint, when
 ```
 
@@ -79,7 +81,7 @@ and request delivery; you approve in the console at `/w/<workspace>/inbox`.
 
 | Directory | Contents | License |
 | --- | --- | --- |
-| `api/` | FastAPI: REST, MCP server (10 tools), login, console hosting, `padhoc-server` CLI | AGPL-3.0 |
+| `api/` | FastAPI: REST, MCP server (19 tools), login, console hosting, `padhoc-server` CLI | AGPL-3.0 |
 | `worker/` | Exports with a server-side cursor in one REPEATABLE READ transaction, sealing, deliveries, notifications, cleanup | AGPL-3.0 |
 | `core/` | Shared server code: models, migrations, crypto, storage, catalog, SQL validation, services | AGPL-3.0 |
 | `console/` | Vite + React + Tailwind + shadcn/ui admin console, served by the API as one container | AGPL-3.0 |
@@ -112,13 +114,16 @@ The guarantees are in the system, not in instructions to the agent:
   the same conditions, with a holdout to measure what a send did. Agent SQL is an admin switch
   per source; agents propose segments for what a definition cannot say.
 - **Structural SQL validation** (sqlglot): one `SELECT`, only catalog datasets released for
-  the purpose, the key column in the output, no non-deterministic functions (`now()` becomes a
-  recorded `:asof`), segments as `{{segment:name}}` macros. Rejections explain what to fix.
-- **No rows in the model, ever.** Reports carry counts, distributions of low-cardinality
-  columns, five masked examples (`j***@example.org`) and warnings; below a k-anonymity
-  threshold (default 100 rows) only the count, and a preview only that the list is smaller.
-  An agent cannot compare an address or another PII column with a value it chose, so a count
-  never answers a question about one person. When an agent carries a delivery itself, it
+  the purpose, the key column in a list's output, no non-deterministic functions (`now()`
+  becomes a recorded `:asof`), segments as `{{segment:name}}` macros, for the SQL Padhoc writes
+  as for agent SQL. Rejections explain what to fix.
+- **No rows in the model, ever.** Reports carry perturbed counts, distributions of
+  low-cardinality columns, five masked examples (`j***@example.org`) and warnings; below a
+  k-anonymity threshold (default 100 rows) only that the list is smaller. A sealed snapshot is
+  exact for the people who approve it and perturbed for tokens, and so are the counts a
+  transport reports after delivery. An agent cannot compare an address or another PII column
+  with a value it chose, so a count never answers a question about one person. When an agent
+  carries a delivery itself, it
   redeems a single-use grant in its sandbox, so the file never passes through the model
   ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md)).
 - **Only destinations an admin activated.** A destination is a platform and account on an
@@ -164,12 +169,14 @@ M0 foundation, M1 source and catalog, M2 snapshots and MCP, M3 grants and retent
 deliveries and approval, M5 console are all in this repository, and so are agent-carried
 deliveries ([ADR 0009](docs/decisions/0009-agents-carry-deliveries.md)), approval rules
 ([ADR 0010](docs/decisions/0010-approval-rules.md)), living lists and feeds
-([ADR 0011](docs/decisions/0011-living-lists-and-feeds.md)) and Trino as a lakehouse source
-([ADR 0012](docs/decisions/0012-lakehouse-sources-through-trino.md)). Next, in rough order:
+([ADR 0011](docs/decisions/0011-living-lists-and-feeds.md)), Trino as a lakehouse source
+([ADR 0012](docs/decisions/0012-lakehouse-sources-through-trino.md)) and structured questions
+and lists with protected numbers
+([ADR 0013](docs/decisions/0013-structured-questions-and-lists.md)). Next, in rough order:
 delta files for platforms with add and remove APIs, consent and outcomes flowing back as
-suppression, Databricks SQL, Snowflake, ClickHouse and Shopify sources (with a filter language
-for sources without SQL), Rondo as a destination, bring-your-own-bucket and worker, OIDC login,
-and the hosted version. Milestones live on GitHub.
+suppression, Databricks SQL, Snowflake, ClickHouse and Shopify sources (sources without SQL
+compile the same definitions to their own API), Rondo as a destination, bring-your-own-bucket
+and worker, OIDC login, and the hosted version. Milestones live on GitHub.
 
 ## License
 

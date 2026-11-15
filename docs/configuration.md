@@ -37,10 +37,10 @@ the header are still safe.
 | `PADHOC_DEFAULT_TTL_DAYS` | `7` | Retention when the request and the source say nothing |
 | `PADHOC_MAX_TTL_DAYS` | `30` | Upper bound for any snapshot |
 | `PADHOC_DEFAULT_MAX_ROWS` | `1000000` | Default row cap for new sources |
-| `PADHOC_K_ANONYMITY` | `100` | Below this many rows reports carry counts only |
+| `PADHOC_K_ANONYMITY` | `100` | Below this many rows reports carry counts only, and tokens get only that the list is smaller; a question's groups with fewer people are withheld (ADR 0013) |
 | `PADHOC_AUDIT_RETENTION_DAYS` | `730` | Audit log retention |
 | `PADHOC_PREVIEW_SAMPLE_ROWS` | `10000` | Rows a preview inspects for distributions and examples |
-| `PADHOC_RATE_LIMIT_PREVIEWS_PER_HOUR` | `120` | Per token |
+| `PADHOC_RATE_LIMIT_PREVIEWS_PER_HOUR` | `120` | Per token, for previews and, counted separately, for questions |
 | `PADHOC_RATE_LIMIT_SNAPSHOTS_PER_HOUR` | `30` | Per token |
 | `PADHOC_EXPORT_CHUNK_ROWS` | `50000` | Server-side cursor fetch size |
 | `PADHOC_EXPORT_PART_ROWS` | `250000` | Rows per Parquet part (approximate) |
