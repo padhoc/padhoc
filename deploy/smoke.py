@@ -2,8 +2,9 @@
 
     uv run python deploy/smoke.py --base-url http://localhost:8000 --agent-token ... --service-token ...
 
-Exit code 0 means: preview, snapshot sealed, delivery requested, approved by the demo admin,
-grant issued, files downloaded and verified against the signed manifest.
+Exit code 0 means: agent SQL refused by the demo source, a question answered with protected
+totals, a structured list previewed and sealed, delivery requested citing the question, approved
+by the demo admin, grant issued, files downloaded and verified against the signed manifest.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ import httpx
 from padhoc import Client, verify_snapshot_dir
 from padhoc.errors import ApiError
 
-QUERY = "SELECT email, first_name, country, tier FROM marketing_contacts WHERE {{segment:active_fan}} AND country IN ('NL','BE')"
+WHERE = [{"segment": "active_fan"}, {"field": "country", "in": ["NL", "BE"]}]
+DEFINITION = {"where": WHERE, "columns": ["first_name", "country", "tier"]}
 
 
 def main() -> int:
@@ -35,17 +37,26 @@ def main() -> int:
     ws = agent.workspace_id
     source = agent.list_sources()[0]["id"]
     try:
-        agent.preview_query(
-            source, "SELECT email, internal_score FROM marketing_contacts", "marketing"
-        )
+        agent.preview_query(source, "SELECT email FROM marketing_contacts", "marketing")
+        print("FAIL: the demo source accepted agent SQL")
+        return 1
+    except ApiError as exc:
+        assert exc.code == "agent_sql_disabled", exc
+    try:
+        agent.preview(source, "marketing", definition={"columns": ["internal_score"]})
         print("FAIL: non-exportable column was accepted")
         return 1
     except ApiError as exc:
         assert exc.code == "query_rejected", exc
-    preview = agent.preview_query(source, QUERY, "marketing")
-    print(f"preview: {preview['estimated_rows']} rows")
 
-    snapshot = agent.create_snapshot(source, QUERY, "marketing", ttl_days=1)
+    question = agent.analyze(source, "analysis", ["people"], by=["tier"], where=WHERE)
+    assert question["cells"] and "@" not in str(question), question
+    print(f"question #{question['number']}: {question['description']}")
+
+    preview = agent.preview(source, "marketing", definition=DEFINITION)
+    print(f"preview: about {preview['estimated_rows']} rows: {preview['query']['description']}")
+
+    snapshot = agent.create_snapshot(source, None, "marketing", definition=DEFINITION, ttl_days=1)
     deadline = time.time() + args.timeout
     while time.time() < deadline:
         snapshot = agent.get_snapshot(snapshot["id"])
@@ -59,8 +70,15 @@ def main() -> int:
         f"snapshot #{snapshot['number']} sealed: {snapshot['rows']['count']} rows, {snapshot['fingerprint']}"
     )
 
-    delivery = agent.deliver_snapshot(snapshot["id"], "rondo", "smoke test")
+    delivery = agent.deliver_snapshot(
+        snapshot["id"],
+        "rondo",
+        "smoke test",
+        rationale="Smoke test of the whole chain.",
+        questions=[str(question["number"])],
+    )
     assert delivery["status"] == "pending_approval", delivery
+    assert delivery["questions"] == [question["id"]], delivery
     with httpx.Client(base_url=f"{args.base_url}/api/v1") as human:
         human.post(
             "/auth/login", json={"email": args.admin_email, "password": args.admin_password}
