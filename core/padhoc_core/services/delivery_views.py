@@ -14,6 +14,7 @@ from padhoc_core.db.models import (
     Delivery,
     Destination,
     Grant,
+    Question,
     Rendition,
     Snapshot,
     Source,
@@ -21,6 +22,7 @@ from padhoc_core.db.models import (
 from padhoc_core.enums import DestinationType, GrantKind
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
+from padhoc_core.services import questions as questions_service
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 
@@ -73,6 +75,8 @@ def delivery_view(
         "transport": transport,
         "list_name": delivery.list_name,
         "purpose": delivery.purpose,
+        "rationale": delivery.rationale,
+        "questions": list(delivery.questions or []),
         "status": delivery.status,
         "approval": approval_view(approval) if approval else None,
         "rendition": renditions_service.rendition_view(rendition) if rendition else None,
@@ -148,7 +152,13 @@ async def approval_detail(
     rendition = (
         await session.get(Rendition, approval.rendition_id) if approval.rendition_id else None
     )
+    questions = []
+    for ref in delivery.questions or []:
+        question = await session.get(Question, uuid.UUID(str(ref)))
+        if question is not None:
+            questions.append(questions_service.question_view(question, source=source))
     return {
+        "questions": questions,
         "approval": approval_view(approval),
         "delivery": delivery_view(
             delivery,

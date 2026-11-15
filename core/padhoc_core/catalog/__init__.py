@@ -3,7 +3,9 @@
 from padhoc_core.catalog.schema import (
     Catalog,
     Column,
+    ColumnRoles,
     Dataset,
+    ExampleDefinition,
     ExampleQuery,
     GlossaryEntry,
     Relation,
@@ -15,7 +17,9 @@ from padhoc_core.catalog.schema import (
 __all__ = [
     "Catalog",
     "Column",
+    "ColumnRoles",
     "Dataset",
+    "ExampleDefinition",
     "ExampleQuery",
     "GlossaryEntry",
     "Relation",

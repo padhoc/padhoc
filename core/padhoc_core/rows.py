@@ -41,11 +41,12 @@ class RowProcessor:
         )
         if not normalized.valid or normalized.value is None:
             self.invalid_rows += 1
-            self.report.invalid_reasons[normalized.reason or "invalid"] += 1
+            self.report.note_invalid(normalized.reason or "invalid", row[self._key_index])
             return None
         digest = self.digest(normalized.value)
         if digest in self._seen:
             self.duplicate_rows += 1
+            self.report.note_duplicate(normalized.value)
             return None
         self._seen.add(digest)
         self.valid_rows += 1

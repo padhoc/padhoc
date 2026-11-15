@@ -12,6 +12,10 @@ The agent writes ordinary SQL. The rules live around it, not in a custom languag
 6. ``{{segment:slug}}`` macros expand server-side from the catalog.
 7. Sensitive columns (PII, and e-mail or phone keys) are not compared with values the agent
    chose, so a count cannot answer a question about one person (``sqlsensitive``).
+8. Only functions on the allow-list (``sqlfunctions``); admin segments are exempt.
+
+SQL that Padhoc compiled from a structured question (ADR 0013) is checked in aggregate mode:
+the same rules, except that the output is totals rather than the key and exportable columns.
 
 The validator returns a rewritten, fully-qualified query and the datasets and output columns
 it uses. Anything it does not understand is rejected with a readable explanation.
@@ -30,6 +34,7 @@ from sqlglot.errors import ParseError
 
 from padhoc_core.catalog.schema import Catalog, Dataset
 from padhoc_core.errors import QueryRejected
+from padhoc_core.sqlfunctions import disallowed_functions
 from padhoc_core.sqlsensitive import check_sensitive
 
 DIALECT = "postgres"
@@ -149,6 +154,7 @@ class _Checker:
         key_column: str,
         asof: datetime,
         dialect: str = DIALECT,
+        aggregate: bool = False,
     ) -> None:
         self.dialect = dialect
         self.catalog = catalog
@@ -156,6 +162,7 @@ class _Checker:
         self.purpose = purpose
         self.key_column = key_column
         self.asof = asof
+        self.aggregate = aggregate
         self.problems: list[_Problem] = []
         self.warnings: list[str] = []
         self.datasets_used: set[str] = set()
@@ -349,14 +356,21 @@ class _Checker:
                 aliases.setdefault(name, dataset)
         return aliases
 
-    def check_scope_outputs(self, select: exp.Select, is_outer: bool) -> list[str]:
-        """Check the output columns of one SELECT scope. Returns the output column names."""
+    def check_scope_outputs(
+        self,
+        select: exp.Select,
+        is_outer: bool,
+        visible: dict[str, list[str]] | None = None,
+    ) -> list[str]:
+        """Check the output columns of one SELECT scope. Returns the output column names.
+        ``visible`` holds the outputs of CTEs declared before this scope, which it may read."""
         tables: dict[str, Dataset] = {}
-        derived: dict[str, list[str]] = {}
-        for cte in select.find_all(exp.CTE):
+        derived: dict[str, list[str]] = dict(visible or {})
+        with_ = select.args.get("with_")
+        for cte in with_.expressions if isinstance(with_, exp.With) else []:
             inner = cte.this
             if isinstance(inner, exp.Select):
-                derived[cte.alias_or_name] = self.check_scope_outputs(inner, False)
+                derived[cte.alias_or_name] = self.check_scope_outputs(inner, False, derived)
         for table in select.find_all(exp.Table):
             if table.find_ancestor(exp.Select) is not select:
                 continue
@@ -371,7 +385,9 @@ class _Checker:
             if subquery.find_ancestor(exp.Select) is select and isinstance(
                 subquery.this, exp.Select
             ):
-                derived[subquery.alias_or_name] = self.check_scope_outputs(subquery.this, False)
+                derived[subquery.alias_or_name] = self.check_scope_outputs(
+                    subquery.this, False, derived
+                )
 
         def exportable(column: exp.Column) -> bool | None:
             """True/False for catalog columns, None when the column cannot be resolved."""
@@ -425,7 +441,7 @@ class _Checker:
             )
             for column in columns:
                 status = exportable(column)
-                if status is False:
+                if status is False and not self.aggregate:
                     self.fail(
                         "column_not_exportable",
                         f"column {column.sql(dialect=self.dialect)} is not exportable",
@@ -438,7 +454,7 @@ class _Checker:
                     )
         select.set("expressions", new_expressions)
 
-        if is_outer and self.key_column not in outputs:
+        if is_outer and not self.aggregate and self.key_column not in outputs:
             self.fail(
                 "key_column_missing",
                 f"the key column {self.key_column!r} must be in the output",
@@ -469,11 +485,13 @@ def validate_query(
     asof: datetime,
     key_type: str | None = None,
     dialect: str = DIALECT,
+    aggregate: bool = False,
 ) -> ValidatedQuery:
     """Validate and rewrite ``sql``. Raises ``QueryRejected`` listing every problem found.
 
     ``key_type`` decides whether the key column is sensitive: e-mail and phone keys always are
-    (also when ``None``); an ``id`` key only when the catalog marks it as PII.
+    (also when ``None``); an ``id`` key only when the catalog marks it as PII. ``aggregate`` is
+    for SQL compiled from a structured question: its output is totals, not the key column.
     """
     checker = _Checker(
         catalog,
@@ -482,6 +500,7 @@ def validate_query(
         key_column=key_column,
         asof=asof,
         dialect=dialect,
+        aggregate=aggregate,
     )
     if not sql or not sql.strip():
         raise QueryRejected(
@@ -496,6 +515,15 @@ def validate_query(
     tree = checker.insert_segments(parsed)
     assert isinstance(tree, exp.Select)
     checker.check_forbidden(tree)
+    forbidden = {name.upper() for name in FORBIDDEN_FUNCTIONS}
+    for name in disallowed_functions(agent_sql):
+        if name not in forbidden:
+            checker.fail(
+                "function_not_allowed",
+                f"{name.lower()}() is not on the list of allowed functions",
+                "use common aggregate, text, number and date functions, or ask an admin for a "
+                "segment",
+            )
     rewritten = checker.rewrite_time(tree)
     assert isinstance(rewritten, exp.Select)
     tree = rewritten

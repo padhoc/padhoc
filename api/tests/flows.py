@@ -100,6 +100,8 @@ async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]
                 "key_column": "email",
                 "key_type": "email",
                 "default_ttl_days": 3,
+                # The tests of ADR 0001-0012 send agent SQL; test_definitions covers the default.
+                "agent_sql": True,
             },
         )
     )
@@ -185,7 +187,12 @@ async def _wait_sealed(
 
 
 async def demo_workspace(
-    world: World, demo_connection: dict[str, Any], name: str, **token: Any
+    world: World,
+    demo_connection: dict[str, Any],
+    name: str,
+    *,
+    agent_sql: bool = True,
+    **token: Any,
 ) -> dict[str, Any]:
     """A fresh workspace with the demo catalog and source, plus an agent token, for tests that
     must not see each other's destinations and deliveries. Needs ``setup`` to have run."""
@@ -215,6 +222,7 @@ async def demo_workspace(
                 "key_column": "email",
                 "key_type": "email",
                 "default_ttl_days": 3,
+                "agent_sql": agent_sql,
             },
         )
     )

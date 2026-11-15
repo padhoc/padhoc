@@ -9,7 +9,7 @@
     "name": "list_sources"
   },
   {
-    "description": "Describe a source: datasets, columns (with exportable/pii flags), segments, glossary and example queries. Never returns rows.",
+    "description": "Describe a source: datasets, columns with their roles (filter, group_by, measures), relations, segments, glossary and example definitions. Never returns rows.",
     "inputSchema": {
       "properties": {
         "source": {
@@ -26,7 +26,7 @@
     "name": "describe_source"
   },
   {
-    "description": "Full detail of one dataset of a source: every column with type, description, allowed values, plus the segments and example queries that apply.",
+    "description": "Full detail of one dataset of a source: every column with type, description, allowed values and roles, plus the segments that apply.",
     "inputSchema": {
       "properties": {
         "dataset": {
@@ -48,16 +48,292 @@
     "name": "get_dataset"
   },
   {
-    "description": "Validate a SQL query and run a trial: row count, distributions, masked examples and warnings. Nothing is stored. Iterate here before creating a snapshot. Errors explain exactly what to fix.",
+    "description": "Ask a question: measures (people, <dataset>:count, <column>:sum, <column>:avg) by up to three dimensions (a column, <column>:<grain> with day/week/month/quarter/year, segment:<slug>), among the people that match 'where'. Returns cells; every number describes at least k people and is slightly perturbed, and groups that are too small are withheld. Use the cells for charts and conclusions; cite the returned id when you deliver the list that follows.",
     "inputSchema": {
       "properties": {
+        "by": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "By"
+        },
+        "dataset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset"
+        },
+        "measures": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Measures",
+          "type": "array"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "required": [
+        "source",
+        "purpose",
+        "measures"
+      ],
+      "title": "analyzeArguments",
+      "type": "object"
+    },
+    "name": "analyze"
+  },
+  {
+    "description": "Try a list: send a definition (where, columns, order_by, limit, holdout), or SQL in 'query' where the source allows it. Returns an approximate count, distributions, masked examples, the SQL Padhoc wrote and a plain-language description. Nothing is stored. Iterate here before creating a snapshot; errors list every problem.",
+    "inputSchema": {
+      "$defs": {
+        "ListColumn": {
+          "additionalProperties": false,
+          "description": "A column computed from a related dataset: a count of its rows or a total.",
+          "properties": {
+            "count": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Related dataset whose rows to count",
+              "title": "Count"
+            },
+            "name": {
+              "description": "Output column name",
+              "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+              "title": "Name",
+              "type": "string"
+            },
+            "sum": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "'dataset.column' to total",
+              "title": "Sum"
+            },
+            "where": {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "maxItems": 20,
+              "title": "Where",
+              "type": "array"
+            },
+            "within": {
+              "anyOf": [
+                {
+                  "description": "A period up to :asof: 30d, 12w, 6m or 1y",
+                  "pattern": "^[1-9][0-9]{0,3}[dwmy]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Within"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "ListColumn",
+          "type": "object"
+        },
+        "ListDefinition": {
+          "additionalProperties": false,
+          "description": "Who is on a list and which columns leave with them.",
+          "properties": {
+            "columns": {
+              "description": "Exportable columns; the key is added",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ListColumn"
+                  }
+                ]
+              },
+              "maxItems": 50,
+              "title": "Columns",
+              "type": "array"
+            },
+            "dataset": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Dataset with one row per person; default: the only one",
+              "title": "Dataset"
+            },
+            "holdout": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 0.5,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Fraction kept off the list, the same people every refresh",
+              "title": "Holdout"
+            },
+            "holdout_seed": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Holdout Seed"
+            },
+            "limit": {
+              "anyOf": [
+                {
+                  "maximum": 50000000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Limit"
+            },
+            "order_by": {
+              "items": {
+                "$ref": "#/$defs/OrderBy"
+              },
+              "maxItems": 5,
+              "title": "Order By",
+              "type": "array"
+            },
+            "where": {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "maxItems": 50,
+              "title": "Where",
+              "type": "array"
+            }
+          },
+          "title": "ListDefinition",
+          "type": "object"
+        },
+        "OrderBy": {
+          "additionalProperties": false,
+          "properties": {
+            "desc": {
+              "default": false,
+              "title": "Desc",
+              "type": "boolean"
+            },
+            "field": {
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "OrderBy",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "definition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListDefinition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "purpose": {
           "title": "Purpose",
           "type": "string"
         },
         "query": {
-          "title": "Query",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Query"
         },
         "source": {
           "title": "Source",
@@ -66,7 +342,6 @@
       },
       "required": [
         "source",
-        "query",
         "purpose"
       ],
       "title": "preview_queryArguments",
@@ -75,9 +350,204 @@
     "name": "preview_query"
   },
   {
-    "description": "Request a sealed snapshot of a query (same checks as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
+    "description": "Seal a list (same definition or SQL as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
     "inputSchema": {
+      "$defs": {
+        "ListColumn": {
+          "additionalProperties": false,
+          "description": "A column computed from a related dataset: a count of its rows or a total.",
+          "properties": {
+            "count": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Related dataset whose rows to count",
+              "title": "Count"
+            },
+            "name": {
+              "description": "Output column name",
+              "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+              "title": "Name",
+              "type": "string"
+            },
+            "sum": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "'dataset.column' to total",
+              "title": "Sum"
+            },
+            "where": {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "maxItems": 20,
+              "title": "Where",
+              "type": "array"
+            },
+            "within": {
+              "anyOf": [
+                {
+                  "description": "A period up to :asof: 30d, 12w, 6m or 1y",
+                  "pattern": "^[1-9][0-9]{0,3}[dwmy]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Within"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "ListColumn",
+          "type": "object"
+        },
+        "ListDefinition": {
+          "additionalProperties": false,
+          "description": "Who is on a list and which columns leave with them.",
+          "properties": {
+            "columns": {
+              "description": "Exportable columns; the key is added",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ListColumn"
+                  }
+                ]
+              },
+              "maxItems": 50,
+              "title": "Columns",
+              "type": "array"
+            },
+            "dataset": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Dataset with one row per person; default: the only one",
+              "title": "Dataset"
+            },
+            "holdout": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 0.5,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Fraction kept off the list, the same people every refresh",
+              "title": "Holdout"
+            },
+            "holdout_seed": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Holdout Seed"
+            },
+            "limit": {
+              "anyOf": [
+                {
+                  "maximum": 50000000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Limit"
+            },
+            "order_by": {
+              "items": {
+                "$ref": "#/$defs/OrderBy"
+              },
+              "maxItems": 5,
+              "title": "Order By",
+              "type": "array"
+            },
+            "where": {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "maxItems": 50,
+              "title": "Where",
+              "type": "array"
+            }
+          },
+          "title": "ListDefinition",
+          "type": "object"
+        },
+        "OrderBy": {
+          "additionalProperties": false,
+          "properties": {
+            "desc": {
+              "default": false,
+              "title": "Desc",
+              "type": "boolean"
+            },
+            "field": {
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "OrderBy",
+          "type": "object"
+        }
+      },
       "properties": {
+        "definition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListDefinition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "idempotency_key": {
           "anyOf": [
             {
@@ -107,8 +577,16 @@
           "type": "string"
         },
         "query": {
-          "title": "Query",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Query"
         },
         "source": {
           "title": "Source",
@@ -129,7 +607,6 @@
       },
       "required": [
         "source",
-        "query",
         "purpose"
       ],
       "title": "create_snapshotArguments",
@@ -215,7 +692,7 @@
     "name": "list_destinations"
   },
   {
-    "description": "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file, unless a rule an admin set on the destination holds for it (list_destinations shows the rules). Returns the delivery with its status; poll get_delivery.",
+    "description": "Ask to deliver a sealed snapshot to an activated destination under a list name. Give a short rationale and the ids of the analyze questions behind the list; the approver reads both. Destinations with their own format render it first; then a human approves that exact file, unless a rule an admin set on the destination holds for it (list_destinations shows the rules). Returns the delivery with its status; poll get_delivery.",
     "inputSchema": {
       "properties": {
         "destination": {
@@ -237,6 +714,33 @@
         "list_name": {
           "title": "List Name",
           "type": "string"
+        },
+        "questions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Questions"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rationale"
         },
         "snapshot_id": {
           "title": "Snapshot Id",
@@ -418,9 +922,268 @@
     "name": "propose_destination"
   },
   {
-    "description": "Save a living list: a validated query, purpose and list name, optionally with a destination. Saving moves no data. Saving again under the same name changes the definition (the version goes up). Refresh it with refresh_list whenever your schedule says so; Padhoc keeps no schedule.",
+    "description": "Propose a segment when a definition cannot express what you need (a sequence, a ratio): a SQL condition over the named datasets, e.g. \"(SELECT count(*) FROM orders o WHERE o.customer_id = customers.customer_id) >= 2\". It is checked against the catalog but does nothing until an admin publishes it; then use it as {\"segment\": slug}. Explain why in the note.",
     "inputSchema": {
       "properties": {
+        "datasets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Datasets",
+          "type": "array"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "slug",
+        "name",
+        "definition",
+        "datasets"
+      ],
+      "title": "propose_segmentArguments",
+      "type": "object"
+    },
+    "name": "propose_segment"
+  },
+  {
+    "description": "Save a living list: a list definition (or SQL where the source allows it), purpose and list name, optionally with a destination. Saving moves no data. Saving again under the same name changes the definition (the version goes up). Refresh it with refresh_list whenever your schedule says so; Padhoc keeps no schedule.",
+    "inputSchema": {
+      "$defs": {
+        "ListColumn": {
+          "additionalProperties": false,
+          "description": "A column computed from a related dataset: a count of its rows or a total.",
+          "properties": {
+            "count": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Related dataset whose rows to count",
+              "title": "Count"
+            },
+            "name": {
+              "description": "Output column name",
+              "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+              "title": "Name",
+              "type": "string"
+            },
+            "sum": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "'dataset.column' to total",
+              "title": "Sum"
+            },
+            "where": {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "maxItems": 20,
+              "title": "Where",
+              "type": "array"
+            },
+            "within": {
+              "anyOf": [
+                {
+                  "description": "A period up to :asof: 30d, 12w, 6m or 1y",
+                  "pattern": "^[1-9][0-9]{0,3}[dwmy]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Within"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "ListColumn",
+          "type": "object"
+        },
+        "ListDefinition": {
+          "additionalProperties": false,
+          "description": "Who is on a list and which columns leave with them.",
+          "properties": {
+            "columns": {
+              "description": "Exportable columns; the key is added",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ListColumn"
+                  }
+                ]
+              },
+              "maxItems": 50,
+              "title": "Columns",
+              "type": "array"
+            },
+            "dataset": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Dataset with one row per person; default: the only one",
+              "title": "Dataset"
+            },
+            "holdout": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 0.5,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Fraction kept off the list, the same people every refresh",
+              "title": "Holdout"
+            },
+            "holdout_seed": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Holdout Seed"
+            },
+            "limit": {
+              "anyOf": [
+                {
+                  "maximum": 50000000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Limit"
+            },
+            "order_by": {
+              "items": {
+                "$ref": "#/$defs/OrderBy"
+              },
+              "maxItems": 5,
+              "title": "Order By",
+              "type": "array"
+            },
+            "where": {
+              "items": {
+                "description": "One of: {\"field\": \"<column or dataset.column>\", \"<operator>\": <value>} with operator eq, ne, in, not_in, gt, gte, lt, lte, between ([low, high]), is_null (true/false) or within (\"30d\", \"12w\", \"6m\", \"1y\" up to :asof); {\"segment\": \"<slug>\"}; {\"has\" or \"has_no\": \"<related dataset>\", \"where\": [<conditions on its rows>], \"within\": \"180d\", \"min_count\": 2} or with \"total\": \"<column>\" and one of gt, gte, lt, lte; {\"any\": [<conditions>]}; {\"not\": <condition>}.",
+                "type": "object"
+              },
+              "maxItems": 50,
+              "title": "Where",
+              "type": "array"
+            }
+          },
+          "title": "ListDefinition",
+          "type": "object"
+        },
+        "OrderBy": {
+          "additionalProperties": false,
+          "properties": {
+            "desc": {
+              "default": false,
+              "title": "Desc",
+              "type": "boolean"
+            },
+            "field": {
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "OrderBy",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "definition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListDefinition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "description": {
           "anyOf": [
             {
@@ -454,8 +1217,16 @@
           "type": "string"
         },
         "query": {
-          "title": "Query",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Query"
         },
         "source": {
           "title": "Source",
@@ -477,7 +1248,6 @@
       "required": [
         "source",
         "purpose",
-        "query",
         "name"
       ],
       "title": "save_listArguments",

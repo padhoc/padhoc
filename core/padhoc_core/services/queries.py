@@ -1,4 +1,9 @@
-"""Validate a query against a source's published catalog, and run previews."""
+"""Validate a list against a source's published catalog, and run previews.
+
+A list arrives as a structured definition (ADR 0013), which Padhoc compiles to SQL, or as SQL
+an agent wrote, which only sources with ``agent_sql`` accept from tokens. Either way the
+validator checks the SQL and the read-only role runs it. Previews perturb every count.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +19,24 @@ from padhoc_core.catalog.schema import Catalog
 from padhoc_core.config import Settings
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import CatalogVersion, Source, SourceTemplate, Workspace
-from padhoc_core.errors import Forbidden, InvalidState, RateLimited, RowLimitExceeded
+from padhoc_core.definitions import (
+    Dialect,
+    ListDefinition,
+    compile_list,
+    describe_list,
+    dump,
+    parse_list,
+    wrap_holdout,
+)
+from padhoc_core.definitions.sqltext import CELL_KEY_MODULUS
+from padhoc_core.disclosure import Perturber
+from padhoc_core.errors import (
+    Forbidden,
+    InvalidState,
+    RateLimited,
+    RowLimitExceeded,
+    ValidationFailed,
+)
 from padhoc_core.report import ReportBuilder, column_policies, standard_warnings
 from padhoc_core.rows import RowProcessor, sha256_digest
 from padhoc_core.services import sources as sources_service
@@ -24,24 +46,33 @@ from padhoc_core.sqlcheck import DIALECTS, ValidatedQuery, validate_query
 
 
 @dataclass(slots=True)
+class CatalogContext:
+    catalog: Catalog
+    catalog_version: CatalogVersion
+    template: SourceTemplate
+    dialect: str
+
+
+@dataclass(slots=True)
 class PreparedQuery:
     validated: ValidatedQuery
     catalog: Catalog
     catalog_version: CatalogVersion
     template: SourceTemplate
+    query_text: str  # what the agent wrote, or the SQL Padhoc compiled from the definition
+    definition: dict[str, Any] | None = None
+    description: str | None = None
 
 
-async def prepare(
+async def catalog_context(
     session: AsyncSession,
     workspace: Workspace,
     principal: Principal,
     *,
     source: Source,
     purpose: str,
-    sql: str,
-    asof: datetime | None = None,
-) -> PreparedQuery:
-    """Authorization, catalog lookup and structural validation. Raises on any problem."""
+) -> CatalogContext:
+    """Authorization and the published catalog. Raises on any problem."""
     principal.require_agent()
     if not source.enabled:
         raise InvalidState("source is disabled", code="source_disabled")
@@ -54,19 +85,93 @@ async def prepare(
     version = await sources_service.published_catalog(session, template.id)
     if version is None:
         raise InvalidState("the source has no published catalog yet", code="no_catalog")
-    catalog = Catalog.model_validate(version.catalog)
-    validated = validate_query(
+    return CatalogContext(
+        catalog=Catalog.model_validate(version.catalog),
+        catalog_version=version,
+        template=template,
+        dialect=DIALECTS.get(source.type, "postgres"),
+    )
+
+
+def require_agent_sql(source: Source, principal: Principal) -> None:
+    """Tokens send SQL only where an admin allowed it; members in the console always may."""
+    if principal.is_token and not source.agent_sql:
+        raise Forbidden(
+            f"source {source.slug!r} takes structured definitions, not SQL",
+            code="agent_sql_disabled",
+            details={
+                "hint": "send 'definition' instead of 'query'; for logic a definition cannot "
+                "express, propose_segment"
+            },
+        )
+
+
+async def prepare(
+    session: AsyncSession,
+    workspace: Workspace,
+    principal: Principal,
+    *,
+    source: Source,
+    purpose: str,
+    sql: str | None = None,
+    definition: ListDefinition | dict[str, Any] | None = None,
+    asof: datetime | None = None,
+) -> PreparedQuery:
+    """Authorization, catalog lookup, compilation and structural validation."""
+    if (sql is None) == (definition is None):
+        raise ValidationFailed("send exactly one of 'definition' and 'query'")
+    context = await catalog_context(session, workspace, principal, source=source, purpose=purpose)
+    asof = asof or datetime.now(UTC)
+    if sql is not None:
+        require_agent_sql(source, principal)
+        return PreparedQuery(
+            validated=_validate(context, source, purpose, sql, asof),
+            catalog=context.catalog,
+            catalog_version=context.catalog_version,
+            template=context.template,
+            query_text=sql,
+        )
+    parsed = parse_list(definition)
+    dialect = Dialect(context.dialect)
+    compiled = compile_list(
+        context.catalog, parsed, purpose=purpose, key_column=source.key_column, dialect=dialect
+    )
+    validated = _validate(context, source, purpose, compiled.sql, asof)
+    stored = dump(parsed)
+    if compiled.holdout:
+        validated.resolved = wrap_holdout(
+            validated.resolved,
+            key_column=source.key_column,
+            fraction=compiled.holdout,
+            seed=compiled.holdout_seed,
+            dialect=dialect,
+        )
+        stored["holdout_seed"] = compiled.holdout_seed  # pinned, so refreshes hold out the same
+        if parsed.limit is not None:
+            validated.warnings.append("the limit applies before the holdout")
+    return PreparedQuery(
+        validated=validated,
+        catalog=context.catalog,
+        catalog_version=context.catalog_version,
+        template=context.template,
+        query_text=compiled.sql,
+        definition=stored,
+        description=describe_list(context.catalog, parsed, dataset=compiled.dataset),
+    )
+
+
+def _validate(
+    context: CatalogContext, source: Source, purpose: str, sql: str, asof: datetime
+) -> ValidatedQuery:
+    return validate_query(
         sql,
-        catalog=catalog,
-        views_schema=template.views_schema,
+        catalog=context.catalog,
+        views_schema=context.template.views_schema,
         purpose=purpose,
         key_column=source.key_column,
         key_type=source.key_type,
-        asof=asof or datetime.now(UTC),
-        dialect=DIALECTS.get(source.type, "postgres"),
-    )
-    return PreparedQuery(
-        validated=validated, catalog=catalog, catalog_version=version, template=template
+        asof=asof,
+        dialect=context.dialect,
     )
 
 
@@ -85,6 +190,34 @@ async def enforce_rate_limit(
         )
 
 
+def count_with_cell_key(
+    adapter: Any, resolved: str, key_column: str, dialect: str, salt: str
+) -> tuple[int, int]:
+    """The exact row count and the sum of the rows' record keys, in one statement."""
+    record = Dialect(dialect).record_key(f"padhoc_count.{key_column}", salt)
+    sql = (
+        f"SELECT COUNT(*) AS n, COALESCE(SUM({record}), 0) % {CELL_KEY_MODULUS} AS ck "
+        f"FROM ({resolved}) AS padhoc_count"
+    )
+    _columns, rows = adapter.sample(sql, 1)
+    if not rows:
+        return 0, 0
+    return int(rows[0][0] or 0), int(rows[0][1] or 0)
+
+
+def _audit_details(
+    purpose: str, sql: str | None, definition: ListDefinition | dict[str, Any] | None
+) -> dict[str, Any]:
+    details: dict[str, Any] = {"purpose": purpose}
+    if sql is not None:
+        details["query"] = sql[:4000]
+    elif isinstance(definition, ListDefinition):
+        details["definition"] = dump(definition)
+    elif definition is not None:
+        details["definition"] = definition
+    return details
+
+
 async def preview(
     session: AsyncSession,
     settings: Settings,
@@ -95,9 +228,11 @@ async def preview(
     *,
     source: Source,
     purpose: str,
-    sql: str,
+    sql: str | None = None,
+    definition: ListDefinition | dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Validate, count and sample. Nothing is stored except the audit event."""
+    """Validate, count and sample. Nothing is stored except the audit event. Every count is
+    perturbed (ADR 0013); below k the preview only says the list is smaller than k."""
     await enforce_rate_limit(
         session, principal, "preview_query", policy.rate_limit_previews_per_hour
     )
@@ -108,17 +243,35 @@ async def preview(
         action="preview_query",
         object_type="source",
         object_id=source.id,
-        details={"purpose": purpose, "query": sql[:4000]},
+        details=_audit_details(purpose, sql, definition),
     )
-    prepared = await prepare(session, workspace, principal, source=source, purpose=purpose, sql=sql)
+    prepared = await prepare(
+        session,
+        workspace,
+        principal,
+        source=source,
+        purpose=purpose,
+        sql=sql,
+        definition=definition,
+    )
     validated = prepared.validated
+    perturber = Perturber.for_workspace(keyring)
 
     adapter = sources_service.adapter_for(keyring, source)
-    total = await asyncio.to_thread(adapter.count, validated.resolved)
+    total, cell_key = await asyncio.to_thread(
+        count_with_cell_key,
+        adapter,
+        validated.resolved,
+        source.key_column,
+        DIALECTS.get(source.type, "postgres"),
+        perturber.salt,
+    )
+    published_total = perturber.count(total, cell_key, "rows")
     if total > source.max_rows:
         raise RowLimitExceeded(
-            f"query returns {total} rows; the source allows at most {source.max_rows}",
-            details={"rows": total, "max_rows": source.max_rows},
+            f"query returns about {published_total:,} rows; "
+            f"the source allows at most {source.max_rows:,}",
+            details={"rows": published_total, "max_rows": source.max_rows},
         )
     columns, rows = await asyncio.to_thread(
         adapter.sample, validated.resolved, settings.preview_sample_rows
@@ -130,6 +283,7 @@ async def preview(
         key_type=source.key_type,
         policies=column_policies(prepared.catalog, names, validated.sensitive_columns),
         k_anonymity=policy.k_anonymity,
+        perturber=perturber,
     )
     processor = RowProcessor(
         columns=names,
@@ -143,39 +297,47 @@ async def preview(
         processor.process(row)
     based_on_sample = total > len(rows)
     withheld = 0 < total < policy.k_anonymity
+    valid, invalid, duplicates = report.published_counts(
+        valid=processor.valid_rows,
+        invalid=processor.invalid_rows,
+        duplicates=processor.duplicate_rows,
+    )
     warnings = list(validated.warnings)
     if not withheld:  # the standard warnings quote counts
         warnings += standard_warnings(
-            total_rows=processor.valid_rows,
-            invalid_rows=processor.invalid_rows,
-            duplicate_rows=processor.duplicate_rows,
-            source_rows=processor.source_rows,
+            total_rows=valid,
+            invalid_rows=invalid,
+            duplicate_rows=duplicates,
+            source_rows=published_total if based_on_sample else valid + invalid + duplicates,
         )
     built = report.build(
-        total_rows=processor.valid_rows if not based_on_sample else total,
-        invalid_rows=processor.invalid_rows,
-        duplicate_rows=processor.duplicate_rows,
-        source_rows=processor.source_rows,
+        total_rows=valid if not based_on_sample else published_total,
+        invalid_rows=invalid,
+        duplicate_rows=duplicates,
+        source_rows=published_total,
         warnings=warnings,
         based_on_sample=based_on_sample,
         sample_rows=len(rows),
         withhold_counts=True,
+        true_rows=processor.valid_rows if not based_on_sample else total,
     )
+    query: dict[str, Any] = {
+        "resolved": validated.resolved,
+        "datasets": validated.datasets,
+        "segments": validated.segments_used,
+        "columns": [{"name": c.name, "type": c.arrow_type, "db_type": c.db_type} for c in columns],
+        "asof": validated.asof.isoformat(),
+    }
+    if prepared.definition is not None:
+        query["definition"] = prepared.definition
+        query["description"] = prepared.description
     return {
         "ok": True,
         "source": {"id": str(source.id), "slug": source.slug},
         "purpose": purpose,
         "catalog_version": prepared.catalog_version.version,
-        "query": {
-            "resolved": validated.resolved,
-            "datasets": validated.datasets,
-            "segments": validated.segments_used,
-            "columns": [
-                {"name": c.name, "type": c.arrow_type, "db_type": c.db_type} for c in columns
-            ],
-            "asof": validated.asof.isoformat(),
-        },
-        "estimated_rows": None if withheld else total,
+        "query": query,
+        "estimated_rows": None if withheld else published_total,
         **({"estimated_rows_fewer_than": policy.k_anonymity} if withheld else {}),
         "max_rows": source.max_rows,
         "report": built,

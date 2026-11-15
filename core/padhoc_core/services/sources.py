@@ -339,6 +339,7 @@ async def create_source(
     statement_timeout_ms: int,
     default_ttl_days: int,
     actor: Actor,
+    agent_sql: bool = False,
 ) -> Source:
     slug = validate_slug(slug) if slug else slugify(name)
     if key_type not in KEY_TYPES:
@@ -364,6 +365,7 @@ async def create_source(
         max_rows=max_rows,
         statement_timeout_ms=statement_timeout_ms,
         default_ttl_days=default_ttl_days,
+        agent_sql=agent_sql,
     )
     session.add(source)
     await session.flush()
@@ -381,6 +383,7 @@ async def create_source(
             "key_type": key_type,
             "type": source.type,
             "host": connection.host,
+            "agent_sql": agent_sql,
         },
     )
     return source
@@ -401,6 +404,7 @@ async def update_source(
     default_ttl_days: int | None,
     enabled: bool | None,
     actor: Actor,
+    agent_sql: bool | None = None,
 ) -> Source:
     changes: dict[str, Any] = {}
     if name is not None:
@@ -440,6 +444,9 @@ async def update_source(
     if enabled is not None:
         source.enabled = enabled
         changes["enabled"] = enabled
+    if agent_sql is not None:
+        source.agent_sql = agent_sql
+        changes["agent_sql"] = agent_sql
     audit.record(
         session,
         workspace_id=source.workspace_id,

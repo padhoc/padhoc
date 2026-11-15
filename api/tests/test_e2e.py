@@ -649,6 +649,7 @@ async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
         "list_sources",
         "describe_source",
         "get_dataset",
+        "analyze",
         "preview_query",
         "create_snapshot",
         "get_snapshot",
@@ -659,6 +660,7 @@ async def test_mcp_over_http(world: World, setup: dict[str, Any]) -> None:
         "request_delivery_grant",
         "confirm_delivery",
         "propose_destination",
+        "propose_segment",
         "save_list",
         "list_lists",
         "get_list",
@@ -836,6 +838,7 @@ async def carry(
                 "key_column": "email",
                 "key_type": "email",
                 "default_ttl_days": 3,
+                "agent_sql": True,
             },
         )
     )

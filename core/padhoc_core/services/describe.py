@@ -1,0 +1,87 @@
+"""What an agent learns about a source: datasets, column roles, segments and examples. Never
+rows. One function for the REST API and the MCP server."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from padhoc_core.catalog.schema import Catalog
+from padhoc_core.db.models import Source
+from padhoc_core.errors import NotFound
+from padhoc_core.services import sources as sources_service
+from padhoc_core.services.common import Principal
+
+HOW_TO_ASK = (
+    "Describe what you want with a definition; Padhoc writes the SQL. Ask questions with "
+    "analyze: measures (people, <dataset>:count, <column>:sum, <column>:avg) by up to three "
+    "dimensions (a column, <column>:month and other grains, segment:<slug>), with 'where' "
+    "conditions. Every number describes at least k people and is slightly perturbed. Build a "
+    "list with a definition of the same 'where' plus 'columns' (the key is added), and "
+    "preview_query before create_snapshot. Column roles say what each column may do: filter, "
+    "group_by, measures. A condition is {field, <operator>}, {segment}, {has|has_no, where, "
+    "within}, {any: [...]} or {not: {...}}; operators are eq, ne, in, not_in, gt, gte, lt, lte, "
+    "between, is_null and within (30d, 12w, 6m, 1y up to :asof). When a definition cannot "
+    "express what you need, propose_segment."
+)
+HOW_TO_SQL = (
+    " This source also takes SQL in 'query': one SELECT over the datasets (no schema prefix), "
+    "the key column in the output, only exportable columns selected, {{segment:slug}} for "
+    "segments and :asof for the current time."
+)
+
+
+async def describe_source(
+    session: AsyncSession, workspace_id: uuid.UUID, principal: Principal, source: Source
+) -> dict[str, Any]:
+    template = await sources_service.get_template(session, workspace_id, source.template_id)
+    version = await sources_service.published_catalog(session, template.id)
+    purposes = principal.token.scopes.get("purposes") if principal.token else None
+    catalog = (
+        Catalog.model_validate(version.catalog).describe(
+            purposes=purposes or None,
+            key_column=source.key_column,
+            sql_examples=source.agent_sql or not principal.is_token,
+        )
+        if version
+        else None
+    )
+    takes_sql = source.agent_sql or not principal.is_token
+    return {
+        "source": {
+            "id": str(source.id),
+            "slug": source.slug,
+            "name": source.name,
+            "type": source.type,
+            "query_language": "definition+sql" if takes_sql else "definition",
+            "agent_sql": source.agent_sql,
+        },
+        "key": {
+            "column": source.key_column,
+            "type": source.key_type,
+            "default_country": source.default_country,
+        },
+        "limits": {"max_rows": source.max_rows, "default_ttl_days": source.default_ttl_days},
+        "catalog_version": version.version if version else None,
+        "catalog": catalog,
+        "how_to_query": HOW_TO_ASK + (HOW_TO_SQL if takes_sql else ""),
+    }
+
+
+async def describe_dataset(
+    session: AsyncSession, workspace_id: uuid.UUID, source: Source, dataset: str
+) -> dict[str, Any]:
+    template = await sources_service.get_template(session, workspace_id, source.template_id)
+    version = await sources_service.published_catalog(session, template.id)
+    if version is None:
+        raise NotFound("the source has no published catalog", code="no_catalog")
+    described = Catalog.model_validate(version.catalog).describe_dataset(
+        dataset, key_column=source.key_column
+    )
+    if described is None:
+        raise NotFound(f"dataset {dataset!r} is not in the catalog", code="unknown_dataset")
+    if not source.agent_sql:
+        described["example_queries"] = []
+    return {"source_id": str(source.id), "catalog_version": version.version, **described}

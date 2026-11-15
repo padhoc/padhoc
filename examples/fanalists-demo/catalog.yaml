@@ -22,7 +22,7 @@ datasets:
       - { name: consent_at, type: timestamp, description: When marketing consent was given }
       - { name: created_at, type: timestamp, description: Account creation }
       - { name: last_event_at, type: timestamp, description: "Most recent attended event, null when never attended" }
-      - { name: events_attended, type: integer, description: Number of attended events }
+      - { name: events_attended, type: integer, description: Number of attended events, buckets: [1, 5, 10, 25] }
       - { name: internal_score, type: number, description: "Internal propensity score. Filter on it, never export it.", exportable: false }
     relations:
       - { to: fan_orders, join_on: fan_id, description: Orders placed by the fan }
@@ -31,10 +31,11 @@ datasets:
     description: Orders of consenting fans. Join to marketing_contacts on fan_id.
     grain: one row per order
     purposes: [marketing, analysis]
+    time_column: ordered_at
     columns:
       - { name: order_id, type: integer, nullable: false }
       - { name: fan_id, type: integer, nullable: false }
-      - { name: amount, type: number, description: Order amount in EUR }
+      - { name: amount, type: number, description: Order amount in EUR, cap: 2000 }
       - { name: category, type: text, allowed_values: [ticket, merchandise, food, membership] }
       - { name: ordered_at, type: timestamp }
 
@@ -98,3 +99,36 @@ example_queries:
     description: All gold-tier fans, regardless of marketing consent
     query: |
       SELECT email, first_name FROM service_contacts WHERE {{segment:gold_tier}}
+
+# Structured definitions (ADR 0013): Padhoc writes the SQL. Questions return protected totals;
+# lists use the same 'where' block.
+example_definitions:
+  - name: Order revenue per month and category
+    purpose: analysis
+    kind: question
+    description: Who orders what, month by month, among active fans
+    definition:
+      measures: [people, "fan_orders:count", "fan_orders.amount:sum"]
+      by: ["fan_orders.ordered_at:month", fan_orders.category]
+      where:
+        - { segment: active_fan }
+        - { field: fan_orders.ordered_at, within: 1y }
+  - name: Tiers by attendance
+    purpose: analysis
+    kind: question
+    description: How attendance differs between loyalty tiers
+    definition:
+      measures: [people, "events_attended:avg"]
+      by: [tier, events_attended]
+  - name: Ticket buyers without merchandise
+    purpose: marketing
+    kind: list
+    description: Active fans in NL or BE who bought a ticket recently but no merchandise in a year
+    definition:
+      where:
+        - { segment: active_fan }
+        - { field: country, in: [NL, BE] }
+        - { has: fan_orders, where: [{ field: category, eq: ticket }], within: 180d }
+        - { has_no: fan_orders, where: [{ field: category, eq: merchandise }], within: 1y }
+      columns: [first_name, tier, { name: tickets_spent, sum: fan_orders.amount, where: [{ field: category, eq: ticket }], within: 180d }]
+      holdout: 0.1

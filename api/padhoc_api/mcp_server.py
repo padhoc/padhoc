@@ -1,5 +1,6 @@
-"""The MCP server: thirteen tools, deliberately few. No tool returns rows or URLs; nothing can
-approve. Redeeming a delivery grant is REST-only, for the SDK in the agent's sandbox (ADR 0009).
+"""The MCP server: deliberately few tools. No tool returns rows or URLs; nothing can approve.
+Redeeming a delivery grant is REST-only, for the SDK in the agent's sandbox (ADR 0009). Agents
+describe questions and lists as structured definitions and Padhoc writes the SQL (ADR 0013).
 
 Every tool authenticates with the agent token in the ``Authorization`` header of the HTTP
 request that carried the call, opens its own database session and calls the same service
@@ -22,16 +23,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from padhoc_core.config import Settings
 from padhoc_core.db import Database
 from padhoc_core.db.models import LivingList, Snapshot, Source
+from padhoc_core.definitions import ListDefinition, QuestionDefinition
+from padhoc_core.definitions.model import Condition
 from padhoc_core.enums import TokenKind
 from padhoc_core.errors import PadhocError, Unauthorized
 from padhoc_core.services import auth as auth_service
 from padhoc_core.services import carry as carry_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import delivery_views, outbox
+from padhoc_core.services import describe as describe_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import living_lists as lists_service
 from padhoc_core.services import proposals as proposals_service
 from padhoc_core.services import queries as queries_service
+from padhoc_core.services import questions as questions_service
+from padhoc_core.services import segment_proposals as segments_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services.common import (
@@ -45,18 +51,33 @@ from padhoc_core.storage import Storage
 
 log = logging.getLogger("padhoc.mcp")
 
-INSTRUCTIONS = """Padhoc turns a SQL question into a sealed, signed snapshot that other systems fetch by id.
-You never see rows: only counts, distributions, masked examples and warnings.
+INSTRUCTIONS = """Padhoc answers questions about your data with protected totals, and turns the list that follows into a
+sealed, signed snapshot that other systems fetch by id. You never see rows. Every number describes at least k
+people and is slightly perturbed, the same way each time; masked examples show the shape of a list.
+
+You describe what you want with structured definitions; Padhoc writes the SQL. describe_source lists datasets,
+column roles (filter, group_by, measures), segments and example definitions.
 
 Typical flow:
-1. list_sources, then describe_source / get_dataset to learn datasets, columns, segments and example queries.
-2. preview_query to validate a query and see counts and masked examples (nothing is stored). Iterate here.
-3. create_snapshot to materialize. Poll get_snapshot until status is "sealed"; read the report.
-4. list_destinations, then deliver_snapshot(snapshot_id, destination, list_name). Destinations with their own
+1. list_sources, then describe_source / get_dataset.
+2. analyze to explore: measures (people, <dataset>:count, <column>:sum, <column>:avg) by up to three dimensions
+   (a column, <column>:month or another grain, segment:<slug>), with 'where' conditions. Draw charts and write
+   conclusions from the cells in your own environment. Each answer has an id you can cite later.
+3. preview_query with a list definition: the same 'where' as your analysis, plus 'columns' (the key is added),
+   optional 'order_by', 'limit' and a 'holdout' fraction kept off the list to measure the effect. Iterate here.
+4. create_snapshot to seal it. Poll get_snapshot until status is "sealed"; read the report.
+5. list_destinations, then deliver_snapshot(snapshot_id, destination, list_name, rationale, questions): say why in a
+   sentence or two and cite the question ids behind it; the approver reads both. Destinations with their own
    format render the snapshot first (status "rendering"); then a human approves exactly that file in Padhoc,
    or a rule an admin set does. Rules are listed with each destination: a refresh of a list a person approved
    may pass by rule while it stays close to that list (max_change); a new list name always meets a person.
-5. get_delivery to follow the status (rendering, pending_approval, approved, delivering, delivered, rejected, failed).
+6. get_delivery to follow the status (rendering, pending_approval, approved, delivering, delivered, rejected, failed).
+
+A condition is {"field": "country", "in": ["NL", "BE"]} (operators: eq, ne, in, not_in, gt, gte, lt, lte, between,
+is_null, within with 30d/12w/6m/1y up to :asof), {"segment": "slug"}, {"has": "orders", "where": [...],
+"within": "180d"} or {"has_no": ...} for people with or without related rows, {"any": [...]} and {"not": {...}}.
+If a definition cannot express what you need, propose_segment with a SQL condition; it does nothing until an admin
+publishes it in the catalog. Some sources also accept SQL in 'query' (describe_source says so).
 
 Destinations with transport "agent" are yours to deliver: once approved, call request_delivery_grant, redeem the
 grant with the Padhoc SDK inside your sandbox (never paste file contents or URLs into this conversation), upload
@@ -66,10 +87,9 @@ If a destination you need does not exist, propose_destination; it does nothing u
 To keep a list current, save_list once and call refresh_list on your own schedule: each refresh is a sealed child
 snapshot, delivered to the list's destination once sealed. get_list shows the series and how each file was approved.
 
-Rules the server enforces: one SELECT, only catalog datasets released for the purpose, the key column in the
-output, only exportable columns, no non-deterministic functions (use :asof), {{segment:slug}} macros, and no
-comparing the key column or PII columns with values you chose (IS NULL and joins between datasets are fine).
-Pass snapshot ids to other systems; rows never enter this conversation."""
+The server enforces the catalog's column roles: identifiers only join, PII and the key column are only tested with
+is_null, only exportable columns leave in a list. Pass snapshot ids to other systems; rows never enter this
+conversation."""
 
 
 @dataclass(slots=True)
@@ -180,73 +200,74 @@ class PadhocMCP:
                                 "key_type": source.key_type,
                                 "max_rows": source.max_rows,
                                 "default_ttl_days": source.default_ttl_days,
+                                "agent_sql": source.agent_sql,
                             }
                         )
                 return {"sources": items}
 
         @tool(
             "describe_source",
-            "Describe a source: datasets, columns (with exportable/pii flags), segments, glossary and example queries. Never returns rows.",
+            "Describe a source: datasets, columns with their roles (filter, group_by, measures), relations, segments, glossary and example definitions. Never returns rows.",
         )
         async def describe_source(ctx: Context[Any, Any], source: str) -> dict[str, Any]:
             async with tool_context(ctx) as t:
                 t.principal.require_agent()
                 src = await _source(t, source)
-                template = await sources_service.get_template(
-                    t.session, t.workspace.id, src.template_id
+                return await describe_service.describe_source(
+                    t.session, t.workspace.id, t.principal, src
                 )
-                version = await sources_service.published_catalog(t.session, template.id)
-                from padhoc_core.catalog.schema import Catalog
-
-                purposes = t.principal.token.scopes.get("purposes") if t.principal.token else None
-                return {
-                    "source": {
-                        "id": str(src.id),
-                        "slug": src.slug,
-                        "name": src.name,
-                        "query_language": "sql",
-                    },
-                    "key": {
-                        "column": src.key_column,
-                        "type": src.key_type,
-                        "default_country": src.default_country,
-                    },
-                    "limits": {"max_rows": src.max_rows, "default_ttl_days": src.default_ttl_days},
-                    "catalog_version": version.version if version else None,
-                    "catalog": Catalog.model_validate(version.catalog).describe(
-                        purposes=purposes or None
-                    )
-                    if version
-                    else None,
-                }
 
         @tool(
             "get_dataset",
-            "Full detail of one dataset of a source: every column with type, description, allowed values, plus the segments and example queries that apply.",
+            "Full detail of one dataset of a source: every column with type, description, allowed values and roles, plus the segments that apply.",
         )
         async def get_dataset(ctx: Context[Any, Any], source: str, dataset: str) -> dict[str, Any]:
             async with tool_context(ctx) as t:
                 t.principal.require_agent()
                 src = await _source(t, source)
-                template = await sources_service.get_template(
-                    t.session, t.workspace.id, src.template_id
+                return await describe_service.describe_dataset(
+                    t.session, t.workspace.id, src, dataset
                 )
-                version = await sources_service.published_catalog(t.session, template.id)
-                if version is None:
-                    raise ToolError("no_catalog: the source has no published catalog")
-                from padhoc_core.catalog.schema import Catalog
 
-                described = Catalog.model_validate(version.catalog).describe_dataset(dataset)
-                if described is None:
-                    raise ToolError(f"unknown_dataset: {dataset!r} is not in the catalog")
-                return {"source_id": str(src.id), "catalog_version": version.version, **described}
+        @tool(
+            "analyze",
+            "Ask a question: measures (people, <dataset>:count, <column>:sum, <column>:avg) by up to three dimensions (a column, <column>:<grain> with day/week/month/quarter/year, segment:<slug>), among the people that match 'where'. Returns cells; every number describes at least k people and is slightly perturbed, and groups that are too small are withheld. Use the cells for charts and conclusions; cite the returned id when you deliver the list that follows.",
+        )
+        async def analyze(
+            ctx: Context[Any, Any],
+            source: str,
+            purpose: str,
+            measures: list[str],
+            by: list[str] | None = None,
+            where: list[Condition] | None = None,
+            dataset: str | None = None,
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                src = await _source(t, source)
+                question = await questions_service.analyze(
+                    t.session,
+                    t.workspace,
+                    t.policy,
+                    await t.keyring(),
+                    t.principal,
+                    source=src,
+                    purpose=purpose,
+                    question=QuestionDefinition(
+                        dataset=dataset, where=where or [], measures=measures, by=by or []
+                    ),
+                )
+                return questions_service.question_view(question, source=src)
 
         @tool(
             "preview_query",
-            "Validate a SQL query and run a trial: row count, distributions, masked examples and warnings. Nothing is stored. Iterate here before creating a snapshot. Errors explain exactly what to fix.",
+            "Try a list: send a definition (where, columns, order_by, limit, holdout), or SQL in 'query' where the source allows it. Returns an approximate count, distributions, masked examples, the SQL Padhoc wrote and a plain-language description. Nothing is stored. Iterate here before creating a snapshot; errors list every problem.",
         )
         async def preview_query(
-            ctx: Context[Any, Any], source: str, query: str, purpose: str
+            ctx: Context[Any, Any],
+            source: str,
+            purpose: str,
+            definition: ListDefinition | None = None,
+            query: str | None = None,
         ) -> dict[str, Any]:
             async with tool_context(ctx) as t:
                 src = await _source(t, source)
@@ -260,17 +281,19 @@ class PadhocMCP:
                     source=src,
                     purpose=purpose,
                     sql=query,
+                    definition=definition,
                 )
 
         @tool(
             "create_snapshot",
-            "Request a sealed snapshot of a query (same checks as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
+            "Seal a list (same definition or SQL as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
         )
         async def create_snapshot(
             ctx: Context[Any, Any],
             source: str,
-            query: str,
             purpose: str,
+            definition: ListDefinition | None = None,
+            query: str | None = None,
             ttl_days: int | None = None,
             parent_id: str | None = None,
             idempotency_key: str | None = None,
@@ -287,6 +310,7 @@ class PadhocMCP:
                     source=src,
                     purpose=purpose,
                     sql=query,
+                    definition=definition,
                     ttl_days=ttl_days,
                     parent_ref=parent_id,
                     idempotency_key=idempotency_key,
@@ -376,13 +400,15 @@ class PadhocMCP:
 
         @tool(
             "deliver_snapshot",
-            "Ask to deliver a sealed snapshot to an activated destination under a list name. Destinations with their own format render it first; then a human approves that exact file, unless a rule an admin set on the destination holds for it (list_destinations shows the rules). Returns the delivery with its status; poll get_delivery.",
+            "Ask to deliver a sealed snapshot to an activated destination under a list name. Give a short rationale and the ids of the analyze questions behind the list; the approver reads both. Destinations with their own format render it first; then a human approves that exact file, unless a rule an admin set on the destination holds for it (list_destinations shows the rules). Returns the delivery with its status; poll get_delivery.",
         )
         async def deliver_snapshot(
             ctx: Context[Any, Any],
             snapshot_id: str,
             destination: str,
             list_name: str,
+            rationale: str | None = None,
+            questions: list[str] | None = None,
             idempotency_key: str | None = None,
         ) -> dict[str, Any]:
             async with tool_context(ctx) as t:
@@ -406,6 +432,8 @@ class PadhocMCP:
                     idempotency_key=idempotency_key,
                     remote_check=remote_check,
                     storage=t.storage,
+                    rationale=rationale,
+                    questions=questions,
                 )
                 await t.session.flush()
                 return await delivery_views.describe_delivery(
@@ -491,18 +519,50 @@ class PadhocMCP:
                 )
                 return destinations_service.public_view(destination)
 
+        @tool(
+            "propose_segment",
+            'Propose a segment when a definition cannot express what you need (a sequence, a ratio): a SQL condition over the named datasets, e.g. "(SELECT count(*) FROM orders o WHERE o.customer_id = customers.customer_id) >= 2". It is checked against the catalog but does nothing until an admin publishes it; then use it as {"segment": slug}. Explain why in the note.',
+        )
+        async def propose_segment(
+            ctx: Context[Any, Any],
+            source: str,
+            slug: str,
+            name: str,
+            definition: str,
+            datasets: list[str],
+            description: str | None = None,
+            note: str | None = None,
+        ) -> dict[str, Any]:
+            async with tool_context(ctx) as t:
+                src = await _source(t, source)
+                proposal = await segments_service.propose_segment(
+                    t.session,
+                    t.settings,
+                    t.workspace,
+                    t.principal,
+                    source=src,
+                    slug=slug,
+                    name=name,
+                    definition=definition,
+                    datasets=datasets,
+                    description=description,
+                    note=note,
+                )
+                return segments_service.proposal_view(proposal)
+
         # -- living lists (ADR 0011) ------------------------------------------------------------
 
         @tool(
             "save_list",
-            "Save a living list: a validated query, purpose and list name, optionally with a destination. Saving moves no data. Saving again under the same name changes the definition (the version goes up). Refresh it with refresh_list whenever your schedule says so; Padhoc keeps no schedule.",
+            "Save a living list: a list definition (or SQL where the source allows it), purpose and list name, optionally with a destination. Saving moves no data. Saving again under the same name changes the definition (the version goes up). Refresh it with refresh_list whenever your schedule says so; Padhoc keeps no schedule.",
         )
         async def save_list(
             ctx: Context[Any, Any],
             source: str,
             purpose: str,
-            query: str,
             name: str,
+            definition: ListDefinition | None = None,
+            query: str | None = None,
             destination: str | None = None,
             description: str | None = None,
             ttl_days: int | None = None,
@@ -517,6 +577,7 @@ class PadhocMCP:
                     source=src,
                     purpose=purpose,
                     query=query,
+                    definition=definition,
                     name=name,
                     description=description,
                     destination_ref=destination,

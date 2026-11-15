@@ -250,8 +250,78 @@ class Source(Base):
     statement_timeout_ms: Mapped[int] = mapped_column(Integer)
     default_ttl_days: Mapped[int] = mapped_column(Integer)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # Whether agents may send SQL (ADR 0013); structured definitions always work.
+    agent_sql: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class Question(Base):
+    """A question an agent asked (ADR 0013): the structured definition and the protected answer,
+    which a delivery request can cite."""
+
+    __tablename__ = "questions"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "number"),
+        Index("ix_questions_workspace_created", "workspace_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id", ondelete="RESTRICT"))
+    catalog_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("catalog_versions.id", ondelete="SET NULL")
+    )
+    purpose: Mapped[str] = mapped_column(String(64))
+    definition: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    description: Mapped[str] = mapped_column(Text)
+    answer: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    asof: Mapped[datetime]
+    created_by_token_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="SET NULL")
+    )
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SegmentProposal(Base):
+    """A segment an agent proposed (ADR 0013). It does nothing until an admin adds it to a
+    catalog draft and publishes that draft."""
+
+    __tablename__ = "segment_proposals"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    template_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("source_templates.id", ondelete="CASCADE"), index=True
+    )
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sources.id", ondelete="SET NULL")
+    )
+    slug: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    definition: Mapped[str] = mapped_column(Text)
+    datasets: Mapped[list[Any]] = mapped_column(default=list)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="proposed")
+    proposed_by_token_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="SET NULL")
+    )
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    decided_at: Mapped[datetime | None]
+    decision_comment: Mapped[str | None] = mapped_column(Text)
+    catalog_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("catalog_versions.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 # --- destinations ---------------------------------------------------------------------------
@@ -329,6 +399,9 @@ class Snapshot(Base):
     query: Mapped[str] = mapped_column(Text)
     resolved_query: Mapped[str | None] = mapped_column(Text)
     query_sha256: Mapped[str | None] = mapped_column(String(64))
+    # A structured list (ADR 0013): ``query`` then holds the SQL Padhoc wrote from it.
+    definition: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    description: Mapped[str | None] = mapped_column(Text)
     asof: Mapped[datetime]
     executed_at: Mapped[datetime | None]
     key_column: Mapped[str] = mapped_column(String(128))
@@ -395,6 +468,8 @@ class LivingList(Base):
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id", ondelete="RESTRICT"))
     purpose: Mapped[str] = mapped_column(String(64))
     query: Mapped[str] = mapped_column(Text)
+    # Set for a structured list; a refresh compiles it again against the current catalog.
+    definition: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
     destination_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("destinations.id", ondelete="SET NULL")
@@ -438,6 +513,9 @@ class Delivery(Base):
     )
     list_name: Mapped[str] = mapped_column(String(200))
     purpose: Mapped[str] = mapped_column(String(64))
+    # Why the agent wants this list, and the questions (ids) that led to it (ADR 0013).
+    rationale: Mapped[str | None] = mapped_column(Text)
+    questions: Mapped[list[Any]] = mapped_column(default=list, server_default=text("'[]'::jsonb"))
     status: Mapped[str] = mapped_column(String(32), default="pending_approval", index=True)
     result: Mapped[dict[str, Any]] = mapped_column(default=dict)
     error: Mapped[str | None] = mapped_column(Text)

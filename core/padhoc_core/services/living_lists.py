@@ -31,6 +31,7 @@ from padhoc_core.db.models import (
     User,
     Workspace,
 )
+from padhoc_core.definitions import ListDefinition
 from padhoc_core.enums import ApprovalStatus, DestinationState, SnapshotStatus
 from padhoc_core.errors import Forbidden, InvalidState, NotFound, PadhocError, ValidationFailed
 from padhoc_core.services import approval_rules
@@ -86,18 +87,26 @@ async def save_list(
     *,
     source: Source,
     purpose: str,
-    query: str,
+    query: str | None = None,
+    definition: ListDefinition | dict[str, Any] | None = None,
     name: str,
     description: str | None,
     destination_ref: str | None,
     ttl_days: int | None,
 ) -> LivingList:
-    """Create a list, or change the definition of the list with the same name."""
+    """Create a list, or change the definition of the list with the same name. A list is SQL
+    (``query``) or a structured ``definition`` (ADR 0013)."""
     name = name.strip()
     if not name or len(name) > 120:
         raise ValidationFailed("name must be 1-120 characters")
-    await queries_service.prepare(
-        session, workspace, principal, source=source, purpose=purpose, sql=query
+    prepared = await queries_service.prepare(
+        session,
+        workspace,
+        principal,
+        source=source,
+        purpose=purpose,
+        sql=query,
+        definition=definition,
     )
     destination = (
         await _usable_destination(session, workspace, principal, source, destination_ref)
@@ -112,9 +121,10 @@ async def save_list(
         select(LivingList).where(LivingList.workspace_id == workspace.id, LivingList.slug == slug)
     )
     living = found.scalar_one_or_none()
-    definition = {
+    saved = {
         "purpose": purpose,
-        "query": query,
+        "query": prepared.query_text,
+        "definition": prepared.definition,
         "destination_id": str(destination.id) if destination else None,
     }
     if living is None:
@@ -134,13 +144,14 @@ async def save_list(
                 "a list keeps its source; save it under another name", code="list_source_fixed"
             )
         before = _definition(living)
-        if before != definition:
+        if before != saved:
             living.version += 1
         living.archived_at = None
     living.name = name
     living.description = (description or "").strip() or None
     living.purpose = purpose
-    living.query = query
+    living.query = prepared.query_text
+    living.definition = prepared.definition
     living.destination_id = destination.id if destination else None
     living.ttl_days = ttl_days
     await session.flush()
@@ -151,7 +162,7 @@ async def save_list(
         action="list.saved",
         object_type="list",
         object_id=living.id,
-        details={"name": name, "version": living.version, "before": before, "after": definition},
+        details={"name": name, "version": living.version, "before": before, "after": saved},
     )
     return living
 
@@ -160,6 +171,7 @@ def _definition(living: LivingList) -> dict[str, Any]:
     return {
         "purpose": living.purpose,
         "query": living.query,
+        "definition": living.definition,
         "destination_id": str(living.destination_id) if living.destination_id else None,
     }
 
@@ -246,7 +258,8 @@ async def refresh_list(
         principal,
         source=source,
         purpose=living.purpose,
-        sql=living.query,
+        sql=None if living.definition is not None else living.query,
+        definition=living.definition,
         ttl_days=living.ttl_days,
         parent_ref=str(parent.id) if parent else None,
         idempotency_key=idempotency_key,
@@ -354,6 +367,7 @@ def list_view(
         "description": living.description,
         "source": {"id": str(living.source_id), "slug": source.slug if source else None},
         "purpose": living.purpose,
+        "definition": living.definition,
         "query": living.query,
         "version": living.version,
         "destination": {
