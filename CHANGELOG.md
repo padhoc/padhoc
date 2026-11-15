@@ -48,6 +48,10 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 - Preview counts and distributions are perturbed like answers to questions; a sealed snapshot
   is exact for people in the console and perturbed for tokens (its `agent_view`), diff
   included. An empty preview or question looks like one with fewer than k people.
+- After approval, the counts a Padhoc-run transport reports in a delivery's `result` (rows
+  imported, contacts created) and Padhoc's count of a carried file (`rows_sent`) show tokens
+  the snapshot's perturbed count; other numbers a platform returns are withheld from tokens.
+  The counts an agent reports with `confirm_delivery` come back as it sent them.
 - A timestamp with an offset in a definition is compared as that instant, in UTC, instead of
   losing its offset.
 - Renamed the project from Sealpod to Padhoc. Packages are now `padhoc` (SDK), `padhoc-core`,
