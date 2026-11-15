@@ -434,5 +434,7 @@ async def test_analyze_over_mcp(world: World, club: dict[str, Any]) -> None:
     buckets = {c["events_attended"] for c in answer["cells"]}
     assert "1 to under 5" in buckets
     assert buckets <= {"under 1", "1 to under 5", "5 to under 10", "10 to under 25", "25 and over"}
-    assert all(c["events_attended_avg"] is None or c["events_attended_avg"] >= 0 for c in answer["cells"])
+    assert all(
+        c["events_attended_avg"] is None or c["events_attended_avg"] >= 0 for c in answer["cells"]
+    )
     assert "@" not in str(answer), "no addresses in an answer"

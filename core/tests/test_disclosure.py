@@ -119,7 +119,9 @@ def test_preview_reports_perturb_every_count() -> None:
         perturber=PERTURBER,
     )
     for n in range(40):
-        report.observe({"email": f"p{n}@example.org", "tier": "gold" if n % 4 else None}, f"p{n}@example.org")
+        report.observe(
+            {"email": f"p{n}@example.org", "tier": "gold" if n % 4 else None}, f"p{n}@example.org"
+        )
     built = report.build(
         total_rows=40,
         invalid_rows=0,
