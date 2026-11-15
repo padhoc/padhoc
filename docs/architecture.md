@@ -22,8 +22,8 @@ written at every step.
                            └──┬────────────┬──────────────┘
         read-only, REPEATABLE │            │ never overwrite
    ┌──────────────────────────▼──┐   ┌─────▼──────────────────────────────────┐
-   │  source Postgres            │   │  object storage (S3 API)               │
-   │  schema `padhoc.*` views   │   │  ws/{ws}/snapshots/{id}/manifest.json  │
+   │  source Postgres or Trino   │   │  object storage (S3 API)               │
+   │  schema `padhoc.*` views    │   │  ws/{ws}/snapshots/{id}/manifest.json  │
    └─────────────────────────────┘   │                      signature.json    │
                                      │                      membership.bin    │
                                      │                      data/part-*.parquet
@@ -31,7 +31,8 @@ written at every step.
                                            │ presigned URLs via grant, or worker push
                                      ┌─────▼──────────────────────────────────┐
                                      │  destination: Brevo · Resend · S3 ·    │
-                                     │  consumer with a service token         │
+                                     │  feed · consumer with a service token  │
+                                     │  · agent sandbox (single-use grant)    │
                                      └────────────────────────────────────────┘
 ```
 
@@ -50,10 +51,12 @@ queue) and one bucket. They can scale independently; several workers can share t
 
 ## The lifecycle of a snapshot
 
-1. **Request.** `create_snapshot(source, query, purpose, ttl_days)` validates the SQL against
-   the published catalog, counts the rows, assigns a per-workspace number, writes the row with
-   status `queued`, records the audit event and queues an export job in the transactional
-   outbox. The response is the public view: no rows, no URLs.
+1. **Request.** `create_snapshot(source, purpose, definition or query, ttl_days)` compiles a
+   structured definition to SQL in the source's dialect (or takes agent SQL where the source
+   allows it, [ADR 0013](decisions/0013-structured-questions-and-lists.md)), validates the SQL
+   against the published catalog, counts the rows, assigns a per-workspace number, writes the
+   row with status `queued`, records the audit event and queues an export job in the
+   transactional outbox. The response is the public view: no rows, no URLs, no exact count.
 2. **Export.** The worker opens a read-only `REPEATABLE READ` transaction on the source, runs
    the resolved query through a server-side cursor in chunks of 50,000 rows, normalizes and
    validates the key per row, drops duplicates (first row wins) and invalid keys, converts
@@ -66,19 +69,27 @@ queue) and one bucket. They can scale independently; several workers can share t
    and approvals never read storage.
 4. **Report.** Distributions of low-cardinality columns, e-mail domains, five masked examples,
    warnings and, for a child, the diff with its parent via the two membership indexes. Below
-   the k-anonymity threshold only counts survive.
+   the k-anonymity threshold only counts survive. Sealing builds two reports: the exact one for
+   people and an agent view whose every count is perturbed by cell key, which is all a token
+   reads ([ADR 0013](decisions/0013-structured-questions-and-lists.md)).
 5. **Delivery.** `deliver_snapshot` checks key-type compatibility and the destination's mapping
-   (for Brevo also the remote attributes), then creates a delivery plus an approval request,
-   bound to the fingerprint and the destination. Auto-approval applies only when a policy for
-   that destination and purpose exists and the row count fits.
+   (for Brevo also the remote attributes), then creates a delivery bound to the fingerprint and
+   the destination. A destination with its own format first gets a rendition: the file in that
+   format, sealed with its own fingerprint ([ADR 0009](decisions/0009-agents-carry-deliveries.md)).
+   The approval request then meets the destination's approval rules, which decide on that one
+   file ([ADR 0010](decisions/0010-approval-rules.md)), or waits for a person.
 6. **Approval.** A logged-in owner, admin or approver sees the report, query, purpose, catalog
-   version, source, destination, mapping and parent diff, and approves or rejects. The
-   decision is an audit event. Approval starts the push job (Brevo, Resend, S3) or, for a pull
-   destination, simply makes grants possible.
+   version, source, destination, mapping, the agent's rationale and cited questions, and the
+   parent diff, and approves or rejects. The decision is an audit event. Approval starts the
+   push job (Brevo, Resend, S3), puts the file in a feed in place of the one before
+   ([ADR 0011](decisions/0011-living-lists-and-feeds.md)), or, for a pull or agent destination,
+   makes grants possible.
 7. **Transfer.** Pushes download the parts, verify hashes, convert and upload. Pulls issue
    short-lived presigned URLs plus the signed manifest to a service token bound to the
    destination; the consumer verifies and only then uses the data. Both are audit events, and
-   the first transfer marks the delivery `delivered`: the data has left the system.
+   the first transfer marks the delivery `delivered`: the data has left the system. An
+   agent-carried delivery is redeemed once by the SDK in the agent's sandbox and becomes
+   `delivered` when the agent confirms what the platform answered (`confirm_delivery`).
 8. **Retention.** A scheduled job removes the data files after `expires_at`, expires pending
    approvals, and keeps manifest, signature and membership index.
 9. **Erasure.** A deletion request computes the key's HMAC and searches every index. Active,
@@ -91,12 +102,14 @@ queue) and one bucket. They can scale independently; several workers can share t
 | Policy | Enforced by |
 | --- | --- |
 | Which rows and columns exist at all | Views in the source database (read-only role) |
-| Which datasets and columns an agent may use, for which purpose | Catalog (published version) + SQL validator |
+| Which datasets and columns an agent may use, for which purpose | Catalog (published version, with column roles) + the definition compiler + SQL validator |
+| Which numbers an agent may read | Cell key perturbation and a minimum of k people per number (`disclosure.py`, [ADR 0013](decisions/0013-structured-questions-and-lists.md)) |
+| Whether agents may write SQL | Per source (`agent_sql`), off for new sources |
 | Row limits, statement timeouts, default retention | Per source |
 | TTL bounds, k-anonymity, rate limits, audit retention | Per workspace (settings) with installation defaults |
 | Where data may go | Destinations: an allowlist of targets admins activate; agents may propose one (ADR 0009) |
 | Who may approve, and when it is automatic | Roles; per-destination approval rules that decide on one file ([ADR 0010](decisions/0010-approval-rules.md)) |
-| What an agent token may touch | Token scopes: sources, purposes; with ADR 0009 also destinations, grant redemption and a row cap per delivery |
+| What an agent token may touch | Token scopes: sources, purposes, destinations, grant redemption and a row cap per delivery |
 
 ## Multi-tenancy
 

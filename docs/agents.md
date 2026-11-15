@@ -61,12 +61,19 @@ later refreshes pass by rule while they stay within that fraction of what the pe
 A refresh that moved too far, or a new list name, goes to a person again
 ([ADR 0010](decisions/0010-approval-rules.md), [ADR 0011](decisions/0011-living-lists-and-feeds.md)).
 
-[ADR 0009](decisions/0009-agents-carry-deliveries.md) (accepted, not built yet) lets agents
-carry deliveries themselves: after a human approves a rendition, `get_delivery` returns a
-single-use grant that the Padhoc SDK redeems in the agent's sandbox, the agent's code calls the
-platform's API, and `confirm_delivery` records the platform's answer. Agents will also be able
-to propose a destination, which does nothing until an admin activates it. Approving stays with
-humans.
+### Carrying a delivery yourself
+
+Destinations with transport `agent` are carried by the agent
+([ADR 0009](decisions/0009-agents-carry-deliveries.md)). `deliver_snapshot` renders the file in
+the platform's format; once a person, or a rule a person set, approves that rendition,
+`request_delivery_grant` returns a single-use grant. Redeem it with the Padhoc SDK
+(`padhoc redeem` or `redeem_delivery_grant`) in your sandbox, never in the conversation; your
+code calls the platform's API, then `confirm_delivery` records what the platform answered. Only
+tokens allowed to carry deliveries may request a grant. The `padhoc-deliver` skills in
+`skills/` walk through it, with notes for Meta, Klaviyo and ActiveCampaign. When the platform
+account you need is not a destination yet,
+`propose_destination` proposes it; it does nothing until an admin activates it. Approving stays
+with people and the rules they set.
 
 ## Asking questions and building lists
 
@@ -130,13 +137,24 @@ An admin can let a source accept agent SQL for lists (`agent_sql`). The rules:
   "examples": [{"email": "f***@example.org", "first_name": "L***", "country": "NL"}],
   "warnings": ["129 of 12500 rows (1.0%) have an invalid key and were dropped"],
   "diff": {"parent_id": "…", "added": 0, "removed": 6547, "unchanged": 5749},
-  "suppressed": false
+  "suppressed": false,
+  "perturbed": true
 }
 ```
 
-`suppressed: true` means the result was below the workspace's k-anonymity threshold: you get
-the count and nothing else, and a preview gives `estimated_rows_fewer_than` instead of the
-count. The key column (for e-mail and phone keys) and PII columns cannot be compared with a
-value you chose (`sensitive_filter`): filter on other columns or on catalog segments; `IS NULL`
-and joins between datasets work. Pass `parent_id` when refining an earlier snapshot so the approver
-sees "12,431 added, 3 removed" instead of a bare number.
+Every number a token reads is protected
+([ADR 0013](decisions/0013-structured-questions-and-lists.md)): counts in previews, snapshot
+reports and diffs move by a little noise, the same way every time the same people are counted,
+and distributions show only values that at least k people share. A rendition's rows and the
+counts a Padhoc-run transport reports in a delivery's `result` (rows imported, contacts
+created) show the snapshot's protected count; other numbers a platform returns are withheld.
+People in the console see the exact numbers. The only exact counts you get back are the ones
+you reported yourself with `confirm_delivery`.
+
+`suppressed: true` means the result was below the workspace's k-anonymity threshold: a
+snapshot's report then gives `rows.fewer_than` instead of the count and nothing else, and a
+preview gives `estimated_rows_fewer_than`. The key column (for e-mail and phone keys) and PII
+columns cannot be compared with a value you chose (`sensitive_filter`): filter on other columns
+or on catalog segments; `IS NULL` and joins between datasets work. Pass `parent_id` when
+refining an earlier snapshot so the approver sees "12,431 added, 3 removed" instead of a bare
+number.

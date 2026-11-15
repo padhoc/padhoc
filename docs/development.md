@@ -35,11 +35,14 @@ api/padhoc_api/        FastAPI app, routers, MCP server, CLI, demo seed
   routers/auth.py       setup, login, sessions, magic links, /me
   routers/workspaces.py members, tokens, purposes, settings, audit, inbox, preferences
   routers/sources.py    templates, catalog versions, sources, describe, datasets
-  routers/agent.py      preview, snapshots, destinations, deliveries (the agent surface)
+  routers/agent.py      preview, snapshots, destinations, deliveries, carry grants (the agent surface)
+  routers/analysis.py   questions and proposed segments (ADR 0013)
+  routers/lists.py      living lists (ADR 0011)
+  routers/feeds.py      the address a platform pulls an approved list from
   routers/approvals.py  humans only
   routers/admin.py      destinations, channels, deletion requests
   routers/grants.py     grants (service tokens), Brevo callback
-  mcp_server.py         the ten tools; same services, same shapes
+  mcp_server.py         the nineteen tools; same services, same shapes
 core/padhoc_core/
   config.py             PADHOC_* settings
   db/models.py          SQLAlchemy models; db/migrations/ Alembic
@@ -47,8 +50,10 @@ core/padhoc_core/
   storage.py            S3 (never overwrite) and in-memory storage
   catalog/              schema (pydantic) and introspection
   sqlcheck.py           the SQL validator (sqlglot)
-  adapters/postgres.py  read-only connection, count, sample, streaming export
-  rows.py, report.py    key processing, reports, masking, k-anonymity
+  definitions/          structured questions and lists compiled to PostgreSQL or Trino SQL
+  disclosure.py         k people per number and cell key perturbation (ADR 0013)
+  adapters/             PostgreSQL and Trino: read-only connection, count, sample, streaming export
+  rows.py, report.py    key processing, reports (exact and agent view), masking, k-anonymity
   sealing.py            rows → Parquet + membership index + signed manifest
   services/             all behaviour; routers and tasks call these
   destinations/         Brevo, Resend, S3 push, CSV conversion
@@ -75,13 +80,16 @@ examples/oap            Open Audience Protocol tables, policy views (PostgreSQL 
 - **Errors** are `PadhocError` subclasses with a stable `code`; the API maps them to
   `{"error": {"code", "message", "details"}}`, the MCP server to a tool error with the same
   text and the validator's hints.
-- **No rows to agents.** Reports and views are built by `public_view`/`summary_view` functions
-  in the services; add fields there, consciously.
+- **No rows to agents, and no exact numbers.** Reports and views are built by
+  `public_view`/`summary_view` functions in the services; add fields there, consciously. Views
+  that tokens read take `for_agent`: a token gets the perturbed agent view, a person the exact
+  numbers (ADR 0013).
 - **Types and lint:** ruff (strict-ish rule set), mypy `strict`, Biome for TypeScript.
 - **Tests:** `sdk/python/tests` and `core/tests` need nothing; `api/tests` need Postgres
-  (`PADHOC_TEST_DATABASE_URL`, two scratch databases are created and dropped) and run the job
+  (`PADHOC_TEST_DATABASE_URL`, scratch databases are created and dropped) and run the job
   queue in memory with in-memory storage. `core/tests/test_storage.py::test_s3_*` runs when
-  `PADHOC_TEST_S3_ENDPOINT` is set.
+  `PADHOC_TEST_S3_ENDPOINT` is set. The Trino tests run when `PADHOC_TEST_TRINO=localhost:18080`
+  points at `docker compose -f deploy/docker-compose.trino.yml up -d`.
 - **Agent interface snapshot:** `api/tests/snapshots/mcp_tools.json`. Regenerate on purpose
   with `UPDATE_SNAPSHOTS=1`.
 - **Spec fixtures:** `make fixtures` regenerates `spec/fixtures/v1`; CI fails if they drift.
