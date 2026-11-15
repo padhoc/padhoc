@@ -48,6 +48,8 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 - Preview counts and distributions are perturbed like answers to questions; a sealed snapshot
   is exact for people in the console and perturbed for tokens (its `agent_view`), diff
   included. An empty preview or question looks like one with fewer than k people.
+- A timestamp with an offset in a definition is compared as that instant, in UTC, instead of
+  losing its offset.
 - Renamed the project from Sealpod to Padhoc. Packages are now `padhoc` (SDK), `padhoc-core`,
   `padhoc-api` and `padhoc-worker`, the commands `padhoc-server` and `padhoc-worker`, the npm
   package `@padhoc/sdk`, and every environment variable starts with `PADHOC_`. Manifests carry

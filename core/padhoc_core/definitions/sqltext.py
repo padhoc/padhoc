@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 # Each person's record key is a 32-bit number from a salted hash of their key; a cell's key is
 # the sum of its people's record keys modulo this.
@@ -37,7 +37,15 @@ class Dialect:
         return f"CAST({self.string(value.isoformat())} AS DATE)"
 
     def timestamp(self, value: datetime) -> str:
-        return f"CAST({self.string(value.strftime('%Y-%m-%d %H:%M:%S'))} AS TIMESTAMP)"
+        """A value without an offset is a wall-clock time, compared as the column stores it.
+        One with an offset is an instant: it keeps its zone (in UTC, the form both dialects
+        cast), as ``:asof`` does, instead of losing the offset."""
+        if value.tzinfo is None:
+            return f"CAST({self.string(value.strftime('%Y-%m-%d %H:%M:%S'))} AS TIMESTAMP)"
+        text = value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        if self.trino:
+            return f"CAST({self.string(text + ' UTC')} AS TIMESTAMP WITH TIME ZONE)"
+        return f"CAST({self.string(text + '+00:00')} AS TIMESTAMPTZ)"
 
     def text(self, expression: str) -> str:
         return f"CAST({expression} AS {'VARCHAR' if self.trino else 'TEXT'})"
