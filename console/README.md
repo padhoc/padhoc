@@ -39,7 +39,8 @@ src/
   components/ui/  shadcn-style primitives (button, dialog, select, tabs, toast, ...)
   components/layout/  AppShell (sidebar on the canvas, page in an inset panel; slim top bar on mobile),
                   Sidebar (app and settings menus that slide past each other), nav.ts (menu items),
-                  WorkspaceSwitcher, UserMenu (theme: light, dark or system)
+                  WorkspaceSwitcher (switch, or create one with CreateWorkspaceDialog),
+                  UserMenu (theme: light, dark or system)
   features/       one folder per screen: auth, inbox, approvals, snapshots, deliveries, sources,
                   templates, destinations, purposes, tokens, members, notifications, deletion,
                   audit, settings

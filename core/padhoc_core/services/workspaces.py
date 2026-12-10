@@ -39,10 +39,15 @@ async def create_workspace(
     owner: User | None,
     actor: Actor,
 ) -> Workspace:
-    slug = validate_slug(slug) if slug else slugify(name)
-    existing = await session.execute(select(Workspace).where(Workspace.slug == slug))
-    if existing.scalar_one_or_none() is not None:
-        raise Conflict(f"workspace slug {slug!r} is already taken")
+    if not name.strip():
+        raise ValidationFailed("a workspace needs a name")
+    if slug:
+        slug = validate_slug(slug)
+        existing = await session.execute(select(Workspace).where(Workspace.slug == slug))
+        if existing.scalar_one_or_none() is not None:
+            raise Conflict(f"workspace slug {slug!r} is already taken")
+    else:
+        slug = await _free_slug(session, name)
     workspace = Workspace(name=name.strip(), slug=slug)
     session.add(workspace)
     await session.flush()
@@ -77,6 +82,31 @@ async def create_workspace(
         details={"slug": slug},
     )
     return workspace
+
+
+_SLUG_LENGTH = 64  # what `slugify` cuts to and the column holds
+
+
+async def _free_slug(session: AsyncSession, name: str) -> str:
+    """A slug for a workspace that was only given a name: the name's slug, numbered when another
+    workspace has it. Two workspaces may share a name, and whoever creates the second one cannot
+    see the first, so a taken slug is not theirs to resolve."""
+    try:
+        base = slugify(name)
+    except ValidationFailed:
+        base = "workspace"  # a name without a letter or digit the slug alphabet has
+    # A long slug is cut to make room for its number, so look for what the numbered ones share.
+    shared = base[: _SLUG_LENGTH - 8]
+    result = await session.execute(
+        select(Workspace.slug).where(Workspace.slug.startswith(shared, autoescape=True))
+    )
+    taken = set(result.scalars())
+    slug, number = base, 1
+    while slug in taken:
+        number += 1
+        suffix = f"-{number}"
+        slug = base[: _SLUG_LENGTH - len(suffix)].rstrip("-") + suffix
+    return slug
 
 
 async def update_workspace(

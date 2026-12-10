@@ -7,6 +7,10 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- Create a workspace from the console: "New workspace" in the workspace switcher asks for a
+  name and opens the new workspace, with you as its owner. A workspace created without a slug
+  gets a free one (`marketing`, `marketing-2`, …) instead of an error when the name is taken;
+  a slug you ask for is still refused when another workspace has it.
 - Questions count everyone, not only people with a key (ADR 0015). A dataset in the catalog
   may name a `person_column`, such as a customer id; `analyze` then counts people by it, so
   people without an e-mail address are in the totals, and a view without contact details can

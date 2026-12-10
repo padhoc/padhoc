@@ -9,6 +9,7 @@ import type {
   Inbox,
   KeyType,
   ListResponse,
+  Me,
   Member,
   NotificationPreferences,
   Policy,
@@ -17,6 +18,7 @@ import type {
   Role,
   TokenKind,
   Workspace,
+  WorkspaceSummary,
   WorkspaceUser,
 } from "@/lib/types";
 /**
@@ -51,6 +53,23 @@ export function usePublicKey(ws: string) {
   return useQuery({
     queryKey: keys.publicKey(ws),
     queryFn: () => api.get<PublicKey>(wsPath(ws, "/public-key")),
+  });
+}
+
+/** Creates a workspace owned by the caller. Puts it in the cached `me` before anyone navigates
+ * to it: the shell sends you back to your first workspace when it does not know the id. */
+export function useCreateWorkspace() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string }) => api.post<WorkspaceSummary>("/workspaces", body),
+    onSuccess: (created) => {
+      qc.setQueryData<Me | null>(["auth", "me"], (me) =>
+        me && !me.workspaces.some((w) => w.id === created.id)
+          ? { ...me, workspaces: [...me.workspaces, created] }
+          : me,
+      );
+      qc.invalidateQueries({ queryKey: ["auth", "me"] });
+    },
   });
 }
 
