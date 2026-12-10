@@ -32,7 +32,7 @@ ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <BrowserRouter>
           <TooltipProvider delayDuration={250} skipDelayDuration={150}>
             <ToastProvider>
               <AuthProvider>

@@ -46,6 +46,8 @@ jobs:
     name: npm dependency audit
     runs-on: ubuntu-latest
     strategy:
+      # Each directory reports for itself: a finding in one must not cancel the other's audit.
+      fail-fast: false
       matrix:
         dir: [console, sdk/typescript]
     steps:

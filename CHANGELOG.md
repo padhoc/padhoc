@@ -62,6 +62,9 @@ The snapshot spec has its own version (see `spec/versioning.md`).
   daily digest of rule approvals.
 
 ### Security
+- The console uses React Router 7. Version 6 has no release without the slow route matching
+  on crafted paths (GHSA-x8j4-g9rr-8j87) and three smaller advisories, and the dependency
+  audit failed on it.
 - A list holds only people with a key. Rows without one are left out of a list's SQL instead
   of being read and dropped, so no preview or report counts people who have no record key to
   perturb the count with (ADR 0015).
