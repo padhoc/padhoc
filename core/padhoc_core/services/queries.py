@@ -3,6 +3,9 @@
 A list arrives as a structured definition (ADR 0013), which Padhoc compiles to SQL, or as SQL
 an agent wrote, which only sources with ``agent_sql`` accept from tokens. Either way the
 validator checks the SQL and the read-only role runs it. Previews perturb every count.
+
+Either way a list holds only people with a key (ADR 0015): a count is perturbed by the record
+keys of the people behind it, and someone without a key has none here.
 """
 
 from __future__ import annotations
@@ -124,8 +127,10 @@ async def prepare(
     asof = asof or datetime.now(UTC)
     if sql is not None:
         require_agent_sql(source, principal)
+        validated = _validate(context, source, purpose, sql, asof)
+        validated.resolved = only_keyed(validated.resolved, source.key_column)
         return PreparedQuery(
-            validated=_validate(context, source, purpose, sql, asof),
+            validated=validated,
             catalog=context.catalog,
             catalog_version=context.catalog_version,
             template=context.template,
@@ -173,6 +178,12 @@ def _validate(
         asof=asof,
         dialect=context.dialect,
     )
+
+
+def only_keyed(resolved: str, key_column: str) -> str:
+    """Agent SQL without the rows that have no key. A definition's SQL leaves them out itself
+    (``compile_list``); here it happens after validation, as the holdout does."""
+    return f"SELECT * FROM ({resolved}) AS padhoc_keyed WHERE padhoc_keyed.{key_column} IS NOT NULL"
 
 
 async def enforce_rate_limit(

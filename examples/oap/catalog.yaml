@@ -17,6 +17,7 @@ datasets:
       e-mail channel. Activity is summarised from OAP signals and orders. Use it for e-mail
       campaigns and for analysis of the consenting audience.
     grain: one row per profile (email)
+    person_column: profile_id
     purposes: [marketing, analysis]
     columns:
       - {name: profile_id, description: OAP profile id (pseudonymous), nullable: false}
@@ -44,6 +45,7 @@ datasets:
       ads channel. An e-mail opt-in does not cover advertising platforms; use this dataset for
       Meta, Google or TikTok audiences.
     grain: one row per profile (email)
+    person_column: profile_id
     purposes: [advertising]
     columns:
       - {name: profile_id, nullable: false}
@@ -59,6 +61,7 @@ datasets:
   - name: fan_service_contacts
     description: Everyone with a verified e-mail address, regardless of marketing consent. Only for service messages and legal notices.
     grain: one row per profile (email)
+    person_column: profile_id
     purposes: [service, legal_notice]
     columns:
       - {name: profile_id, nullable: false}

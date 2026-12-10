@@ -84,6 +84,12 @@ export function QuestionCard({ question }: { question: Question }) {
         {question.protection.count_noise.replace("±", "")}.{" "}
         {hasTotals ? `Sums and averages ${question.protection.totals}. ` : ""}Smaller groups are not shown
         {question.withheld_values ? "; – marks a withheld value" : ""}.
+        {question.counted_by ? (
+          <>
+            {" "}
+            People are counted by <span className="font-mono">{question.counted_by}</span>.
+          </>
+        ) : null}
       </div>
     </div>
   );

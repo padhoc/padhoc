@@ -202,6 +202,14 @@ export interface CatalogDataset {
   name: string;
   description?: string;
   grain?: string;
+  /** The column every person has; questions count people by it (ADR 0015). */
+  person_column?: string | null;
+  /** In a dataset with many rows per person: tells rows apart; a row that names no person counts as one. */
+  row_column?: string | null;
+  /** Only in describe_source output: the person column, or the source's key when the dataset holds it. */
+  counts_people_by?: string | null;
+  /** Only in describe_source output: the row column. */
+  counts_rows_by?: string | null;
   purposes?: string[];
   columns: CatalogColumn[];
   relations?: CatalogRelation[];
@@ -534,6 +542,8 @@ export interface Question {
   withheld_values: number;
   truncated: boolean;
   warnings: string[];
+  /** `dataset.column` that told people apart; absent on answers stored before ADR 0015. */
+  counted_by?: string;
   protection: { min_people: number; count_noise: string; totals: string };
   created_at: string;
 }

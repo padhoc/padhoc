@@ -15,6 +15,11 @@ and `legal_notice` purposes; `internal_score` is in the view (so it can be filte
 marked non-exportable in the catalog. A few generated rows have invalid e-mail addresses or
 differ only in case and whitespace, so previews and snapshots show invalid and duplicate counts.
 
+The contact datasets name `fan_id` as their `person_column`: questions count fans by it, not by
+e-mail address. Here every fan has an address, so the totals are the same either way. In a
+view where some people have none, the person column is what keeps them in the numbers; a list
+still holds only people with a key.
+
 Use it as a template for a real source: create a schema of views in your database, grant a
 read-only role `USAGE` on the schema and `SELECT` on the views, write the catalog, and point a
 source at it.

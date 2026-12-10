@@ -56,6 +56,13 @@ def test_describe_never_leaks_definitions_by_purpose() -> None:
         {"datasets": [{"name": "a", "relations": [{"to": "b", "join_on": "id"}]}]},
         {"segments": [{"slug": "s", "definition": "1=1", "datasets": ["ghost"]}]},
         {"datasets": [{"name": "a", "columns": [{"name": "x", "unknown": 1}]}]},
+        {"datasets": [{"name": "a", "person_column": "ghost", "columns": [{"name": "x"}]}]},
+        {"datasets": [{"name": "a", "row_column": "ghost", "columns": [{"name": "x"}]}]},
+        {
+            "datasets": [
+                {"name": "a", "person_column": "x", "row_column": "x", "columns": [{"name": "x"}]}
+            ]
+        },
     ],
 )
 def test_invalid_catalogs(payload: dict) -> None:

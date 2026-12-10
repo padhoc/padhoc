@@ -105,6 +105,18 @@ create_snapshot({"source": "demo-store", "purpose": "marketing", "definition": {
 - Column roles in `describe_source` say what each column may do. Identifiers (`*_id`) only
   join; PII and the key column only take `is_null`; non-exportable columns filter but never
   leave.
+- Who counts as one person: each dataset says `counts_people_by`, and each answer `counted_by`.
+  It is the person column the catalog names for the dataset (a customer id, say), or else the
+  source's key. With a person column a question counts everyone, also people without a key;
+  counted by the key, people without one are in no number, and the answer warns about it
+  unless the catalog says every row has one. A list always holds only people with a valid key,
+  so it can be smaller than the question that led to it; a condition
+  `{"field": "<key>", "is_null": false}` asks how many that is
+  ([ADR 0015](decisions/0015-questions-count-by-person-column.md)).
+- Datasets with many rows per person (orders, order lines) say `counts_rows_by`. Ask about one
+  directly, without a related dataset: `<dataset>:count` counts its rows, sums add up each
+  person's rows, and a row that names no person counts as one person, so `people` there is
+  named people plus unnamed rows and the answer says `counted_by: <person>, else <row>`.
 - Answers: cells with fewer than k people are withheld; counts move by up to ±2 and totals by up
   to the largest single contribution, the same way every time the same people are counted.
   Draw charts and write conclusions from the cells in your own environment.

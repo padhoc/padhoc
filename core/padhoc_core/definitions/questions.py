@@ -8,6 +8,14 @@ people stand behind it:
 3. ``per_person``: one row per person and cell, with that person's contribution.
 4. the cells: people, the cell key (sum of the people's record keys), totals, and the largest
    contributions, which the dominance rule and the noise need (``padhoc_core.disclosure``).
+
+Who is one person is the root dataset's person column when the catalog names one, and the
+source's key otherwise (ADR 0015). A question only counts, so it does not need the key a file
+leaves with: with a person column, people without a key are counted too. A dataset may hold
+many rows per person (order lines): what a person adds to a cell is the sum of their rows.
+When the catalog names a row column, a row that names no person counts as one person of its
+own; without one such rows are left out, because nothing protects a number about people who
+cannot be told apart.
 """
 
 from __future__ import annotations
@@ -15,8 +23,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from itertools import pairwise
 
-from padhoc_core.catalog.schema import NUMERIC_TYPES, TEMPORAL_TYPES, Catalog, Column, Dataset
+from padhoc_core.catalog.roles import NUMERIC_TYPES, TEMPORAL_TYPES
+from padhoc_core.catalog.schema import Catalog, Column, Dataset
 from padhoc_core.definitions.conditions import Compiler, Related, Scope
+from padhoc_core.definitions.counting import counted_in
 from padhoc_core.definitions.model import GRAINS, FieldCondition, QuestionDefinition
 from padhoc_core.definitions.sqltext import CELL_KEY_MODULUS, Dialect
 
@@ -49,6 +59,8 @@ class CompiledQuestion:
     dimensions: list[Dimension]
     measures: list[MeasureSpec]
     values: list[str] = field(default_factory=list)  # value columns, by index
+    # The root's columns that tell the counted apart: the person, then the row that stands in.
+    counted_by: list[str] = field(default_factory=list)
 
 
 def output_name(ref: str) -> str:
@@ -67,10 +79,11 @@ def compile_question(
     """Raises ``QueryRejected`` listing every problem. ``salt`` makes the record keys; the SQL
     holds it, so it is run but never shown to the agent."""
     compiler = Compiler(catalog, purpose, key_column, dialect)
-    root = compiler.root(question.dataset)
+    root = compiler.root(question.dataset, question=True)
     if root is None:
         compiler.raise_problems()
         raise AssertionError("unreachable")
+    counted = counted_in(root, key_column, dialect)
 
     related_names = {ref.split(".", 1)[0] for ref in question.by if _on_related(ref)}
     related_names |= {
@@ -83,6 +96,15 @@ def compile_question(
             "too_many_datasets",
             f"a question can use one related dataset, got {', '.join(sorted(related_names))}",
             "ask one question per related dataset",
+        )
+        compiler.raise_problems()
+    elif related_names and root.row_column:
+        # Joining would repeat each of a person's rows for every related row.
+        compiler.fail(
+            "many_rows_per_person",
+            f"{root.name} has many rows per person, so a question about it cannot use "
+            f"{related_names.pop()}",
+            f"ask about {root.name} alone, or start from the dataset with one row per person",
         )
         compiler.raise_problems()
     elif related_names:
@@ -101,11 +123,15 @@ def compile_question(
         else:
             root_where.append(item)
     root_scope = Scope(root, root.name)
-    people_where = compiler.conditions(root_where, root_scope, root=root)
+    people_where = [counted.present]
+    people_where += compiler.conditions(root_where, root_scope, root=root)
     rows_where = compiler.conditions(row_where, Scope(related.dataset, "r")) if related else []
 
-    people = [f"{root.name}.{key_column} AS __key"]
-    base = ["p.__key"]
+    people = [
+        f"{counted.key} AS __key",
+        f"{dialect.record_key(counted.record, salt)} AS __rk",
+    ]
+    base = ["p.__key", "p.__rk"]
     if related:
         people.append(f"{root.name}.{related.root_column} AS __join")
         base.append(f"r.{related.related_column} AS __rel")
@@ -138,8 +164,7 @@ def compile_question(
     group = ", ".join(dims)
     partition = f"PARTITION BY {group} " if dims else ""
     sql = "WITH people AS (SELECT " + ", ".join(people) + f" FROM {root.name}"
-    if people_where:
-        sql += " WHERE " + " AND ".join(people_where)
+    sql += " WHERE " + " AND ".join(people_where)
     sql += "), base AS (SELECT " + ", ".join(base) + " FROM people AS p"
     if related:
         # A related dataset that only feeds measures keeps people without related rows (they
@@ -148,10 +173,12 @@ def compile_question(
         sql += f" {join} {related.dataset.name} AS r ON r.{related.related_column} = p.__join"
         if rows_where:
             sql += " WHERE " + " AND ".join(rows_where)
-    per_person = ["__key", *dims, "COUNT(__rel) AS __rows" if related else "COUNT(*) AS __rows"]
+    # A person's record key repeats on each of their rows, like their own values below.
+    per_person = ["__key", *dims, "MAX(__rk) AS __rk"]
+    per_person.append("COUNT(__rel) AS __rows" if related else "COUNT(*) AS __rows")
     root_prefix = f"{root.name}."
     for index, source in enumerate(values):
-        if source.startswith(root_prefix):
+        if related and source.startswith(root_prefix):
             # A person's own value repeats on each of their related rows: take it once.
             per_person += [
                 f"MAX(__v{index}) AS __v{index}",
@@ -161,8 +188,7 @@ def compile_question(
             per_person += [f"SUM(__v{index}) AS __v{index}", f"COUNT(__v{index}) AS __n{index}"]
     sql += "), per_person AS (SELECT " + ", ".join(per_person) + " FROM base GROUP BY __key"
     sql += (", " + group if dims else "") + ")"
-    clipped = ["__key", *dims, "__rows"]
-    clipped.append(f"{dialect.record_key('__key', salt)} AS __rk")
+    clipped = ["__key", *dims, "__rows", "__rk"]
     # Ranks pick the two largest contributions; ties do not change their sum, so no tie-break.
     clipped.append(f"ROW_NUMBER() OVER ({partition}ORDER BY __rows DESC) AS __rr")
     for index, cap in enumerate(caps):
@@ -200,6 +226,7 @@ def compile_question(
         dimensions=dimensions,
         measures=measures,
         values=values,
+        counted_by=counted.columns,
     )
 
 
@@ -240,7 +267,7 @@ def _dimension(
     column = compiler.column(dataset, head)
     if column is None:
         return None, "", True
-    if not column.roles(key_column).group_by:
+    if not dataset.roles(column, key_column).group_by:
         compiler.fail(
             "not_groupable",
             f"{dataset.name}.{head} cannot be a dimension",
@@ -303,7 +330,10 @@ def _measure(
         return MeasureSpec("people", ref, "people")
     head, _, kind = ref.partition(":")
     if kind == "count":
-        if related is None or head != related.dataset.name:
+        # The root's own rows only where they are not people: counting people twice, under
+        # two names with their own noise, would tell more than either number.
+        own_rows = related is None and head == root.name and root.row_column is not None
+        if not own_rows and (related is None or head != related.dataset.name):
             compiler.fail("bad_measure", f"{ref!r}: count rows of a related dataset; use 'people'")
             return None
         return MeasureSpec(output_name(ref), ref, "rows")
@@ -325,7 +355,7 @@ def _measure(
     column = compiler.column(dataset, name)
     if column is None:
         return None
-    if column.type not in NUMERIC_TYPES or kind not in column.roles(key_column).measures:
+    if column.type not in NUMERIC_TYPES or kind not in dataset.roles(column, key_column).measures:
         compiler.fail(
             "not_a_measure",
             f"{dataset.name}.{name} cannot be totalled with {kind}",

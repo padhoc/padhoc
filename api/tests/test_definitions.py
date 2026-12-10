@@ -9,11 +9,12 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+import yaml
 
 from padhoc_core.disclosure import COUNT_SPREAD
 
 from .conftest import World
-from .flows import _wait_sealed, demo_workspace, err, ok
+from .flows import CATALOG_YAML, _wait_sealed, demo_workspace, err, ok
 
 pytestmark = pytest.mark.db
 
@@ -528,6 +529,274 @@ async def test_nobody_looks_like_a_few_people(world: World, club: dict[str, Any]
         assert preview["estimated_rows"] is None and preview["estimated_rows_fewer_than"] == K
     assert previews[0]["report"]["rows"] == previews[1]["report"]["rows"]
     assert previews[0]["report"]["warnings"] == previews[1]["report"]["warnings"]
+
+
+# Every fan, a third of them without an e-mail address: what the key of a source does not reach.
+ALL_FANS_VIEW = """
+CREATE OR REPLACE VIEW padhoc.all_fans AS
+SELECT f.fan_id, CASE WHEN f.fan_id % 3 = 0 THEN NULL ELSE f.email END AS email, f.country, f.tier
+FROM demo.fans f
+"""
+ALL_FANS = {
+    "name": "all_fans",
+    "description": "Every fan, with or without an e-mail address.",
+    "grain": "one row per fan",
+    "purposes": ["analysis", "marketing"],
+    "columns": [
+        {"name": "fan_id", "type": "integer", "nullable": False},
+        {"name": "email", "type": "text", "pii": True},
+        {"name": "country", "type": "text", "allowed_values": ["NL", "BE", "DE", "GB", "ES"]},
+        {"name": "tier", "type": "text", "allowed_values": ["bronze", "silver", "gold"]},
+    ],
+}
+
+
+def catalog_with_all_fans(person_column: str | None) -> str:
+    catalog = yaml.safe_load(CATALOG_YAML)
+    extra = {"person_column": person_column} if person_column else {}
+    catalog["datasets"].append({**ALL_FANS, **extra})
+    return yaml.safe_dump(catalog, sort_keys=False)
+
+
+async def test_questions_count_people_without_a_key(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any], databases: dict[str, str]
+) -> None:
+    """Counted by the key, fans without an address are in no number, and the answer says so.
+    Once the catalog names the column every fan has, a question counts them all, and the list
+    from the same conditions still holds only the people it can reach (ADR 0015)."""
+    with psycopg.connect(databases["demo"], autocommit=True) as connection:
+        connection.execute(ALL_FANS_VIEW)
+    created = await demo_workspace(
+        world,
+        demo_connection,
+        "Keyless club",
+        agent_sql=False,
+        catalog=catalog_with_all_fans(None),
+        purposes=["marketing", "analysis"],
+    )
+    ws = created["ws"]
+    exact = {
+        tier: (everyone, reachable)
+        for tier, everyone, reachable in truth(
+            databases, "SELECT tier, count(*), count(email) FROM padhoc.all_fans GROUP BY tier"
+        )
+    }
+    assert exact["bronze"][0] - exact["bronze"][1] > 1000, "the view holds fans without a key"
+    per_tier = {
+        "source_id": "demo-club",
+        "purpose": "analysis",
+        "dataset": "all_fans",
+        "measures": ["people"],
+        "by": ["tier"],
+    }
+    questions = f"/api/v1/workspaces/{ws}/questions"
+    async with world.agent(created["agent"]) as session:
+        by_key = ok(await session.post(questions, json=per_tier), 201)
+        assert by_key["counted_by"] == "all_fans.email"
+        assert any("without one" in warning for warning in by_key["warnings"])
+        assert {cell["tier"] for cell in by_key["cells"]} == set(exact)
+        for cell in by_key["cells"]:
+            assert abs(cell["people"] - exact[cell["tier"]][1]) <= COUNT_SPREAD
+
+        draft = ok(
+            await world.client.post(
+                f"/api/v1/workspaces/{ws}/templates/{created['template']['id']}/catalogs",
+                json={"yaml": catalog_with_all_fans("fan_id")},
+            )
+        )
+        ok(await world.client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+
+        by_person = ok(await session.post(questions, json=per_tier), 201)
+        assert by_person["counted_by"] == "all_fans.fan_id" and by_person["warnings"] == []
+        for cell in by_person["cells"]:
+            assert abs(cell["people"] - exact[cell["tier"]][0]) <= COUNT_SPREAD
+
+        described = ok(await session.get(f"/api/v1/workspaces/{ws}/sources/demo-club/describe"))
+        counted = {d["name"]: d["counts_people_by"] for d in described["catalog"]["datasets"]}
+        assert counted == {"marketing_contacts": "fan_id", "fan_orders": None, "all_fans": "fan_id"}
+
+        # The list: only fans with a key, and the same number for them as a question gives, so
+        # asking both ways tells nothing more about them.
+        bronze = [{"field": "tier", "eq": "bronze"}]
+        preview = ok(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={
+                    "source_id": "demo-club",
+                    "purpose": "marketing",
+                    "definition": {"dataset": "all_fans", "where": bronze, "columns": ["tier"]},
+                },
+            )
+        )
+        reachable = ok(
+            await session.post(
+                questions,
+                json={
+                    **per_tier,
+                    "by": [],
+                    "where": [*bronze, {"field": "email", "is_null": False}],
+                },
+            ),
+            201,
+        )
+        # The same list written as SQL, once an admin lets the source take it.
+        ok(
+            await world.client.patch(
+                f"/api/v1/workspaces/{ws}/sources/demo-club", json={"agent_sql": True}
+            )
+        )
+        written = ok(
+            await session.post(
+                f"/api/v1/workspaces/{ws}/preview",
+                json={
+                    "source_id": "demo-club",
+                    "purpose": "marketing",
+                    "query": "SELECT email, tier FROM all_fans WHERE tier = 'bronze'",
+                },
+            )
+        )
+    assert abs(preview["estimated_rows"] - exact["bronze"][1]) <= COUNT_SPREAD
+    assert preview["estimated_rows"] == reachable["cells"][0]["people"]
+    assert written["estimated_rows"] == preview["estimated_rows"]
+    for report in (preview["report"], written["report"]):
+        assert "null" not in report["rows"]["invalid_reasons"], "nobody without a key is in it"
+    assert "@" not in str(by_person), "no addresses in an answer"
+
+
+# Order lines as a shop has them: one row per line, and the e-mail address is missing on two
+# lines in five (NULL) or empty on one in five.
+ORDER_LINES_VIEW = """
+CREATE OR REPLACE VIEW padhoc.order_lines AS
+SELECT o.order_id AS line_id,
+       CASE o.order_id % 5 WHEN 0 THEN NULL WHEN 1 THEN NULL WHEN 2 THEN '' ELSE f.email END AS email,
+       o.amount, CASE o.category WHEN 'food' THEN 'food' ELSE 'other' END AS kind
+FROM demo.orders o JOIN demo.fans f ON f.fan_id = o.fan_id
+"""
+ORDER_LINES = {
+    "name": "order_lines",
+    "description": "Every order line, with the buyer's e-mail address when it is known.",
+    "grain": "one row per order line",
+    "purposes": ["analysis", "marketing"],
+    "columns": [
+        {"name": "line_id", "type": "integer", "nullable": False},
+        {"name": "email", "type": "text", "pii": True},
+        {"name": "amount", "type": "number"},
+        {"name": "kind", "type": "text", "allowed_values": ["food", "other"]},
+    ],
+}
+# Per kind: lines, revenue and the largest line; then the same for lines with an address,
+# where one buyer's lines add up, and the number of buyers.
+ORDER_LINES_TRUTH = """
+WITH named AS (
+    SELECT kind, email, count(*) AS lines, sum(amount) AS amount
+    FROM padhoc.order_lines WHERE email <> '' GROUP BY kind, email
+), buyers AS (
+    SELECT kind, count(*) AS buyers, sum(lines) AS lines, sum(amount) AS amount,
+           max(lines) AS most_lines, max(amount) AS largest
+    FROM named GROUP BY kind
+)
+SELECT o.kind, count(*), sum(o.amount), max(o.amount),
+       b.buyers, b.lines, b.amount, b.most_lines, b.largest
+FROM padhoc.order_lines o JOIN buyers b USING (kind)
+GROUP BY o.kind, b.buyers, b.lines, b.amount, b.most_lines, b.largest
+"""
+
+
+def catalog_with_order_lines(row_column: str | None) -> str:
+    catalog = yaml.safe_load(CATALOG_YAML)
+    extra = {"row_column": row_column} if row_column else {}
+    catalog["datasets"].append({**ORDER_LINES, **extra})
+    return yaml.safe_dump(catalog, sort_keys=False)
+
+
+async def test_questions_about_order_lines_are_complete(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any], databases: dict[str, str]
+) -> None:
+    """A dataset with many rows per person answers with whole totals: a buyer's lines add up.
+    Lines without an address are in no number until the catalog names the row column; then
+    each counts on its own and revenue is complete (ADR 0015)."""
+    with psycopg.connect(databases["demo"], autocommit=True) as connection:
+        connection.execute(ORDER_LINES_VIEW)
+    created = await demo_workspace(
+        world,
+        demo_connection,
+        "Line shop",
+        agent_sql=False,
+        catalog=catalog_with_order_lines(None),
+        purposes=["marketing", "analysis"],
+    )
+    ws = created["ws"]
+    exact = {
+        row[0]: [float(value) for value in row[1:]] for row in truth(databases, ORDER_LINES_TRUTH)
+    }
+    assert set(exact) == {"food", "other"}
+    assert exact["other"][6] == 2, "some buyers have two lines of one kind"
+    question = {
+        "source_id": "demo-club",
+        "purpose": "analysis",
+        "dataset": "order_lines",
+        "measures": ["people", "amount:sum"],
+        "by": ["kind"],
+    }
+    questions = f"/api/v1/workspaces/{ws}/questions"
+    async with world.agent(created["agent"]) as session:
+        named = ok(await session.post(questions, json=question), 201)
+        assert named["counted_by"] == "order_lines.email"
+        assert any("without one" in warning for warning in named["warnings"])
+        assert {cell["kind"] for cell in named["cells"]} == set(exact)
+        for cell in named["cells"]:
+            lines, revenue, _, buyers, _, with_address, _, largest = exact[cell["kind"]]
+            assert abs(cell["people"] - buyers) <= COUNT_SPREAD, "an empty address is nobody"
+            assert abs(cell["amount_sum"] - with_address) <= largest, "a buyer's lines add up"
+            assert with_address < 0.5 * revenue, "and most revenue is still missing"
+        rejected = err(
+            await session.post(questions, json={**question, "measures": ["order_lines:count"]}),
+            422,
+            "query_rejected",
+        )
+        assert rejected["details"]["problems"][0]["code"] == "bad_measure"
+
+        draft = ok(
+            await world.client.post(
+                f"/api/v1/workspaces/{ws}/templates/{created['template']['id']}/catalogs",
+                json={"yaml": catalog_with_order_lines("line_id")},
+            )
+        )
+        ok(await world.client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+
+        whole = ok(
+            await session.post(
+                questions,
+                json={**question, "measures": ["people", "order_lines:count", "amount:sum"]},
+            ),
+            201,
+        )
+        assert whole["counted_by"] == "order_lines.email, else order_lines.line_id"
+        assert whole["warnings"] == []
+        for cell in whole["cells"]:
+            lines, revenue, largest_line, buyers, named_lines, _, most_lines, largest = exact[
+                cell["kind"]
+            ]
+            assert abs(cell["order_lines_count"] - lines) <= most_lines
+            assert abs(cell["amount_sum"] - revenue) <= max(largest, largest_line)
+            unnamed = lines - named_lines
+            assert abs(cell["people"] - (buyers + unnamed)) <= COUNT_SPREAD, (
+                "a line without an address is one person of its own"
+            )
+
+        rejected = err(
+            await session.post(
+                questions, json={**question, "measures": ["people", "fan_orders:count"]}
+            ),
+            422,
+            "query_rejected",
+        )
+        assert rejected["details"]["problems"][0]["code"] == "many_rows_per_person"
+        described = ok(await session.get(f"/api/v1/workspaces/{ws}/sources/demo-club/describe"))
+        lines_dataset = described["catalog"]["datasets"][-1]
+        assert lines_dataset["counts_people_by"] == "email"
+        assert lines_dataset["counts_rows_by"] == "line_id"
+    assert "@" not in str(whole), "no addresses in an answer"
 
 
 async def test_tokens_read_only_their_purposes_and_perturbed_snapshots(

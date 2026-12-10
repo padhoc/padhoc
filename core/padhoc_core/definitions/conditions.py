@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from padhoc_core.catalog.schema import TEMPORAL_TYPES, Catalog, Column, Dataset
+from padhoc_core.catalog.roles import TEMPORAL_TYPES
+from padhoc_core.catalog.schema import Catalog, Column, Dataset
 from padhoc_core.definitions.model import (
     AnyCondition,
     Condition,
@@ -77,31 +78,42 @@ class Compiler:
 
     # -- datasets --------------------------------------------------------------------------------
 
-    def root(self, name: str | None) -> Dataset | None:
-        """The dataset with one row per person: named, or the only one released for the purpose
-        that holds the key column."""
-        candidates = [
-            d for d in self.catalog.datasets_for_purpose(self.purpose) if d.column(self.key_column)
-        ]
+    def root(self, name: str | None, *, question: bool = False) -> Dataset | None:
+        """The dataset a definition starts from: named, or the only one released for the
+        purpose. A list leaves with the key, so its root holds the key column. A question only
+        counts, so its root may also be a dataset whose people the catalog tells apart by a
+        person column, or whose rows it lets stand in for them (ADR 0015)."""
+
+        def holds_people(dataset: Dataset) -> bool:
+            if question:
+                return dataset.answers_questions(self.key_column)
+            return dataset.column(self.key_column) is not None
+
+        candidates = [d for d in self.catalog.datasets_for_purpose(self.purpose) if holds_people(d)]
         if name is None:
             if len(candidates) == 1:
                 return candidates[0]
             self.fail(
                 "dataset_required",
-                "name the dataset with one row per person ('dataset')",
+                "name the dataset the question is about ('dataset')"
+                if question
+                else "name the dataset with one row per person ('dataset')",
                 f"candidates for purpose {self.purpose!r}: "
                 + (", ".join(d.name for d in candidates) or "none"),
             )
             return None
         dataset = self._released(name)
-        if dataset is not None and dataset.column(self.key_column) is None:
-            self.fail(
-                "not_a_person_dataset",
-                f"dataset {name!r} has no key column {self.key_column!r}",
-                "the root dataset must hold one row per person",
-            )
-            return None
-        return dataset
+        if dataset is None or holds_people(dataset):
+            return dataset
+        message = f"dataset {name!r} has no key column {self.key_column!r}"
+        hint = "the root dataset must hold one row per person"
+        if question:
+            message += ", and the catalog names no person or row column for it"
+            hint = "ask about a dataset with 'counts_people_by' or 'counts_rows_by'"
+        elif dataset.answers_questions(self.key_column):
+            hint = "it can be the root of a question, not of a list: a list leaves with the key"
+        self.fail("not_a_person_dataset", message, hint)
+        return None
 
     def related(self, root: Dataset, name: str) -> Related | None:
         dataset = self._released(name)
@@ -214,7 +226,7 @@ class Compiler:
         column = self.column(scope.dataset, name)
         if column is None:
             return ""
-        roles = column.roles(self.key_column)
+        roles = scope.dataset.roles(column, self.key_column)
         op, value = item.operator
         if not roles.filter:
             self.fail(
@@ -314,7 +326,7 @@ class Compiler:
         column = self.column(dataset, name)
         if column is None:
             return None
-        roles = column.roles(self.key_column)
+        roles = dataset.roles(column, self.key_column)
         if column.type not in ("integer", "number"):
             self.fail("not_numeric", f"{dataset.name}.{name} is not a number")
             return None

@@ -192,10 +192,12 @@ async def demo_workspace(
     name: str,
     *,
     agent_sql: bool = True,
+    catalog: str = CATALOG_YAML,
     **token: Any,
 ) -> dict[str, Any]:
-    """A fresh workspace with the demo catalog and source, plus an agent token, for tests that
-    must not see each other's destinations and deliveries. Needs ``setup`` to have run."""
+    """A fresh workspace with the demo catalog (or ``catalog``) and source, plus an agent token,
+    for tests that must not see each other's destinations and deliveries. Needs ``setup`` to
+    have run."""
     client = world.client
     ws = ok(await client.post("/api/v1/workspaces", json={"name": name}))["id"]
     template = ok(
@@ -207,7 +209,7 @@ async def demo_workspace(
     draft = ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/templates/{template['id']}/catalogs",
-            json={"yaml": CATALOG_YAML},
+            json={"yaml": catalog},
         )
     )
     ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))

@@ -9,6 +9,7 @@ datasets:
   - name: marketing_contacts
     description: One row per fan with marketing consent. Use this for e-mail campaigns.
     grain: one row per fan (email)
+    person_column: fan_id
     purposes: [marketing, analysis]
     columns:
       - { name: fan_id, type: integer, description: Internal fan id, nullable: false }
@@ -42,6 +43,7 @@ datasets:
   - name: service_contacts
     description: All fans regardless of consent. Only for service messages and legal notices.
     grain: one row per fan (email)
+    person_column: fan_id
     purposes: [service, legal_notice]
     columns:
       - { name: fan_id, type: integer, nullable: false }
