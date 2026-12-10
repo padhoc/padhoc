@@ -7,6 +7,16 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- Questions count everyone, not only people with a key (ADR 0015). A dataset in the catalog
+  may name a `person_column`, such as a customer id; `analyze` then counts people by it, so
+  people without an e-mail address are in the totals, and a view without contact details can
+  answer questions. `describe_source` reports `counts_people_by` per dataset and an answer says
+  `counted_by`. Lists still leave with the source's key.
+- Questions about order lines are complete (ADR 0015). A dataset with many rows per person may
+  name a `row_column` in the catalog, such as a line id: a row that names no person then
+  counts as one person instead of being left out, `<dataset>:count` counts the dataset's own
+  rows, and a dataset that names no person at all can be asked about. Off by default: for
+  those rows the threshold counts rows, not people.
 - One-container installs (ADR 0014). `PADHOC_STORAGE=postgres` keeps files in the database,
   inserted once and never updated, with download links signed by the API (`/api/v1/files/…`);
   `padhoc-server copy-files` moves them to a bucket later. `padhoc-server serve --with-worker`
@@ -52,6 +62,9 @@ The snapshot spec has its own version (see `spec/versioning.md`).
   daily digest of rule approvals.
 
 ### Security
+- A list holds only people with a key. Rows without one are left out of a list's SQL instead
+  of being read and dropped, so no preview or report counts people who have no record key to
+  perturb the count with (ADR 0015).
 - The key column (e-mail, phone) and PII columns can no longer be compared with values the
   agent chose, so a count cannot answer a question about one person; columns computed from PII
   are masked; `VALUES` lists are rejected; previews below the k-threshold give a bound, not a
@@ -65,6 +78,12 @@ The snapshot spec has its own version (see `spec/versioning.md`).
   signup.
 
 ### Changed
+- In a question, rows with an empty key (NULL or an empty text) are left out instead of
+  counted together as one person, and the answer warns that rows without a key are not in the
+  numbers unless the catalog names a person or row column or marks the key as not nullable.
+- A question about a dataset with many rows per person returns the sum of a person's rows. It
+  returned the largest row per person, so totals of orders asked directly were far too low.
+- Reports no longer count rows with an empty key as invalid: a list does not read them.
 - Agent SQL is a per-source switch (`agent_sql`), off for new sources and on for sources that
   existed. Agent SQL may only call functions on an allow-list, and a CTE may read an earlier one.
 - Preview counts and distributions are perturbed like answers to questions; a sealed snapshot

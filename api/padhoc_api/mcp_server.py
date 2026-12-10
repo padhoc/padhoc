@@ -62,7 +62,11 @@ Typical flow:
 1. list_sources, then describe_source / get_dataset.
 2. analyze to explore: measures (people, <dataset>:count, <column>:sum, <column>:avg) by up to three dimensions
    (a column, <column>:month or another grain, segment:<slug>), with 'where' conditions. Draw charts and write
-   conclusions from the cells in your own environment. Each answer has an id you can cite later.
+   conclusions from the cells in your own environment. Each answer has an id you can cite later, and says what
+   people were counted by: where a dataset has a person column, people without a key (no e-mail address, say)
+   are counted too; a list from the same 'where' holds only the people with a valid key. A dataset with
+   'counts_rows_by' has many rows per person (order lines): ask about it alone, <dataset>:count counts its
+   rows, and a row that names no person counts as one person.
 3. preview_query with a list definition: the same 'where' as your analysis, plus 'columns' (the key is added),
    optional 'order_by', 'limit' and a 'holdout' fraction kept off the list to measure the effect. Iterate here.
 4. create_snapshot to seal it. Poll get_snapshot until status is "sealed"; read the report.

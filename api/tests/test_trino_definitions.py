@@ -51,6 +51,15 @@ datasets:
       - {name: amount, type: number, cap: 500}
       - {name: category, type: text, allowed_values: [ticket, merchandise]}
       - {name: ordered_at, type: timestamp}
+  - name: club_lines
+    grain: one row per order line
+    purposes: [analysis]
+    row_column: line_id
+    columns:
+      - {name: line_id, type: integer, nullable: false}
+      - {name: email, type: text, pii: true}
+      - {name: amount, type: number}
+      - {name: kind, type: text, allowed_values: [bar, shop]}
 """
 TICKET_BUYERS = {
     "has": "club_orders",
@@ -59,9 +68,18 @@ TICKET_BUYERS = {
 }
 QUESTION = {
     "purpose": "analysis",
+    "dataset": "club_members",
     "measures": ["people", "club_orders.amount:sum"],
     "by": ["tier", "club_orders.ordered_at:month"],
     "where": [TICKET_BUYERS],
+}
+# Order lines: the address is missing on two lines in five and empty on one in five (ADR 0015).
+LINES = 600
+LINES_QUESTION = {
+    "purpose": "analysis",
+    "dataset": "club_lines",
+    "measures": ["people", "club_lines:count", "amount:sum"],
+    "by": ["kind"],
 }
 LIST = {
     "where": [TICKET_BUYERS, {"field": "country", "in": ["NL", "BE"]}],
@@ -107,11 +125,38 @@ def _orders() -> list[tuple[Any, ...]]:
     return orders
 
 
+def _lines() -> list[tuple[Any, ...]]:
+    lines = []
+    for i in range(1, LINES + 1):
+        email = (None, None, "")[i % 5] if i % 5 < 3 else f"member{1 + i % 150}@example.org"
+        lines.append((i, email, Decimal(5 + i % 40) + Decimal("0.25"), ("bar", "shop")[i % 2]))
+    return lines
+
+
+def _expected_lines() -> dict[str, tuple[int, Decimal, int, int, Decimal]]:
+    """Per kind: lines, revenue, people (buyers with an address plus lines without one), and
+    the most lines and the largest total one of them has."""
+    cells = {}
+    for kind in ("bar", "shop"):
+        rows = [line for line in _lines() if line[3] == kind]
+        per_buyer: dict[str, list[Decimal]] = {}
+        for line_id, email, amount, _kind in rows:
+            per_buyer.setdefault(email or f"line {line_id}", []).append(amount)
+        cells[kind] = (
+            len(rows),
+            sum((row[2] for row in rows), Decimal(0)),
+            len(per_buyer),
+            max(len(amounts) for amounts in per_buyer.values()),
+            max(sum(amounts, Decimal(0)) for amounts in per_buyer.values()),
+        )
+    return cells
+
+
 @pytest.fixture(scope="module")
 def twins() -> dict[str, Any]:
     """The same rows in a PostgreSQL database and in the lakehouse; returns the Postgres
     connection for a source."""
-    members, orders = _members(), _orders()
+    members, orders, lines = _members(), _orders(), _lines()
     _recreate(TWIN_DB)
     with psycopg.connect(TWIN_DB, autocommit=True) as connection:
         connection.execute(
@@ -119,11 +164,14 @@ def twins() -> dict[str, Any]:
             "CREATE TABLE padhoc.club_members (member_id integer, email text, country text, "
             "tier text); "
             "CREATE TABLE padhoc.club_orders (order_id integer, member_id integer, "
-            "amount numeric(10, 2), category text, ordered_at timestamptz)"
+            "amount numeric(10, 2), category text, ordered_at timestamptz); "
+            "CREATE TABLE padhoc.club_lines (line_id integer, email text, "
+            "amount numeric(10, 2), kind text)"
         )
         with connection.cursor() as cursor:
             cursor.executemany("INSERT INTO padhoc.club_members VALUES (%s, %s, %s, %s)", members)
             cursor.executemany("INSERT INTO padhoc.club_orders VALUES (%s, %s, %s, %s, %s)", orders)
+            cursor.executemany("INSERT INTO padhoc.club_lines VALUES (%s, %s, %s, %s)", lines)
 
     import trino
 
@@ -136,8 +184,20 @@ def twins() -> dict[str, Any]:
         cursor.fetchall()
 
     run("CREATE SCHEMA IF NOT EXISTS lakehouse.padhoc")
-    for table in ("club_members", "club_orders"):
+    for table in ("club_members", "club_orders", "club_lines"):
         run(f"DROP TABLE IF EXISTS lakehouse.padhoc.{table}")
+    run(
+        "CREATE TABLE lakehouse.padhoc.club_lines "
+        "(line_id integer, email varchar, amount decimal(10, 2), kind varchar)"
+    )
+    run(
+        "INSERT INTO lakehouse.padhoc.club_lines VALUES "
+        + ", ".join(
+            f"({line[0]}, {'NULL' if line[1] is None else repr(line[1])}, "
+            f"DECIMAL '{line[2]}', '{line[3]}')"
+            for line in lines
+        )
+    )
     run(
         "CREATE TABLE lakehouse.padhoc.club_members "
         "(member_id integer, email varchar, country varchar, tier varchar)"
@@ -277,6 +337,30 @@ async def test_definitions_answer_alike_on_trino_and_postgres(
             assert abs(cell["club_orders_amount_sum"] - float(total)) <= 3 * 100
         assert trino_answer["cells"] == answers["twin-postgres"]["cells"], (
             "the same people get the same noise in either dialect"
+        )
+
+        lines = {
+            source: ok(
+                await session.post(
+                    f"/api/v1/workspaces/{ws}/questions",
+                    json={**LINES_QUESTION, "source_id": source},
+                ),
+                201,
+            )
+            for source in ("twin-trino", "twin-postgres")
+        }
+        assert lines["twin-trino"]["counted_by"] == "club_lines.email, else club_lines.line_id"
+        assert not lines["twin-trino"]["warnings"], lines["twin-trino"]["warnings"]
+        expected_lines = _expected_lines()
+        assert {cell["kind"] for cell in lines["twin-trino"]["cells"]} == set(expected_lines)
+        for cell in lines["twin-trino"]["cells"]:
+            count, revenue, people, most, largest = expected_lines[cell["kind"]]
+            assert most > 1, "some buyers have several lines"
+            assert abs(cell["people"] - people) <= COUNT_SPREAD
+            assert abs(cell["club_lines_count"] - count) <= most
+            assert abs(cell["amount_sum"] - float(revenue)) <= float(largest)
+        assert lines["twin-trino"]["cells"] == lines["twin-postgres"]["cells"], (
+            "a line without an address gets the same record key in either dialect"
         )
 
         previews = {

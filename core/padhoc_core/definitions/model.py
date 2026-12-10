@@ -225,7 +225,9 @@ class QuestionDefinition(_Strict):
     """Totals per group. Every number that comes back describes at least k people."""
 
     dataset: str | None = Field(
-        default=None, description="Dataset with one row per person; default: the only one"
+        default=None,
+        description="Dataset the question counts in: one with counts_people_by or "
+        "counts_rows_by in describe_source; default: the only one",
     )
     where: list[Condition] = Field(default_factory=list, max_length=50)
     measures: list[str] = Field(

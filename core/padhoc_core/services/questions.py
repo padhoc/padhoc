@@ -5,6 +5,10 @@ SQL in aggregate mode, the read-only role runs it, and ``disclosure`` protects e
 cells with fewer than k people are withheld, counts and totals are perturbed the same way each
 time the same people are counted. The question and its protected answer are stored, so a
 delivery request can cite them and an approver can read them.
+
+People are counted by the root dataset's person column, or by the source's key when the
+catalog names none (ADR 0015); the answer says which, because the key leaves out everyone
+without one unless the catalog lets their rows count on their own (a row column).
 """
 
 from __future__ import annotations
@@ -18,9 +22,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core import audit
+from padhoc_core.catalog.schema import Catalog
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Question, Source, Workspace
 from padhoc_core.definitions import (
+    CompiledQuestion,
     Dialect,
     QuestionDefinition,
     compile_question,
@@ -98,7 +104,10 @@ async def analyze(
     )
     if len(rows) >= FETCH_CELLS:
         answer["truncated"] = True
-    answer["warnings"] = _warnings(answer)
+    answer["counted_by"] = ", else ".join(
+        f"{compiled.dataset}.{column}" for column in compiled.counted_by
+    )
+    answer["warnings"] = _warnings(answer) + _coverage(context.catalog, source, compiled)
     stored = Question(
         workspace_id=workspace.id,
         number=await _next_number(session, workspace.id),
@@ -137,6 +146,22 @@ def _warnings(answer: dict[str, Any]) -> list[str]:
             "fewer dimensions"
         )
     return warnings
+
+
+def _coverage(catalog: Catalog, source: Source, compiled: CompiledQuestion) -> list[str]:
+    """Says when the numbers leave people out. It follows from the catalog alone, never from
+    the rows, so it tells nothing about who matched."""
+    root = catalog.dataset(compiled.dataset)
+    if root is None or root.person_column or root.row_column:
+        return []
+    column = root.column(source.key_column)
+    if column is None or not column.nullable:
+        return []
+    return [
+        f"people are counted by {source.key_column}: rows of {root.name} without one are not "
+        "in these numbers (an admin can name a person column or a row column for the dataset "
+        "in the catalog)"
+    ]
 
 
 async def _next_number(session: AsyncSession, workspace_id: uuid.UUID) -> int:

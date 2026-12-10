@@ -414,7 +414,10 @@ export function SourceFormFields({
           <CardTitle>Key and limits</CardTitle>
           <CardDescription>
             The key column identifies a person; it is normalized, validated and deduplicated in every
-            snapshot.
+            snapshot. Questions count people by it too, unless the catalog names a person column for a
+            dataset: then people without a key are counted, and only lists need the key. For order lines and
+            other datasets with many rows per person, the catalog can name a row column: rows without a person
+            then count too.
           </CardDescription>
         </CardHeader>
         <CardContent>

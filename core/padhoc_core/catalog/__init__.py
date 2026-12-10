@@ -1,9 +1,9 @@
 """The semantic layer: documentation for the agent and policy for Padhoc at the same time."""
 
+from padhoc_core.catalog.roles import ColumnRoles
 from padhoc_core.catalog.schema import (
     Catalog,
     Column,
-    ColumnRoles,
     Dataset,
     ExampleDefinition,
     ExampleQuery,

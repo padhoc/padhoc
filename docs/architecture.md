@@ -106,6 +106,7 @@ and one database are the whole of it ([ADR 0014](decisions/0014-one-container-in
 | Which rows and columns exist at all | Views in the source database (read-only role) |
 | Which datasets and columns an agent may use, for which purpose | Catalog (published version, with column roles) + the definition compiler + SQL validator |
 | Which numbers an agent may read | Cell key perturbation and a minimum of k people per number (`disclosure.py`, [ADR 0013](decisions/0013-structured-questions-and-lists.md)) |
+| Who counts as one person | A question: the dataset's `person_column` in the catalog, else the source's key; a row that names nobody counts as one only where the catalog names a `row_column`. A list: the source's key, and only people who have one ([ADR 0015](decisions/0015-questions-count-by-person-column.md)) |
 | Whether agents may write SQL | Per source (`agent_sql`), off for new sources |
 | Row limits, statement timeouts, default retention | Per source |
 | TTL bounds, k-anonymity, rate limits, audit retention | Per workspace (settings) with installation defaults |

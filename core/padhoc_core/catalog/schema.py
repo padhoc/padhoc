@@ -10,37 +10,18 @@ or total it. What is not in the catalog does not exist for the agent.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from padhoc_core.catalog.roles import TEMPORAL_TYPES, ColumnRoles, column_roles
+
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 ColumnType = Literal["text", "integer", "number", "boolean", "timestamp", "date", "json", "other"]
 Measure = Literal["sum", "avg"]
-TEMPORAL_TYPES = frozenset({"timestamp", "date"})
-NUMERIC_TYPES = frozenset({"integer", "number"})
-
-
-@dataclass(frozen=True, slots=True)
-class ColumnRoles:
-    """What a structured definition may do with a column (ADR 0013)."""
-
-    identifier: bool
-    filter: bool
-    filter_values: bool
-    group_by: bool
-    measures: tuple[str, ...]
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "filter": "is_null only" if self.filter and not self.filter_values else self.filter,
-            "group_by": self.group_by,
-            "measures": list(self.measures),
-        }
 
 
 class Column(BaseModel):
@@ -85,45 +66,12 @@ class Column(BaseModel):
             raise ValueError("buckets must be a non-empty, strictly ascending list")
         return value
 
-    def roles(self, key_column: str) -> ColumnRoles:
-        """Explicit settings win; otherwise the defaults of ADR 0013. PII and the key column
-        are never grouped or totalled, and only tested for ``IS NULL``."""
-        identifier = self.name in (key_column, "id") or self.name.endswith("_id")
-        plain = self.type not in ("json", "other")
-        filter_ = self.filter if self.filter is not None else plain and not identifier
-        if self.pii or self.name == key_column:
-            return ColumnRoles(
-                identifier=identifier,
-                filter=True,
-                filter_values=False,
-                group_by=False,
-                measures=(),
-            )
-        groupable = (
-            self.allowed_values is not None
-            or self.buckets is not None
-            or self.type in ("text", "boolean", "integer", *TEMPORAL_TYPES)
-        )
-        group_by = (
-            self.group_by
-            if self.group_by is not None
-            else groupable and plain and not identifier and self.exportable
-        )
-        if self.type == "number" and self.buckets is None:
-            group_by = False
-        if self.type not in NUMERIC_TYPES:
-            measures: tuple[str, ...] = ()
-        elif self.measures is not None:
-            measures = tuple(self.measures)
-        else:
-            measures = ("sum", "avg") if not identifier and self.exportable else ()
-        return ColumnRoles(
-            identifier=identifier,
-            filter=filter_,
-            filter_values=filter_,
-            group_by=group_by,
-            measures=measures,
-        )
+    def roles(
+        self, key_column: str, person_column: str | None = None, row_column: str | None = None
+    ) -> ColumnRoles:
+        """What a definition may do with this column. Ask a dataset (``Dataset.roles``): it
+        knows its own person and row column."""
+        return column_roles(self, key_column, person_column, row_column)
 
 
 class Relation(BaseModel):
@@ -159,6 +107,19 @@ class Dataset(BaseModel):
         default=None,
         description="When a row happened; what 'within' means for this dataset in a definition",
     )
+    person_column: str | None = Field(
+        default=None,
+        description="Who a row is about: the column every person has, such as a customer id. "
+        "Questions count people by it, so people without a key count too (ADR 0015). Default: "
+        "the source's key column",
+    )
+    row_column: str | None = Field(
+        default=None,
+        description="In a dataset with many rows per person, such as order lines: the column "
+        "that tells rows apart, such as a line id. A row that names no person then counts as "
+        "one person in a question instead of being left out, and a dataset without any person "
+        "can be asked about (ADR 0015). One buyer's rows share an order id: prefer that",
+    )
 
     @field_validator("name")
     @classmethod
@@ -175,6 +136,15 @@ class Dataset(BaseModel):
             raise ValueError(f"dataset {self.name}: duplicate columns {sorted(duplicates)}")
         if self.time_column and self.column(self.time_column) is None:
             raise ValueError(f"dataset {self.name}: time_column {self.time_column!r} is unknown")
+        for field_name in ("person_column", "row_column"):
+            named = getattr(self, field_name)
+            if named and self.column(named) is None:
+                raise ValueError(f"dataset {self.name}: {field_name} {named!r} is unknown")
+        if self.row_column and self.row_column == self.person_column:
+            raise ValueError(
+                f"dataset {self.name}: row_column and person_column are both "
+                f"{self.row_column!r}; name the person column only"
+            )
         return self
 
     def column(self, name: str) -> Column | None:
@@ -199,6 +169,28 @@ class Dataset(BaseModel):
             if relation.to == to:
                 return relation
         return None
+
+    def roles(self, column: Column, key_column: str) -> ColumnRoles:
+        return column.roles(key_column, self.person_column, self.row_column)
+
+    def counts_people_by(self, key_column: str) -> str | None:
+        """The column that tells people apart in a question rooted here: the person column, or
+        the source's key when the dataset holds it. ``None``: no row here names a person."""
+        if self.person_column:
+            return self.person_column
+        return key_column if self.column(key_column) else None
+
+    def answers_questions(self, key_column: str) -> bool:
+        """A question needs something to count by: people, or rows that stand in for them."""
+        return self.counts_people_by(key_column) is not None or self.row_column is not None
+
+    def counted(self, key_column: str) -> dict[str, str | None]:
+        """What an agent reads about who a question counts here. ``counts_rows_by`` is only
+        there for a dataset with many rows per person."""
+        described = {"counts_people_by": self.counts_people_by(key_column)}
+        if self.row_column:
+            described["counts_rows_by"] = self.row_column
+        return described
 
 
 class Segment(BaseModel):
@@ -326,6 +318,7 @@ class Catalog(BaseModel):
                     "grain": d.grain,
                     "purposes": d.purposes,
                     "time_column": time.name if (time := d.event_time()) else None,
+                    **(d.counted(key_column) if key_column is not None else {}),
                     "relations": [{"to": r.to, "join_on": r.join_on} for r in d.relations],
                     "columns": [
                         {
@@ -334,7 +327,7 @@ class Catalog(BaseModel):
                             "exportable": c.exportable,
                             "pii": c.pii,
                             **(
-                                {"roles": c.roles(key_column).as_dict()}
+                                {"roles": d.roles(c, key_column).as_dict()}
                                 if key_column is not None
                                 else {}
                             ),
@@ -368,8 +361,9 @@ class Catalog(BaseModel):
             return None
         described = dataset.model_dump()
         if key_column is not None:
+            described.update(dataset.counted(key_column))
             for column, model in zip(described["columns"], dataset.columns, strict=True):
-                column["roles"] = model.roles(key_column).as_dict()
+                column["roles"] = dataset.roles(model, key_column).as_dict()
         return {
             **described,
             "segments": [

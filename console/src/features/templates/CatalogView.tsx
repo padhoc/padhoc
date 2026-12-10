@@ -18,6 +18,8 @@ function rolesText(roles: NonNullable<CatalogColumn["roles"]>): string {
 
 function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: boolean }) {
   const showRoles = dataset.columns.some((c) => c.roles);
+  const countedBy = dataset.counts_people_by ?? dataset.person_column;
+  const rowsBy = dataset.counts_rows_by ?? dataset.row_column;
   return (
     <div className="rounded-xl border bg-card">
       <div className="border-b px-4 py-3">
@@ -34,6 +36,23 @@ function DatasetCard({ dataset, compact }: { dataset: CatalogDataset; compact: b
         ) : null}
         {dataset.grain ? (
           <p className="mt-0.5 text-xs text-muted-foreground">Grain: {dataset.grain}</p>
+        ) : null}
+        {countedBy || rowsBy ? (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {countedBy ? (
+              <>
+                Questions count people by <Mono>{countedBy}</Mono>
+              </>
+            ) : (
+              "Questions count rows"
+            )}
+            {rowsBy ? (
+              <>
+                {countedBy ? "; a row without one counts on its own, by " : ", by "}
+                <Mono>{rowsBy}</Mono>
+              </>
+            ) : null}
+          </p>
         ) : null}
       </div>
       <div className="overflow-x-auto">

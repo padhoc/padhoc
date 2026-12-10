@@ -1,4 +1,9 @@
-"""A list definition to one SELECT that returns the key and the columns that leave."""
+"""A list definition to one SELECT that returns the key and the columns that leave.
+
+A list holds only people with a key: a dataset that counts people by a person column (ADR 0015)
+may hold people without one, and a row without a key cannot leave in a file, nor can a count
+of such rows be protected here, where a person is known by their key alone.
+"""
 
 from __future__ import annotations
 
@@ -38,7 +43,8 @@ def compile_list(
         compiler.raise_problems()
         raise AssertionError("unreachable")
     scope = Scope(root, root.name)
-    where = compiler.conditions(definition.where, scope, root=root)
+    where = [f"{root.name}.{key_column} IS NOT NULL"]
+    where += compiler.conditions(definition.where, scope, root=root)
 
     outputs = [f"{root.name}.{key_column}"]
     names = [key_column]
@@ -80,7 +86,7 @@ def compile_list(
         column = compiler.column(root, entry.field)
         if column is None:
             continue
-        roles = column.roles(key_column)
+        roles = root.roles(column, key_column)
         if not roles.filter_values:
             compiler.fail("not_orderable", f"{root.name}.{entry.field} cannot order a list")
             continue
@@ -90,8 +96,7 @@ def compile_list(
 
     compiler.raise_problems()
     sql = f"SELECT {', '.join(outputs)} FROM {root.name}"
-    if where:
-        sql += " WHERE " + " AND ".join(where)
+    sql += " WHERE " + " AND ".join(where)
     if order:
         sql += " ORDER BY " + ", ".join(order)
     if definition.limit is not None:

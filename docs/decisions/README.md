@@ -19,3 +19,4 @@ supersedes it). Format: context, decision, consequences.
 | [0012](0012-lakehouse-sources-through-trino.md) | Lakehouse sources through Trino, with the policy in governed views | accepted |
 | [0013](0013-structured-questions-and-lists.md) | Agents ask structured questions and build structured lists; SQL moves to the admin side | accepted |
 | [0014](0014-one-container-installs.md) | Small installs run one container and may keep files in Postgres | accepted |
+| [0015](0015-questions-count-by-person-column.md) | Questions count people by a person column, and rows where nobody is named; only a list needs the key | accepted |
