@@ -239,6 +239,7 @@ async def refresh_list(
     idempotency_key: str | None,
 ) -> Snapshot:
     """Seal the list's query again, as a child of its last sealed snapshot."""
+    principal.require_agent()
     if living.archived_at is not None:
         raise InvalidState("the list is archived; save it again to use it", code="list_archived")
     if living.destination_id is not None and not principal.allowed_destination(

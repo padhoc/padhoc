@@ -41,7 +41,12 @@ from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import questions as questions_service
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
-from padhoc_core.services.common import Principal, parse_uuid, workspace_policy
+from padhoc_core.services.common import (
+    Principal,
+    parse_uuid,
+    scoped_idempotency_key,
+    workspace_policy,
+)
 from padhoc_core.storage import Storage
 from padhoc_core.urls import drop_presigned
 
@@ -139,6 +144,7 @@ async def request_delivery(
     approval request once it is sealed; the rest get it now (or are auto-approved).
     ``rationale`` and ``questions`` (ids or numbers) tell the approver why (ADR 0013)."""
     principal.require_agent()
+    idempotency_key = scoped_idempotency_key(principal, idempotency_key)
     if idempotency_key:
         existing = await session.execute(
             select(Delivery).where(

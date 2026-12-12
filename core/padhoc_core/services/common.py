@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from dataclasses import dataclass
@@ -166,6 +167,24 @@ class Principal:
             return None
         value = self.token.scopes.get("max_delivery_rows")
         return int(value) if isinstance(value, int) and value > 0 else None
+
+
+def scoped_idempotency_key(principal: Principal, key: str | None) -> str | None:
+    """An idempotency key belongs to whoever sent it, and is stored under them: another
+    token's key, guessed or read somewhere (a list's delivery key is made of ids), never
+    returns, or blocks, this caller's request. Long keys are hashed to fit the column."""
+    if not key:
+        return None
+    if principal.token is not None:
+        owner = f"t:{principal.token.id}"
+    elif principal.user is not None:
+        owner = f"u:{principal.user.id}"
+    else:
+        owner = "system"
+    scoped = f"{owner}:{key}"
+    if len(scoped) <= 200:
+        return scoped
+    return f"{owner}:sha256:{hashlib.sha256(key.encode('utf-8')).hexdigest()}"
 
 
 # --- workspace helpers --------------------------------------------------------------------------

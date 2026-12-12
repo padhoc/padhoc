@@ -28,6 +28,7 @@ from padhoc_core.services.common import (
     WorkspacePolicy,
     next_snapshot_number,
     parse_uuid,
+    scoped_idempotency_key,
 )
 from padhoc_core.sqlcheck import DIALECTS
 
@@ -94,6 +95,7 @@ async def create_snapshot(
     idempotency_key: str | None,
 ) -> Snapshot:
     """``sql`` or a structured ``definition`` (ADR 0013), exactly one."""
+    idempotency_key = scoped_idempotency_key(principal, idempotency_key)
     if idempotency_key:
         existing = await session.execute(
             select(Snapshot).where(
