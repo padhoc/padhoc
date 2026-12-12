@@ -14,7 +14,8 @@
 # Set PADHOC_MASTER_KEY in deploy/.env (generate: docker compose run --rm api padhoc-server keygen).
 # Set PADHOC_S3_ACCESS_KEY and PADHOC_S3_SECRET_KEY there too: RustFS and Padhoc both read them.
 # The defaults below exist so the quickstart works out of the box; never use them for real data.
-# Padhoc refuses to start with the default bucket secret once download links leave this machine.
+# Padhoc refuses to start with the default master key once PADHOC_BASE_URL is not localhost,
+# and with the default bucket secret once download links leave this machine.
 name: padhoc
 
 x-padhoc-env: &padhoc-env

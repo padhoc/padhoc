@@ -22,6 +22,9 @@ KEYGEN_HINT = "generate one with `padhoc-server keygen` or `openssl rand -base64
 # The bucket secret of the quickstart (deploy/docker-compose.yml, .env.example). It is in this
 # repository, so it may only guard a bucket that nobody but this machine reaches.
 QUICKSTART_S3_SECRET = "padhoc-secret"  # noqa: S105 (a known value, to refuse it)
+# The master key deploy/docker-compose.yml falls back to, decoded. Whoever knows it can sign
+# file links and open every workspace's keys, so it too may only serve this machine.
+QUICKSTART_MASTER_KEY = b"padhoc-quickstart-master-key-001"
 
 
 def _is_local_endpoint(url: str) -> bool:
@@ -175,6 +178,17 @@ class Settings(BaseSettings):
                     "or set PADHOC_STORAGE=postgres to keep files in the database"
                 )
         return self
+
+    @model_validator(mode="after")
+    def _master_key_is_not_published(self) -> Settings:
+        if self.master_key_bytes != QUICKSTART_MASTER_KEY:
+            return self
+        if self.environment != "production" and _is_local_endpoint(self.base_url):
+            return self
+        raise ValueError(
+            "PADHOC_MASTER_KEY is the quickstart's published key, which only serves "
+            f"http://localhost; {KEYGEN_HINT} (for Compose put it in deploy/.env)"
+        )
 
     @model_validator(mode="after")
     def _bucket_secret_is_not_published(self) -> Settings:

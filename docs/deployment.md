@@ -112,6 +112,8 @@ source. Add `-f deploy/docker-compose.one-container.yml` for the one-container s
 production setup on one machine, start from it and:
 
 - put a real `PADHOC_MASTER_KEY` and `PADHOC_BASE_URL` (your https URL) in `deploy/.env`;
+  Padhoc refuses the quickstart's master key once `PADHOC_BASE_URL` is not localhost, or
+  with `PADHOC_ENVIRONMENT=production`;
 - set `PADHOC_SECURE_COOKIES=true` and terminate TLS in front (Caddy, nginx, Traefik), passing
   `X-Forwarded-For`;
 - point `PADHOC_S3_*` at your real bucket and remove the `storage` service, keep RustFS with

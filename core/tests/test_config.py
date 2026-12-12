@@ -81,3 +81,20 @@ def test_the_quickstart_bucket_secret_is_refused_once_links_leave_this_machine(
     assert "PADHOC_S3_SECRET_KEY is the quickstart's published secret" in str(caught.value)
     own = {**BUCKET, "s3_secret_key": "a-secret-of-our-own"}
     assert settings(master_key=KEY, **own, **endpoints).storage == "s3"
+
+
+QUICKSTART_KEY = "cGFkaG9jLXF1aWNrc3RhcnQtbWFzdGVyLWtleS0wMDE="
+
+
+def test_the_quickstart_master_key_serves_only_this_machine() -> None:
+    """Its bytes are in this repository: with it anyone can sign a file link."""
+    quickstart = {"base_url": "http://localhost:8000", "environment": "development"}
+    assert settings(master_key=QUICKSTART_KEY, storage="postgres", **quickstart)
+    for values in (
+        {**quickstart, "base_url": "https://padhoc.example.org"},
+        {**quickstart, "environment": "production"},
+    ):
+        with pytest.raises(ValidationError) as caught:
+            settings(master_key=QUICKSTART_KEY, storage="postgres", **values)
+        assert "PADHOC_MASTER_KEY is the quickstart's published key" in str(caught.value)
+        assert settings(master_key=KEY, storage="postgres", **values).storage == "postgres"
