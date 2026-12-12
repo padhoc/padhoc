@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core import audit
@@ -80,9 +80,28 @@ async def create_user(
     return user
 
 
-async def set_password(session: AsyncSession, user: User, password: str, actor: Actor) -> None:
+async def set_password(
+    session: AsyncSession,
+    user: User,
+    password: str,
+    actor: Actor,
+    *,
+    keep_session_token: str | None = None,
+) -> None:
+    """Set a new password and end every way in that the old one opened: other sessions and
+    sign-in links not used yet. Whoever changes a password expects that to lock out someone who
+    had the old one. ``keep_session_token`` is the caller's own session, which stays."""
     validate_password(password)
     user.password_hash = hash_password(password)
+    ended = delete(Session).where(Session.user_id == user.id)
+    if keep_session_token is not None:
+        ended = ended.where(Session.token_hash != hash_token(keep_session_token))
+    await session.execute(ended)
+    await session.execute(
+        update(MagicLink)
+        .where(MagicLink.user_id == user.id, MagicLink.used_at.is_(None))
+        .values(used_at=_now())
+    )
     audit.record(
         session,
         workspace_id=None,

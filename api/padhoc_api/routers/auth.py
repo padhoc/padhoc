@@ -201,14 +201,20 @@ async def me(session: SessionDep, principal: PrincipalDep) -> dict[str, Any]:
 
 @router.post("/password")
 async def change_password(
-    body: ChangePasswordRequest, session: SessionDep, principal: PrincipalDep
+    body: ChangePasswordRequest, request: Request, session: SessionDep, principal: PrincipalDep
 ) -> dict[str, Any]:
     if principal.user is None:
         raise Unauthorized("log in to change a password")
     user = principal.user
     if user.password_hash and not verify_password(user.password_hash, body.current_password):
         raise Unauthorized("current password is wrong", code="invalid_credentials")
-    await auth_service.set_password(session, user, body.new_password, principal.actor())
+    await auth_service.set_password(
+        session,
+        user,
+        body.new_password,
+        principal.actor(),
+        keep_session_token=request.cookies.get(SESSION_COOKIE),
+    )
     return {"ok": True}
 
 
