@@ -107,7 +107,7 @@ async def public_key(ctx: WorkspaceDep, session: SessionDep) -> dict[str, Any]:
 
 @router.get("/workspaces/{workspace_id}/members")
 async def list_members(ctx: WorkspaceDep, session: SessionDep) -> dict[str, Any]:
-    ctx.principal.require_member()
+    ctx.principal.require_person_or_admin()
     rows = await workspaces_service.list_members(session, ctx.workspace.id)
     return {
         "items": [
@@ -298,7 +298,9 @@ async def audit_log(
     object_id: str | None = None,
     since: datetime | None = None,
 ) -> dict[str, Any]:
-    ctx.principal.require_member()
+    # Events carry exact counts (rows sealed, a transport's result), addresses and who did what:
+    # people only, like approvals.
+    ctx.principal.require_person()
     query = select(AuditEvent).where(AuditEvent.workspace_id == ctx.workspace.id)
     if before_id is not None:
         query = query.where(AuditEvent.id < before_id)
@@ -401,7 +403,7 @@ async def set_preferences(
 async def user_summary(
     user_id: uuid.UUID, ctx: WorkspaceDep, session: SessionDep
 ) -> dict[str, Any]:
-    ctx.principal.require_member()
+    ctx.principal.require_person_or_admin()
     role = await workspaces_service.membership_role(session, ctx.workspace.id, user_id)
     if role is None:
         raise NotFound("user is not a member")

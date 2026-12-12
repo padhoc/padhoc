@@ -115,6 +115,23 @@ class Principal:
             return
         raise Forbidden("not a member of this workspace")
 
+    def require_person(self) -> None:
+        """Logged-in members only. No token passes, whatever its kind: what this guards holds
+        exact numbers or people's details (the audit log), and every number a token reads is
+        protected."""
+        if self.user is not None and self.role is not None:
+            return
+        raise Forbidden("this is for logged-in members; tokens cannot read it")
+
+    def require_person_or_admin(self) -> None:
+        """Logged-in members and admin tokens, which manage members. Agent and service tokens
+        have no business with who the members are."""
+        if self.user is not None and self.role is not None:
+            return
+        if self.token is not None and self.token.kind == TokenKind.ADMIN:
+            return
+        raise Forbidden("this is for logged-in members and admin tokens")
+
     def allowed_source(self, source_id: uuid.UUID) -> bool:
         if self.token is None:
             return True
