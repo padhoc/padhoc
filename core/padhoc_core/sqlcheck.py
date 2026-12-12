@@ -2,7 +2,8 @@
 
 The agent writes ordinary SQL. The rules live around it, not in a custom language:
 
-1. Exactly one ``SELECT`` (CTEs and subqueries allowed; no ``UNION``, no ``INTO``, no locks).
+1. Exactly one ``SELECT`` (CTEs and subqueries allowed; no ``UNION``, no ``INTO``, no locks,
+   no column alias lists: every check follows columns by name).
 2. Every table is a dataset of the catalog, in the views schema; unknown names are rejected.
 3. Every dataset used is released for the requested purpose.
 4. The key column is in the output; every output column is marked exportable.
@@ -287,6 +288,20 @@ class _Checker:
                         "unknown_parameter", f"unknown parameter :{name}", "only :asof is available"
                     )
 
+    def check_alias_lists(self, tree: exp.Expression) -> None:
+        """``WITH c(x) AS (…)``, ``(…) AS t(x)`` and ``FROM d AS t(x)`` rename columns by
+        position. The checks for exportable and sensitive columns follow names, so a rename
+        like that would carry the key into a comparison, or a first name out under the name
+        of an exportable column. Named with ``AS`` inside the query, the same columns are
+        followed."""
+        for alias in tree.find_all(exp.TableAlias):
+            if alias.args.get("columns"):
+                self.fail(
+                    "column_alias_list",
+                    f"{alias.sql(dialect=self.dialect)[:60]} renames columns by position",
+                    "name the columns with AS inside the CTE or subquery",
+                )
+
     def rewrite_time(self, tree: exp.Expression) -> exp.Expression:
         def transform(node: exp.Expression) -> exp.Expression:
             if isinstance(node, exp.CurrentTimestamp):
@@ -515,6 +530,7 @@ def validate_query(
     tree = checker.insert_segments(parsed)
     assert isinstance(tree, exp.Select)
     checker.check_forbidden(tree)
+    checker.check_alias_lists(agent_sql)
     forbidden = {name.upper() for name in FORBIDDEN_FUNCTIONS}
     for name in disallowed_functions(agent_sql):
         if name not in forbidden:

@@ -129,7 +129,8 @@ create_snapshot({"source": "demo-store", "purpose": "marketing", "definition": {
 
 An admin can let a source accept agent SQL for lists (`agent_sql`). The rules:
 
-- One `SELECT`; CTEs and subqueries are fine, `UNION` is not (yet).
+- One `SELECT`; CTEs and subqueries are fine, `UNION` is not (yet). Name columns with `AS`:
+  column alias lists (`WITH c(x) AS …`, `(…) AS t(x)`) rename by position and are rejected.
 - Only datasets from the catalog that are released for the purpose; no schema prefix needed.
 - The key column must be in the output; only exportable columns may be selected (others may be
   used in `WHERE`). A column named like the key or a PII column must be that column as it is

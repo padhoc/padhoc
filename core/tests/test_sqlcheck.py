@@ -223,6 +223,27 @@ def test_a_sensitive_column_may_change_case_or_name(
     check(catalog, asof, sql)
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # The key renamed by position, then compared with an address: a presence test.
+        "WITH c(x) AS (SELECT email FROM marketing_contacts) SELECT email FROM marketing_contacts "
+        "WHERE EXISTS (SELECT 1 FROM c WHERE c.x = 'a@example.org')",
+        "SELECT email FROM marketing_contacts WHERE EXISTS "
+        "(SELECT 1 FROM (SELECT email FROM marketing_contacts) t(x) WHERE t.x = 'a@example.org')",
+        # A first name, or a non-exportable score, out under the name of an exportable column.
+        "WITH c(email, country) AS (SELECT email, first_name FROM marketing_contacts) "
+        "SELECT email, country FROM c",
+        "WITH c(email, country) AS (SELECT email, internal_score FROM marketing_contacts) "
+        "SELECT email, country FROM c",
+        "SELECT m.email, m.country FROM marketing_contacts AS m(email, country)",
+    ],
+)
+def test_column_alias_lists_are_rejected(catalog: Catalog, asof: datetime, sql: str) -> None:
+    """The checks follow columns by name; an alias list renames them by position."""
+    assert "column_alias_list" in codes(catalog, asof, sql)
+
+
 def test_values_lists_are_rejected(catalog: Catalog, asof: datetime) -> None:
     sql = "SELECT m.email FROM marketing_contacts m JOIN (VALUES ('a@example.org')) AS v(email) ON m.email = v.email"
     assert "forbidden_clause" in codes(catalog, asof, sql)
