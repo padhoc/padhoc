@@ -236,6 +236,46 @@ async def logout(session: AsyncSession, token: str) -> None:
 # --- magic links ------------------------------------------------------------------------------
 
 
+# A sign-in link is e-mailed at most once a minute and five times an hour per account.
+MAGIC_LINK_COOLDOWN = timedelta(minutes=1)
+MAGIC_LINKS_PER_HOUR = 5
+
+
+async def request_magic_link(session: AsyncSession, email: str, ip: str | None) -> None:
+    """Queue a sign-in link for an active account; nothing for an unknown address. Nothing is
+    sent while the request waits, so a known and an unknown address answer alike and as fast,
+    and an outage of the mail provider shows in neither. One link per account waits at a time
+    (queueing lock); the worker makes it, so its token never sits in the job queue."""
+    from padhoc_core.jobs import QUEUE_NOTIFICATIONS, SEND_MAGIC_LINK
+    from padhoc_core.services import outbox
+
+    user = await get_user_by_email(session, email)
+    if user is None or not user.is_active:
+        return
+    outbox.enqueue(
+        session,
+        SEND_MAGIC_LINK,
+        queue=QUEUE_NOTIFICATIONS,
+        queueing_lock=f"magic-link:{user.id}",
+        user_id=str(user.id),
+        ip=ip,
+    )
+
+
+async def issue_magic_link(session: AsyncSession, settings: Settings, user: User) -> str | None:
+    """A new link, unless the account got one in the last minute or five in the last hour."""
+    now = _now()
+    recent = await session.execute(
+        select(MagicLink.created_at).where(
+            MagicLink.user_id == user.id, MagicLink.created_at >= now - timedelta(hours=1)
+        )
+    )
+    times = list(recent.scalars())
+    if len(times) >= MAGIC_LINKS_PER_HOUR or any(t >= now - MAGIC_LINK_COOLDOWN for t in times):
+        return None
+    return await create_magic_link(session, settings, user)
+
+
 async def create_magic_link(session: AsyncSession, settings: Settings, user: User) -> str:
     token, token_hash = generate_opaque_token()
     session.add(

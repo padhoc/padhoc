@@ -21,6 +21,7 @@ PROCESS_DELETION_REQUEST = "padhoc.process_deletion_request"
 CLEANUP = "padhoc.cleanup"
 POLL_DELIVERIES = "padhoc.poll_deliveries"
 RULE_APPROVALS_DIGEST = "padhoc.rule_approvals_digest"
+SEND_MAGIC_LINK = "padhoc.send_magic_link"
 
 QUEUE_EXPORTS = "exports"
 QUEUE_DELIVERIES = "deliveries"

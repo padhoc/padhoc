@@ -57,6 +57,7 @@ from padhoc_core.jobs import (
     QUEUE_NOTIFICATIONS,
     RENDER_DELIVERY,
     RULE_APPROVALS_DIGEST,
+    SEND_MAGIC_LINK,
     get_app,
 )
 from padhoc_core.renditions import Recipe, RenderInput, RenderResult, render
@@ -69,6 +70,7 @@ from padhoc_core.sealing import (
     seal,
 )
 from padhoc_core.services import approval_rules, outbox
+from padhoc_core.services import auth as auth_service
 from padhoc_core.services import deletion as deletion_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
@@ -935,6 +937,43 @@ async def forward_notification(notification_id: str) -> None:
                     raise
         notification.forwarded = outcomes
         await session.commit()
+
+
+# --- sign-in links ---------------------------------------------------------------------------------
+
+
+@app.task(name=SEND_MAGIC_LINK, queue=QUEUE_NOTIFICATIONS)
+async def send_magic_link(user_id: str, ip: str | None = None) -> None:
+    """Make and e-mail a sign-in link (auth_service.request_magic_link queued it)."""
+    from padhoc_core.notify.email import sender_from_settings
+
+    settings = runtime.settings
+    async with runtime.session() as session:
+        user = await session.get(User, uuid.UUID(user_id))
+        if user is None or not user.is_active:
+            return
+        token = await auth_service.issue_magic_link(session, settings, user)
+        if token is None:
+            log.info("sign-in link for user %s skipped: one was sent recently", user_id)
+            return
+        audit.record(
+            session,
+            workspace_id=None,
+            actor=Actor.user(user.id, user.email, ip),
+            action="login.magic_link_sent",
+        )
+        email = user.email
+        await session.commit()
+    sender = sender_from_settings(settings)
+    if sender is None:
+        return
+    link = f"{settings.base_url.rstrip('/')}/login/magic?token={token}"
+    await sender.send(
+        to=email,
+        subject="[Padhoc] Your login link",
+        text=f"Open this link to log in (valid {settings.magic_link_ttl_minutes} minutes):"
+        f"\n\n{link}\n\nIf you did not request it, ignore this e-mail.",
+    )
 
 
 # --- deletion requests ----------------------------------------------------------------------------

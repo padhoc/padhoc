@@ -130,25 +130,7 @@ async def request_magic_link(
         raise ValidationFailed(
             "magic links need e-mail to be configured", code="email_not_configured"
         )
-    user = await auth_service.get_user_by_email(session, body.email)
-    if user is not None and user.is_active:
-        token = await auth_service.create_magic_link(session, settings, user)
-        from padhoc_core.notify.email import sender_from_settings
-
-        sender = sender_from_settings(settings)
-        link = f"{settings.base_url.rstrip('/')}/login/magic?token={token}"
-        if sender is not None:
-            await sender.send(
-                to=user.email,
-                subject="[Padhoc] Your login link",
-                text=f"Open this link to log in (valid {settings.magic_link_ttl_minutes} minutes):\n\n{link}\n\nIf you did not request it, ignore this e-mail.",
-            )
-        audit.record(
-            session,
-            workspace_id=None,
-            actor=Actor.user(user.id, user.email, client_ip(request)),
-            action="login.magic_link_sent",
-        )
+    await auth_service.request_magic_link(session, body.email, client_ip(request))
     return {"ok": True}
 
 
