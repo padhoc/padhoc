@@ -410,9 +410,10 @@ async def test_deletion_request_derives_child_and_logs_delivered(
     await world.drain()
     done = ok(await client.get(f"/api/v1/workspaces/{ws}/deletion-requests/{request['id']}"))
     assert done["status"] == "done"
-    actions = {m["snapshot_id"]: m["action"] for m in done["matches"]}
-    assert actions.get(setup["snapshot"]["id"]) == "logged_delivered"
-    assert actions.get(setup["child"]["id"]) == "derive_child"
+    actions = {m["snapshot_id"]: (m["action"], m["delivered"]) for m in done["matches"]}
+    # Delivered once, still active: logged as delivered, and a child takes what has not left.
+    assert actions.get(setup["snapshot"]["id"]) == ("derive_child", True)
+    assert actions.get(setup["child"]["id"]) == ("derive_child", False)
 
     async with world.agent(setup["agent"]) as agent:
         parent = ok(await agent.get(f"/api/v1/workspaces/{ws}/snapshots/{setup['child']['id']}"))

@@ -960,7 +960,11 @@ async def process_deletion_request(request_id: str) -> None:
                 .limit(1)
             )
             was_delivered = delivered.first() is not None
-            if snapshots_service.is_active(snapshot) and not was_delivered:
+            # Decided per delivery, not per snapshot: an active snapshot always gets a child
+            # without the key, and every delivery that has not left moves to it (a feed, an
+            # approved or pending one). Those that left stay, flagged by 'delivered', for the
+            # destination's own suppression.
+            if snapshots_service.is_active(snapshot):
                 action = "derive_child"
                 outbox.enqueue(
                     session,
