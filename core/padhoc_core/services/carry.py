@@ -60,7 +60,9 @@ async def _carried(
     session: AsyncSession, principal: Principal, delivery: Delivery
 ) -> tuple[Destination, Snapshot, Rendition]:
     """Everything that must still hold before data leaves: an agent destination this token may
-    use, a delivery approved for exactly this sealed rendition, and data that has not expired."""
+    use, the token that asked for the delivery (when a token did), the scopes request_delivery
+    checks for that token, a delivery approved for exactly this sealed rendition, and data that
+    has not expired."""
     destination = await session.get(Destination, delivery.destination_id)
     snapshot = await session.get(Snapshot, delivery.snapshot_id)
     assert destination is not None and snapshot is not None
@@ -72,6 +74,15 @@ async def _carried(
     if not principal.allowed_destination(destination.id):
         raise Forbidden(
             f"this token may not deliver to {destination.slug!r}", code="destination_not_allowed"
+        )
+    requester = delivery.requested_by_token_id
+    if requester is not None and principal.token is not None and principal.token.id != requester:
+        raise Forbidden(
+            "another token asked for this delivery; only it may carry it", code="not_requester"
+        )
+    if not principal.allowed_purpose(snapshot.purpose):
+        raise Forbidden(
+            f"this token may not deliver purpose {snapshot.purpose!r}", code="purpose_not_allowed"
         )
     if delivery.status not in (DeliveryStatus.APPROVED, DeliveryStatus.DELIVERING):
         raise InvalidState(f"delivery is {delivery.status}", code="delivery_not_approved")
@@ -90,6 +101,12 @@ async def _carried(
         )
     if not snapshots_service.is_active(snapshot) or rendition.data_deleted_at is not None:
         raise InvalidState("the approved data has expired", code="snapshot_expired")
+    cap = principal.max_delivery_rows
+    if cap is not None and (rendition.row_count or 0) > cap:
+        raise Forbidden(
+            f"this token may deliver at most {cap:,} rows; the approved file has more",
+            code="row_cap_exceeded",
+        )
     return destination, snapshot, rendition
 
 
@@ -114,10 +131,12 @@ async def request_delivery_grant(
             f"at most {settings.carry_grants_per_delivery} grants per delivery",
             code="grant_limit",
         )
+    # A newer grant replaces this token's own open ones, never another token's.
     open_grants = await session.execute(
         select(Grant).where(
             Grant.delivery_id == delivery.id,
             Grant.kind == GrantKind.CARRY,
+            Grant.token_id == principal.token.id,
             Grant.redeemed_at.is_(None),
             Grant.revoked_at.is_(None),
         )
