@@ -108,3 +108,21 @@ async def test_a_delivered_sibling_does_not_keep_the_feed_serving_the_person(
     parent = ok(await world.client.get(f"/api/v1/workspaces/{ws}/snapshots/{snapshot['id']}"))
     assert parent["superseded_by_id"]
     assert FIRST not in await _served(world, address)
+
+
+async def test_two_requests_for_one_snapshot_both_erase(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
+) -> None:
+    """Both requests matched the same active snapshot; the second derivation found its parent
+    superseded by the first and did nothing, and the request still said done."""
+    ws, token, address, snapshot = await _feed_with_snapshot(world, demo_connection, "erase two")
+    await _approved(world, ws, token, snapshot["id"])
+    served = await _served(world, address)
+    assert {FIRST, SECOND} <= served
+    await _approved(world, ws, token, snapshot["id"])
+
+    first, second = await _erase(world, ws, FIRST, SECOND)
+    assert first["status"] == second["status"] == "done"
+    remaining = await _served(world, address)
+    assert FIRST not in remaining and SECOND not in remaining
+    assert len(remaining) == len(served) - 2

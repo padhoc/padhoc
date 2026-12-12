@@ -139,8 +139,12 @@ async def move_to_child(
         approval = await deliveries_service.approval_for_delivery(session, delivery.id)
         rendition = await renditions_service.current_rendition(session, delivery.id)
         if rendition is not None:
-            rendition.status = RenditionStatus.SUPERSEDED
+            # A rendition still rendering from an earlier erasure carries the approval it was
+            # to inherit: a second erasure before it sealed passes that on.
             inherit: str | None = None
+            if rendition.status != RenditionStatus.SEALED:
+                inherit = (rendition.context or {}).get("inherit_approval_id")
+            rendition.status = RenditionStatus.SUPERSEDED
             if approval is not None and approval.status in (
                 ApprovalStatus.APPROVED,
                 ApprovalStatus.PENDING,

@@ -303,13 +303,20 @@ async def _fail_snapshot(snapshot_id: uuid.UUID, error: str) -> None:
 async def derive_snapshot(
     parent_id: str, remove_hmacs: list[str], reason: str, request_id: str | None = None
 ) -> str | None:
-    """Create a child of ``parent_id`` without the rows whose key HMAC is in ``remove_hmacs``."""
+    """Create a child of ``parent_id`` without the rows whose key HMAC is in ``remove_hmacs``.
+
+    Derivations of a workspace run one at a time (their lock), and one that finds its parent
+    superseded by an earlier derivation follows the chain to the current child: two requests
+    that matched the same snapshot both end up removed from it."""
     settings = runtime.settings
     async with runtime.session() as session:
         parent = await session.get(Snapshot, uuid.UUID(parent_id))
+        while parent is not None and parent.superseded_by_id is not None:
+            parent = await session.get(Snapshot, parent.superseded_by_id)
         if parent is None or not snapshots_service.is_active(parent):
             log.info("parent %s is not active; no derivation", parent_id)
             return None
+        parent_id = str(parent.id)
         workspace = await session.get(Workspace, parent.workspace_id)
         source = await session.get(Source, parent.source_id)
         assert workspace is not None and source is not None
@@ -439,6 +446,7 @@ async def derive_snapshot(
     except Exception as exc:
         log.exception("derivation of %s failed", parent_id)
         await _fail_snapshot(child.id, _unexpected(exc))
+        await _erasure_failed(request_id, parent_id)
         return None
 
     async with runtime.session() as session:
@@ -467,6 +475,27 @@ async def derive_snapshot(
         )
         await runtime.commit(session)
     return str(child.id)
+
+
+async def _erasure_failed(request_id: str | None, parent_id: str) -> None:
+    """A request is done only when a child without its key has sealed: say so when it did not."""
+    if request_id is None:
+        return
+    async with runtime.session() as session:
+        request = await session.get(DeletionRequest, uuid.UUID(request_id))
+        if request is None:
+            return
+        request.status = "failed"
+        audit.record(
+            session,
+            workspace_id=request.workspace_id,
+            actor=SYSTEM,
+            action="deletion_request.failed",
+            object_type="deletion_request",
+            object_id=request.id,
+            details={"snapshot_id": parent_id},
+        )
+        await runtime.commit(session)
 
 
 # --- renditions -----------------------------------------------------------------------------------
@@ -970,6 +999,7 @@ async def process_deletion_request(request_id: str) -> None:
                     session,
                     DERIVE_SNAPSHOT,
                     queue=QUEUE_EXPORTS,
+                    lock=f"derive:{workspace.id}",
                     parent_id=str(snapshot.id),
                     remove_hmacs=[request.key_hmac],
                     reason="deletion_request",
