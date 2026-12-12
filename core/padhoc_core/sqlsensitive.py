@@ -88,6 +88,17 @@ def _pure_column(expression: exp.Expression | None) -> exp.Column | None:
     return node if isinstance(node, exp.Column) else None
 
 
+def _emptiness(node: exp.Expr) -> exp.Column | None:
+    """``NULLIF(<column>, '')``: whether a value is empty, which says no more than IS NULL. Padhoc
+    writes it to count only people whose key is filled in."""
+    if not isinstance(node, exp.Nullif):
+        return None
+    empty = node.expression
+    if not (isinstance(empty, exp.Literal) and empty.is_string and empty.this == ""):
+        return None
+    return _pure_column(node.this)
+
+
 def _has_literal(expression: exp.Expression) -> bool:
     return any(
         isinstance(node, exp.Literal | exp.Placeholder | exp.Parameter)
@@ -96,7 +107,19 @@ def _has_literal(expression: exp.Expression) -> bool:
 
 
 def _is_predicate(node: exp.Expr) -> bool:
-    return isinstance(node, exp.Predicate | exp.Case | exp.If | exp.Any | exp.All)
+    """Nodes that compare values. ``NULLIF(a, b)`` is ``CASE WHEN a = b …``, and
+    ``GREATEST``/``LEAST`` pick by comparing, so they count too."""
+    return isinstance(
+        node,
+        exp.Predicate
+        | exp.Case
+        | exp.If
+        | exp.Any
+        | exp.All
+        | exp.Nullif
+        | exp.Greatest
+        | exp.Least,
+    )
 
 
 class _Checker:
@@ -198,8 +221,14 @@ class _Checker:
             )
 
     def _allowed_comparison(self, predicate: exp.Expr) -> bool:
+        if isinstance(predicate, exp.Nullif):
+            return _emptiness(predicate) is not None
         if isinstance(predicate, exp.Is):
-            return isinstance(predicate.expression, exp.Null)
+            # Only the column's own nullness: NULLIF(email, '…') IS NULL tests the value.
+            return (
+                isinstance(predicate.expression, exp.Null)
+                and _pure_column(predicate.this) is not None
+            )
         if isinstance(predicate, exp.EQ | exp.NullSafeEQ):
             left = _pure_column(predicate.this)
             right = _pure_column(predicate.expression)

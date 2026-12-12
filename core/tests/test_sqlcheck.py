@@ -166,6 +166,12 @@ def test_rejection_carries_hints(catalog: Catalog, asof: datetime) -> None:
         "SELECT m.email FROM marketing_contacts m WHERE m.email IN (SELECT 'a@example.org' FROM fan_orders)",
         "SELECT m.email FROM marketing_contacts m WHERE EXISTS (SELECT 1 FROM marketing_contacts n WHERE n.email = 'a@example.org')",
         "SELECT email FROM marketing_contacts GROUP BY email HAVING max(email) > 'm'",
+        "SELECT email FROM marketing_contacts WHERE NULLIF(email, 'a@example.org') IS NULL",
+        "SELECT email FROM marketing_contacts WHERE lower(nullif(email, 'a@example.org')) IS NULL",
+        "SELECT email FROM marketing_contacts ORDER BY NULLIF(email, 'a@example.org') NULLS FIRST",
+        "SELECT email FROM marketing_contacts WHERE greatest(first_name, 'M') = first_name",
+        "SELECT email FROM marketing_contacts WHERE substring(email FROM '^a@example') IS NOT NULL",
+        "SELECT email, least(first_name, 'M') AS l FROM marketing_contacts",
     ],
 )
 def test_sensitive_columns_are_not_compared_with_values(
@@ -253,6 +259,8 @@ def test_values_lists_are_rejected(catalog: Catalog, asof: datetime) -> None:
     "sql",
     [
         "SELECT email FROM marketing_contacts WHERE email IS NOT NULL AND first_name IS NULL",
+        "SELECT email FROM marketing_contacts WHERE lower(trim(email)) IS NOT NULL",
+        "SELECT email FROM marketing_contacts WHERE NULLIF(CAST(email AS TEXT), '') IS NOT NULL",
         "SELECT m.email FROM marketing_contacts m JOIN marketing_contacts n ON lower(m.email) = lower(n.email)",
         "SELECT email FROM marketing_contacts WHERE email IN (SELECT email FROM marketing_contacts WHERE country = 'NL')",
         "SELECT email, count(DISTINCT first_name) AS names FROM marketing_contacts GROUP BY email HAVING count(DISTINCT first_name) > 1",
