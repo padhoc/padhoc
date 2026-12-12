@@ -267,10 +267,17 @@ async def open_approval(
     session.add(approval)
     await session.flush()
     delivery.status = DeliveryStatus.PENDING_APPROVAL
+    # A disabled destination gets no approval without a person: it waits for one.
+    automatic = destinations_service.usable(destination)
 
-    if inherited_from is not None and inherited_from.status in (
-        ApprovalStatus.APPROVED,
-        ApprovalStatus.SUPERSEDED,
+    if (
+        automatic
+        and inherited_from is not None
+        and inherited_from.status
+        in (
+            ApprovalStatus.APPROVED,
+            ApprovalStatus.SUPERSEDED,
+        )
     ):
         approval.status = ApprovalStatus.APPROVED
         approval.auto = inherited_from.auto
@@ -300,7 +307,7 @@ async def open_approval(
         k_anonymity=workspace_policy(workspace, settings).k_anonymity,
     )
     approval.rule_check = decision.check
-    if decision.rule is not None:
+    if automatic and decision.rule is not None:
         rule = decision.rule
         approval.status = ApprovalStatus.APPROVED
         approval.auto = True

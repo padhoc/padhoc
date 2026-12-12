@@ -15,6 +15,7 @@ from padhoc_core.db.models import Delivery, Destination, Grant, Snapshot, Worksp
 from padhoc_core.enums import DeliveryStatus
 from padhoc_core.errors import Forbidden, InvalidState
 from padhoc_core.services import deliveries as deliveries_service
+from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal
 from padhoc_core.storage import Storage, snapshot_prefix
@@ -49,7 +50,7 @@ async def issue_grant(
             "no approved delivery of this snapshot to your destination", code="not_approved"
         )
     destination = await session.get(Destination, token.destination_id)
-    if destination is None or not destination.enabled:
+    if destination is None or not destinations_service.usable(destination):
         raise InvalidState("destination is disabled", code="destination_disabled")
     keys = await session.get(WorkspaceKeys, workspace.id)
 

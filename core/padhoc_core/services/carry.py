@@ -33,6 +33,7 @@ from padhoc_core.enums import (
 from padhoc_core.errors import Forbidden, InvalidState, NotFound, ValidationFailed
 from padhoc_core.renditions import rendition_prefix
 from padhoc_core.services import deliveries as deliveries_service
+from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import Principal
@@ -75,6 +76,8 @@ async def _carried(
         raise Forbidden(
             f"this token may not deliver to {destination.slug!r}", code="destination_not_allowed"
         )
+    if not destinations_service.usable(destination):
+        raise InvalidState("destination is disabled", code="destination_disabled")
     requester = delivery.requested_by_token_id
     if requester is not None and principal.token is not None and principal.token.id != requester:
         raise Forbidden(

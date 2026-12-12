@@ -663,6 +663,17 @@ async def deliver(delivery_id: str) -> None:
             )
             await runtime.commit(session)
             return
+        if not destinations_service.usable(destination):
+            await deliveries_service.mark_failed(
+                session,
+                settings,
+                workspace,
+                delivery,
+                error="destination_disabled: the destination was disabled before the push",
+                actor=SYSTEM,
+            )
+            await runtime.commit(session)
+            return
         keyring = await get_keyring(session, settings, workspace.id)
         credentials = destinations_service.decrypt_credentials(keyring, destination)
         await deliveries_service.mark_delivering(session, delivery)

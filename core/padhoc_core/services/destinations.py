@@ -377,6 +377,12 @@ def recipe_for(destination: Destination, snapshot: Snapshot) -> renditions.Recip
     )
 
 
+def usable(destination: Destination) -> bool:
+    """Active and enabled. Checked when a delivery is requested, and again at every later step
+    that moves data or approves it on its own: an admin's switch stops what is under way."""
+    return destination.enabled and destination.state == DestinationState.ACTIVE
+
+
 def check_compatibility(destination: Destination, snapshot: Snapshot) -> None:
     """Rejected before any approval: an inactive destination, a wrong key type, a mapping that
     names unknown columns, or a recipe that cannot render this snapshot."""
