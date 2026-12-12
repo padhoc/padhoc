@@ -122,6 +122,22 @@ def test_current_date_and_limit_warning(catalog: Catalog, asof: datetime) -> Non
             "SELECT email FROM marketing_contacts UNION SELECT email FROM fan_orders",
             ["set_operation"],
         ),
+        (
+            "SELECT m.email, (SELECT a.internal_score FROM marketing_contacts a "
+            "WHERE a.fan_id = m.fan_id UNION ALL SELECT b.internal_score FROM marketing_contacts b "
+            "WHERE b.fan_id = m.fan_id AND 1 = 0) AS score FROM marketing_contacts m",
+            ["set_operation"],
+        ),
+        (
+            "WITH u AS (SELECT email FROM marketing_contacts "
+            "EXCEPT SELECT email FROM marketing_contacts WHERE country = 'NL') SELECT email FROM u",
+            ["set_operation", "unknown_column"],
+        ),
+        (
+            "SELECT email FROM marketing_contacts WHERE fan_id IN "
+            "(SELECT fan_id FROM fan_orders INTERSECT SELECT fan_id FROM fan_orders)",
+            ["set_operation"],
+        ),
         ("SELECT email FROM generate_series(1, 10)", ["table_function", "unknown_column"]),
         ("DELETE FROM marketing_contacts", ["not_a_select"]),
         (

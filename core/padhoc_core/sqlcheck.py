@@ -2,7 +2,7 @@
 
 The agent writes ordinary SQL. The rules live around it, not in a custom language:
 
-1. Exactly one ``SELECT`` (CTEs and subqueries allowed; no ``UNION``, no ``INTO``, no locks,
+1. Exactly one ``SELECT`` (CTEs and subqueries allowed; no ``UNION`` anywhere, no ``INTO``, no locks,
    no column alias lists: every check follows columns by name).
 2. Every table is a dataset of the catalog, in the views schema; unknown names are rejected.
 3. Every dataset used is released for the requested purpose.
@@ -255,7 +255,15 @@ class _Checker:
 
     def check_forbidden(self, tree: exp.Expression) -> None:
         for node in tree.walk():
-            if isinstance(node, FORBIDDEN_NODE_TYPES):
+            if isinstance(node, exp.SetOperation):
+                # Anywhere, not only on top: the output checks follow one SELECT per scope, and
+                # a UNION in a subquery carried a non-exportable column out unchecked.
+                self.fail(
+                    "set_operation",
+                    "UNION/INTERSECT/EXCEPT are not supported in v1",
+                    "combine conditions with OR, or use a CTE",
+                )
+            elif isinstance(node, FORBIDDEN_NODE_TYPES):
                 label = node.sql(dialect=self.dialect)[:60]
                 if isinstance(node, exp.Rand | exp.Uuid):
                     self.fail(
