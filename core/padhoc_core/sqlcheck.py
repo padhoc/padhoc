@@ -333,6 +333,26 @@ class _Checker:
                     "name the columns with AS inside the CTE or subquery",
                 )
 
+    def check_key_output(self, tree: exp.Expression) -> None:
+        """Record keys, and with them the cell-key noise, are hashed from the key's text. An
+        output named like the key but computed (``upper(email)``, ``email || 'x'``, a rename)
+        would give the same people new noise on every wording, and averaging those previews
+        gives the exact count. So in every scope it is the key column itself."""
+        for select in tree.find_all(exp.Select):
+            for projection in select.expressions:
+                if projection.alias_or_name != self.key_column:
+                    continue
+                inner = projection.this if isinstance(projection, exp.Alias) else projection
+                while isinstance(inner, exp.Paren):
+                    inner = inner.this
+                if not (isinstance(inner, exp.Column) and inner.name == self.key_column):
+                    self.fail(
+                        "key_transform",
+                        f"the key column {self.key_column!r} must be selected as it is",
+                        f"Padhoc normalizes keys itself: select {self.key_column} without "
+                        "functions, casts or a rename",
+                    )
+
     def rewrite_time(self, tree: exp.Expression) -> exp.Expression:
         def transform(node: exp.Expression) -> exp.Expression:
             if isinstance(node, exp.CurrentTimestamp):
@@ -580,6 +600,8 @@ def validate_query(
     sensitive = check_sensitive(agent_sql, sensitive_names(catalog, key_column, key_type))
     for code, message, hint in sensitive.problems:
         checker.fail(code, message, hint)
+    if not aggregate:
+        checker.check_key_output(agent_sql)
     if checker.problems:
         _raise(checker)
     return ValidatedQuery(

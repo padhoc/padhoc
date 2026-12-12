@@ -133,9 +133,10 @@ An admin can let a source accept agent SQL for lists (`agent_sql`). The rules:
   column alias lists (`WITH c(x) AS …`, `(…) AS t(x)`) rename by position and are rejected.
 - Only datasets from the catalog that are released for the purpose; no schema prefix needed.
 - The key column must be in the output; only exportable columns may be selected (others may be
-  used in `WHERE`). A column named like the key or a PII column must be that column as it is
-  (`lower`, `upper`, `trim` and casts are fine); a column computed from one gets a name of its
-  own and shows as `***` in examples.
+  used in `WHERE`). Select the key column as it is, without functions or casts: Padhoc
+  normalizes keys itself. A column named like a PII column must be that column (`lower`,
+  `upper`, `trim` and casts are fine); a column computed from one gets a name of its own and
+  shows as `***` in examples.
 - `{{segment:slug}}` expands to the catalog's definition. `:asof`, `now()`, `CURRENT_DATE` all
   become one recorded timestamp so the query can be replayed.
 - Functions come from an allow-list of common aggregate, text, number and date functions;

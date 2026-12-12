@@ -64,3 +64,32 @@ async def test_a_list_below_k_says_nothing_of_its_size(
         report = result["report"]
         assert "sample_rows" not in report and report["based_on_sample"] is False
         assert report["rows"]["count"] is None
+
+
+async def test_the_key_cannot_be_reworded_for_new_noise(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
+) -> None:
+    """The noise is keyed on the key's text: with upper(email), email || 'x' and so on, one set
+    of people got a new count per wording, and the extremes of thirty previews gave the exact
+    count. Only the key itself is accepted."""
+    demo = await demo_workspace(world, demo_connection, "key wordings")
+    population = "FROM marketing_contacts WHERE fan_id BETWEEN 1 AND 40"
+    plain = await mcp_call(
+        world,
+        demo["agent"],
+        "preview_query",
+        {"source": "demo-club", "purpose": "marketing", "query": f"SELECT email {population}"},
+    )
+    assert plain["estimated_rows"]
+    for key in ("upper(email)", "lower(email)", "CAST(email AS TEXT)", "(email || 'k7')"):
+        reworded = await mcp_call(
+            world,
+            demo["agent"],
+            "preview_query",
+            {
+                "source": "demo-club",
+                "purpose": "marketing",
+                "query": f"SELECT {key} AS email {population}",
+            },
+        )
+        assert "must be selected as it is" in reworded.get("error", ""), (key, reworded)

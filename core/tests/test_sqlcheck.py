@@ -233,9 +233,10 @@ def test_a_column_named_like_a_sensitive_one_is_that_column(
 @pytest.mark.parametrize(
     "sql",
     [
-        "SELECT lower(trim(email)) AS email, upper(first_name) AS first_name FROM marketing_contacts",
-        "SELECT CAST(email AS TEXT) AS email FROM marketing_contacts",
-        "WITH a AS (SELECT email AS e FROM marketing_contacts) SELECT e AS email FROM a",
+        "SELECT email, lower(trim(first_name)) AS first_name FROM marketing_contacts",
+        "SELECT email, CAST(first_name AS TEXT) AS first_name FROM marketing_contacts",
+        "WITH a AS (SELECT email, first_name AS f FROM marketing_contacts) "
+        "SELECT email, f AS first_name FROM a",
         "SELECT email, substring(email, 2, 1) AS c02, left(first_name, 1) AS f FROM marketing_contacts",
     ],
 )
@@ -298,6 +299,36 @@ def test_a_cte_name_covers_only_its_scope(catalog: Catalog, asof: datetime, sql:
 )
 def test_a_cte_in_scope_is_read(catalog: Catalog, asof: datetime, sql: str) -> None:
     check(catalog, asof, sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT upper(email) AS email FROM marketing_contacts",
+        "SELECT lower(trim(email)) AS email FROM marketing_contacts",
+        "SELECT CAST(email AS TEXT) AS email FROM marketing_contacts",
+        "SELECT (email || 'k7') AS email FROM marketing_contacts",
+        "WITH a AS (SELECT email AS e FROM marketing_contacts) SELECT e AS email FROM a",
+        "WITH a AS (SELECT upper(email) AS email FROM marketing_contacts) SELECT email FROM a",
+    ],
+)
+def test_the_key_is_selected_as_it_is(catalog: Catalog, asof: datetime, sql: str) -> None:
+    """Each wording of the key would give the same people new noise."""
+    assert "key_transform" in codes(catalog, asof, sql)
+
+
+def test_an_id_key_is_selected_as_it_is_too(catalog: Catalog, asof: datetime) -> None:
+    with pytest.raises(QueryRejected) as caught:
+        validate_query(
+            "SELECT fan_id + 0 AS fan_id FROM marketing_contacts",
+            catalog=catalog,
+            views_schema="padhoc",
+            purpose="marketing",
+            key_column="fan_id",
+            key_type="id",
+            asof=asof,
+        )
+    assert [p["code"] for p in caught.value.details["problems"]] == ["key_transform"]
 
 
 def test_values_lists_are_rejected(catalog: Catalog, asof: datetime) -> None:
