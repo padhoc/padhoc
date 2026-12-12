@@ -186,6 +186,43 @@ def test_sensitive_columns_come_from_the_data(catalog: Catalog, asof: datetime, 
     assert "sensitive_origin" in codes(catalog, asof, sql)
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT substring(email, 2) AS email FROM marketing_contacts",
+        "SELECT email, right(first_name, 3) AS first_name FROM marketing_contacts",
+        "SELECT email, trim(leading 'A' from first_name) AS first_name FROM marketing_contacts",
+        "SELECT email, min(first_name) AS first_name FROM marketing_contacts GROUP BY email",
+        "WITH a AS (SELECT email, substring(first_name, 2) AS x FROM marketing_contacts) "
+        "SELECT email, x AS first_name FROM a",
+        "WITH a AS (SELECT reverse(email) AS email FROM marketing_contacts) SELECT email FROM a",
+        "SELECT s.email FROM (SELECT lower(substring(email, 4)) AS email "
+        "FROM marketing_contacts) s",
+    ],
+)
+def test_a_column_named_like_a_sensitive_one_is_that_column(
+    catalog: Catalog, asof: datetime, sql: str
+) -> None:
+    """Reports show the first character of the key and of PII columns: a value moved under
+    that name would show a different character each time."""
+    assert "sensitive_transform" in codes(catalog, asof, sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT lower(trim(email)) AS email, upper(first_name) AS first_name FROM marketing_contacts",
+        "SELECT CAST(email AS TEXT) AS email FROM marketing_contacts",
+        "WITH a AS (SELECT email AS e FROM marketing_contacts) SELECT e AS email FROM a",
+        "SELECT email, substring(email, 2, 1) AS c02, left(first_name, 1) AS f FROM marketing_contacts",
+    ],
+)
+def test_a_sensitive_column_may_change_case_or_name(
+    catalog: Catalog, asof: datetime, sql: str
+) -> None:
+    check(catalog, asof, sql)
+
+
 def test_values_lists_are_rejected(catalog: Catalog, asof: datetime) -> None:
     sql = "SELECT m.email FROM marketing_contacts m JOIN (VALUES ('a@example.org')) AS v(email) ON m.email = v.email"
     assert "forbidden_clause" in codes(catalog, asof, sql)

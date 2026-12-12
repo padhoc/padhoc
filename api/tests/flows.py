@@ -177,6 +177,31 @@ async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]
     }
 
 
+async def mcp_call(
+    world: World, token: str, tool: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    """Call one MCP tool as ``token``. Returns its structured result; a tool error is
+    ``{"error": <text>}``."""
+    response = await world.client.post(
+        "/mcp",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+        },
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+        },
+    )
+    result = ok(response)["result"]
+    if result.get("isError"):
+        return {"error": result["content"][0]["text"]}
+    return dict(result["structuredContent"])
+
+
 async def _wait_sealed(
     agent: httpx.AsyncClient, world: World, ws: str, snapshot_id: str
 ) -> dict[str, Any]:

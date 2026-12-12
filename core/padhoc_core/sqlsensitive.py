@@ -13,9 +13,13 @@ score above 0.7. So the key column (for e-mail and phone keys) and every PII col
 
 A column computed from a sensitive column (``lower(email) AS e``, ``left(email, 3) AS p``) is
 sensitive too, and a column named like a sensitive one must come from one, so a literal cannot
-be smuggled in through a CTE (``WITH x AS (SELECT 'someone@…' AS email) …``). The checks run on
-the agent's query before ``{{segment:…}}`` macros are expanded: segments are written by admins
-and published in the catalog, so they may filter on whatever the admin decides.
+be smuggled in through a CTE (``WITH x AS (SELECT 'someone@…' AS email) …``). It must also be
+that column as it is, apart from ``lower``, ``upper``, ``trim`` and casts: reports show the first
+character of a PII column and of an e-mail key, so ``substring(email, 2) AS email`` would show
+the second, and the next preview the third. Under a name of its own a computed column shows
+nothing in reports (``report.column_policies``). The checks run on the agent's query before
+``{{segment:…}}`` macros are expanded: segments are written by admins and published in the
+catalog, so they may filter on whatever the admin decides.
 """
 
 from __future__ import annotations
@@ -29,6 +33,17 @@ from sqlglot import exp
 _PURE_WRAPPERS = (exp.Paren, exp.Lower, exp.Upper, exp.Trim, exp.Cast)
 # Clauses where a sensitive column may only appear inside an allowed comparison.
 _FILTER_CLAUSES = frozenset({"where", "having", "qualify", "joins", "prewhere"})
+
+
+def _pass_through(expression: exp.Expression) -> exp.Column | None:
+    """The column a value is, when it is one apart from case, surrounding spaces and type: the
+    first character a mask shows is then the column's own."""
+    node: exp.Expression | None = expression
+    while isinstance(node, exp.Paren | exp.Lower | exp.Upper | exp.Cast | exp.Trim):
+        if isinstance(node, exp.Trim) and node.args.get("expression") is not None:
+            return None  # trim(leading 'f' from email) moves the next character to the front
+        node = node.this
+    return node if isinstance(node, exp.Column) else None
 
 
 @dataclass(slots=True)
@@ -88,6 +103,10 @@ class _Checker:
     def __init__(self, tree: exp.Select, names: set[str]) -> None:
         self.tree = tree
         self.names = set(names)
+        # The columns of the data; reports mask these with their first character.
+        self.columns = set(names)
+        # Names that hold a sensitive value changed beyond case, spaces and type, in any scope.
+        self.transformed: set[str] = set()
         self.problems: list[tuple[str, str, str | None]] = []
 
     def fail(self, code: str, message: str, hint: str | None = None) -> None:
@@ -108,8 +127,27 @@ class _Checker:
                         self.names.add(name)
                         changed = True
 
+    def trace_transforms(self) -> None:
+        """Names are tracked across scopes, so a name changed anywhere counts as changed."""
+        selects = list(self.tree.find_all(exp.Select))
+        changed = True
+        while changed:
+            changed = False
+            for select in selects:
+                for projection in select.expressions:
+                    name, inner = _projection_parts(projection)
+                    if not name or name in self.transformed:
+                        continue
+                    if not (_referenced(inner) & self.names):
+                        continue
+                    column = _pass_through(inner)
+                    if column is None or column.name in self.transformed:
+                        self.transformed.add(name)
+                        changed = True
+
     def check_origins(self) -> None:
-        """A column named like a sensitive one must be computed from one."""
+        """A column named like a sensitive one must be computed from one; named like a column
+        of the data, it must be a column of the data as it is."""
         for select in self.tree.find_all(exp.Select):
             for projection in select.expressions:
                 name, inner = _projection_parts(projection)
@@ -118,6 +156,13 @@ class _Checker:
                         "sensitive_origin",
                         f"column {name!r} must come from the data",
                         f"select {name} from a dataset instead of computing it",
+                    )
+                elif name in self.columns and name in self.transformed:
+                    self.fail(
+                        "sensitive_transform",
+                        f"column {name!r} must be selected as it is",
+                        "lower(), upper(), trim() and casts are fine; give a column computed "
+                        "from it a name of its own (reports then hide its values)",
                     )
 
     def check_uses(self) -> None:
@@ -183,6 +228,7 @@ def check_sensitive(tree: exp.Select, sensitive: set[str]) -> SensitiveCheck:
     """Check how the agent's query uses ``sensitive`` columns. ``tree`` is not modified."""
     checker = _Checker(tree, sensitive)
     checker.propagate()
+    checker.trace_transforms()
     checker.check_origins()
     checker.check_uses()
     return SensitiveCheck(names=checker.names, problems=checker.problems)

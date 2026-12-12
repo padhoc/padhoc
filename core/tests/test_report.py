@@ -96,3 +96,29 @@ def test_standard_warnings() -> None:
     ]
     warnings = standard_warnings(total_rows=90, invalid_rows=5, duplicate_rows=10, source_rows=100)
     assert len(warnings) == 2 and "invalid key" in warnings[0] and "duplicate" in warnings[1]
+
+
+def test_columns_computed_from_pii_show_nothing(catalog: Catalog) -> None:
+    """One character per column, each masked to its first character, would spell out the
+    address; a column computed from PII under a name of its own shows nothing, null included."""
+    columns = ["email", "first_name", "c02", "c03", "fn", "country"]
+    policies = column_policies(catalog, columns, ["email", "first_name", "c02", "c03", "fn"])
+    assert [policies[c].hidden for c in columns] == [False, False, True, True, True, False]
+    report = ReportBuilder(
+        columns=columns, key_column="email", key_type="email", policies=policies, k_anonymity=1
+    )
+    report.observe(
+        {"email": "ada@example.org", "first_name": "Ada", "c02": "d", "c03": None, "fn": "ADA"},
+        "ada@example.org",
+    )
+    example = report.build(
+        total_rows=1, invalid_rows=0, duplicate_rows=0, source_rows=1, warnings=[]
+    )["examples"][0]
+    assert example == {
+        "email": "a***@example.org",
+        "first_name": "A***",
+        "c02": "***",
+        "c03": "***",
+        "fn": "***",
+        "country": None,
+    }

@@ -3,7 +3,10 @@
 Counts, distributions of low-cardinality columns, five masked examples, warnings and, for a
 child snapshot, the difference with its parent. Below the workspace's k-anonymity threshold
 the report carries counts only, and a preview not even those: it says the list is smaller than
-the threshold. Columns computed from PII (``upper(first_name) AS fn``) are masked like PII.
+the threshold. Examples show the first character of a PII column and of the key; a column
+computed from PII under a name of its own (``upper(first_name) AS fn``) shows nothing, because
+first characters of ``substring(email, 2, 1)``, ``substring(email, 3, 1)``, … would spell out
+the value. The validator keeps a column named like a PII column the column itself.
 
 A preview's report is built with a ``Perturber``: every count in it moves by a little, the same
 way each time the same people are counted (ADR 0013). A sealed snapshot gets two reports from
@@ -26,6 +29,7 @@ MAX_DISTINCT = 50
 TOP_VALUES = 20
 SAMPLE_ROWS = 5
 MAX_TEXT = 60
+HIDDEN = "***"
 
 # Keys of a sealed snapshot's stored report: the perturbed report tokens see, and the cell key
 # of its rows (what a child's diff is perturbed with). The cell key is never shown to anyone.
@@ -37,21 +41,28 @@ CELL_KEY = "_cell_key"
 class ColumnPolicy:
     pii: bool = False
     enumerated: bool = False
+    # Computed from PII under a name of its own: examples show nothing of it, not even null.
+    hidden: bool = False
 
 
 def column_policies(
     catalog: Catalog | None, columns: list[str], sensitive: list[str] | None = None
 ) -> dict[str, ColumnPolicy]:
-    """``sensitive`` names output columns the validator traced back to PII (any alias)."""
-    policies = {name: ColumnPolicy(pii=name in (sensitive or [])) for name in columns}
-    if catalog is None:
-        return policies
-    for dataset in catalog.datasets:
+    """``sensitive`` names output columns the validator traced back to PII (any alias). Those
+    that are not a PII column of the catalog are hidden in examples."""
+    traced = set(sensitive or [])
+    policies = {name: ColumnPolicy(pii=name in traced) for name in columns}
+    catalog_pii: set[str] = set()
+    for dataset in catalog.datasets if catalog is not None else []:
         for column in dataset.columns:
+            if column.pii:
+                catalog_pii.add(column.name)
             if column.name in policies:
                 policy = policies[column.name]
                 policy.pii = policy.pii or column.pii
                 policy.enumerated = policy.enumerated or column.allowed_values is not None
+    for name, policy in policies.items():
+        policy.hidden = name in traced and name not in catalog_pii
     return policies
 
 
@@ -179,9 +190,12 @@ class ReportBuilder:
     def _mask(self, row: dict[str, Any], normalized_key: str) -> dict[str, Any]:
         masked: dict[str, Any] = {}
         for name in self.columns:
+            policy = self.policies.get(name, ColumnPolicy())
             if name == self.key_column:
                 masked[name] = mask_key(normalized_key, self.key_type)
-            elif self.policies.get(name, ColumnPolicy()).pii:
+            elif policy.hidden:
+                masked[name] = HIDDEN
+            elif policy.pii:
                 masked[name] = mask_value(row.get(name))
             else:
                 value = row.get(name)
