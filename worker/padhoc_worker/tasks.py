@@ -187,7 +187,7 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
         return
     except Exception as exc:
         log.exception("export of snapshot %s failed", snapshot_id)
-        await _fail_snapshot(snapshot.id, f"{type(exc).__name__}: {exc}")
+        await _fail_snapshot(snapshot.id, _unexpected(exc))
         return
 
     async with runtime.session() as session:
@@ -268,6 +268,12 @@ def _load_membership(parent: Snapshot) -> bytes | None:
     except Exception:
         log.warning("could not load membership index of parent %s", parent.id)
         return None
+
+
+def _unexpected(exc: Exception) -> str:
+    """What a failure that is not Padhoc's own says where tokens can read it: the kind only.
+    Its text may quote a row (a value pyarrow or a driver could not convert) or a link."""
+    return f"internal_error: {type(exc).__name__}; the worker log has the details"
 
 
 async def _fail_snapshot(snapshot_id: uuid.UUID, error: str) -> None:
@@ -432,7 +438,7 @@ async def derive_snapshot(
         result = await asyncio.to_thread(run)
     except Exception as exc:
         log.exception("derivation of %s failed", parent_id)
-        await _fail_snapshot(child.id, f"{type(exc).__name__}: {exc}")
+        await _fail_snapshot(child.id, _unexpected(exc))
         return None
 
     async with runtime.session() as session:
@@ -522,7 +528,7 @@ async def render_delivery(rendition_id: str) -> None:
         result = await asyncio.to_thread(run)
     except Exception as exc:
         log.exception("rendering %s failed", rendition_id)
-        await _rendition_failed(rendition.id, f"{type(exc).__name__}: {exc}")
+        await _rendition_failed(rendition.id, _unexpected(exc))
         return
 
     async with runtime.session() as session:
@@ -686,7 +692,7 @@ async def deliver(delivery_id: str) -> None:
         return
     except Exception as exc:
         log.exception("delivery %s failed", delivery_id)
-        await _delivery_failed(delivery.id, f"{type(exc).__name__}: {exc}")
+        await _delivery_failed(delivery.id, _unexpected(exc))
         return
 
     async with runtime.session() as session:

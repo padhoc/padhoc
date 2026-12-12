@@ -87,9 +87,18 @@ class TrinoAdapter:
         except Exception as exc:
             if _is_connection_error(exc):
                 raise SourceUnavailable(f"could not reach Trino: {_clean(exc)}") from exc
-            raise SourceUnavailable(
-                f"{what} failed: {_clean(exc)}", code="query_failed", status=422
-            ) from exc
+            raise _query_failed(what, exc) from exc
+
+    @staticmethod
+    def _fetch(what: str, fetch: Any, *args: Any) -> Any:
+        """Trino returns from ``execute`` once the first rows arrive: a value that fails a cast
+        further on fails while rows are read."""
+        try:
+            return fetch(*args)
+        except Exception as exc:
+            if _is_connection_error(exc):
+                raise SourceUnavailable(f"could not reach Trino: {_clean(exc)}") from exc
+            raise _query_failed(what, exc) from exc
 
     @staticmethod
     def _columns(cursor: Any) -> list[ColumnInfo]:
@@ -175,7 +184,7 @@ class TrinoAdapter:
         try:
             cursor = connection.cursor()
             self._execute(cursor, f"SELECT count(*) FROM ({sql}) AS padhoc_q", "count")
-            row = cursor.fetchone()
+            row = self._fetch("count", cursor.fetchone)
         finally:
             connection.close()
         return int(row[0]) if row else 0
@@ -185,7 +194,7 @@ class TrinoAdapter:
         try:
             cursor = connection.cursor()
             self._execute(cursor, f"SELECT * FROM ({sql}) AS padhoc_q LIMIT {int(limit)}", "query")
-            rows = [tuple(row) for row in cursor.fetchall()]
+            rows = [tuple(row) for row in self._fetch("query", cursor.fetchall)]
             columns = self._columns(cursor)
         finally:
             connection.close()
@@ -198,12 +207,14 @@ class TrinoAdapter:
             cursor = connection.cursor()
             executed_at = datetime.now(UTC)
             self._execute(cursor, sql, "export query")
-            first = [tuple(row) for row in cursor.fetchmany(chunk_rows)]
+            first = [
+                tuple(row) for row in self._fetch("export query", cursor.fetchmany, chunk_rows)
+            ]
             yield StreamHeader(executed_at=executed_at, columns=self._columns(cursor))
             if first:
                 yield first
             while True:
-                chunk = cursor.fetchmany(chunk_rows)
+                chunk = self._fetch("export query", cursor.fetchmany, chunk_rows)
                 if not chunk:
                     break
                 yield [tuple(row) for row in chunk]
@@ -230,3 +241,31 @@ def _clean(exc: Exception) -> str:
     message = getattr(exc, "message", None) or str(exc)
     lines = str(message).strip().splitlines()
     return lines[0][:300] if lines else exc.__class__.__name__
+
+
+# Errors Trino raises while it analyses a query: their messages quote the query, not data.
+# Others (``Cannot cast '<a first name>' to INT``) are named, not quoted.
+_QUOTABLE_ERRORS = frozenset(
+    {
+        "SYNTAX_ERROR",
+        "COLUMN_NOT_FOUND",
+        "TABLE_NOT_FOUND",
+        "SCHEMA_NOT_FOUND",
+        "CATALOG_NOT_FOUND",
+        "FUNCTION_NOT_FOUND",
+        "AMBIGUOUS_NAME",
+        "MISSING_COLUMN_NAME",
+        "EXPRESSION_NOT_AGGREGATE",
+        "PERMISSION_DENIED",
+        "EXCEEDED_TIME_LIMIT",
+    }
+)
+
+
+def _query_failed(what: str, exc: Exception) -> SourceUnavailable:
+    name = getattr(exc, "error_name", None)
+    if name in _QUOTABLE_ERRORS:
+        detail = _clean(exc)
+    else:
+        detail = f"the source could not run it ({str(name or type(exc).__name__).lower()})"
+    return SourceUnavailable(f"{what} failed: {detail}", code="query_failed", status=422)

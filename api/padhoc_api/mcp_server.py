@@ -170,7 +170,8 @@ class PadhocMCP:
             except Exception as exc:
                 await session.rollback()
                 log.exception("MCP tool failed")
-                raise ToolError(f"internal_error: {exc}") from exc
+                # The kind only: the text of an unexpected error may quote a row.
+                raise ToolError(f"internal_error: {type(exc).__name__}") from exc
             else:
                 await session.commit()
                 await outbox.flush(session, self.jobs)

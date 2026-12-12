@@ -3,6 +3,7 @@ transaction per export so the whole snapshot is a single moment in time."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -133,9 +134,7 @@ class PostgresAdapter:
                 cursor.execute(query)
                 row = cursor.fetchone()
             except psycopg.Error as exc:
-                raise SourceUnavailable(
-                    f"count failed: {_clean(exc)}", code="query_failed", status=422
-                ) from exc
+                raise _query_failed("count", exc) from exc
             finally:
                 connection.rollback()
         return int(row[0]) if row else 0
@@ -150,9 +149,7 @@ class PostgresAdapter:
                 rows = cursor.fetchall()
                 columns = self._columns(cursor, connection)
             except psycopg.Error as exc:
-                raise SourceUnavailable(
-                    f"query failed: {_clean(exc)}", code="query_failed", status=422
-                ) from exc
+                raise _query_failed("query", exc) from exc
             finally:
                 connection.rollback()
         return columns, rows
@@ -170,22 +167,28 @@ class PostgresAdapter:
                 executed_at = executed_at.replace(tzinfo=UTC)
             with connection.cursor(name="padhoc_export", withhold=False) as cursor:
                 cursor.itersize = chunk_rows
+
+                def fetch() -> list[tuple[Any, ...]]:
+                    # A value that fails a cast fails here, while rows are read.
+                    try:
+                        return cursor.fetchmany(chunk_rows)
+                    except psycopg.Error as exc:
+                        raise _query_failed("export query", exc) from exc
+
                 try:
                     cursor.execute(pgsql.SQL(sql))
                 except psycopg.Error as exc:
-                    raise SourceUnavailable(
-                        f"export query failed: {_clean(exc)}", code="query_failed", status=422
-                    ) from exc
+                    raise _query_failed("export query", exc) from exc
                 # Named cursors expose description only after the first fetch in some drivers;
                 # fetch the first chunk before yielding the header.
-                first = cursor.fetchmany(chunk_rows)
+                first = fetch()
                 yield StreamHeader(
                     executed_at=executed_at, columns=self._columns(cursor, connection)
                 )
                 if first:
                     yield first
                 while True:
-                    chunk = cursor.fetchmany(chunk_rows)
+                    chunk = fetch()
                     if not chunk:
                         break
                     yield chunk
@@ -199,3 +202,20 @@ class PostgresAdapter:
 def _clean(exc: Exception) -> str:
     message = str(exc).strip().splitlines()
     return message[0] if message else exc.__class__.__name__
+
+
+# SQLSTATE classes whose messages describe the query and never quote a value from the data:
+# 42 (syntax, unknown names, types, privileges) and 57014 (statement timeout). Other messages,
+# data exceptions above all (``invalid input syntax for type integer: "<a first name>"``),
+# would put a row's value in front of the agent: those errors are named, not quoted.
+_QUOTABLE_SQLSTATES = ("42", "57014")
+
+
+def _query_failed(what: str, exc: psycopg.Error) -> SourceUnavailable:
+    state = exc.sqlstate or ""
+    if state.startswith(_QUOTABLE_SQLSTATES):
+        detail = _clean(exc)
+    else:
+        name = re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower()
+        detail = f"the source could not run it ({name}{f', SQLSTATE {state}' if state else ''})"
+    return SourceUnavailable(f"{what} failed: {detail}", code="query_failed", status=422)
