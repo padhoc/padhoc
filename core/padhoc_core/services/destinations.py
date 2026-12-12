@@ -268,6 +268,14 @@ async def create_destination(
     return destination
 
 
+# Config fields that say where a destination's credentials are sent.
+_CREDENTIAL_ENDPOINTS: dict[str, tuple[str, ...]] = {
+    "brevo": ("api_base",),
+    "resend": ("api_base",),
+    "s3": ("endpoint",),
+}
+
+
 async def update_destination(
     session: AsyncSession,
     destination: Destination,
@@ -287,7 +295,21 @@ async def update_destination(
         destination.name = name.strip()
         changes["name"] = destination.name
     if config is not None:
-        destination.config = validate_config(destination.type, config)
+        validated = validate_config(destination.type, config)
+        current = validate_config(destination.type, dict(destination.config or {}))
+        moved = [
+            name
+            for name in _CREDENTIAL_ENDPOINTS.get(destination.type, ())
+            if validated.get(name) != current.get(name)
+        ]
+        if moved and credentials is None and destination.credentials_enc is not None:
+            # Credentials are write-only: the stored key may not follow a new address unless
+            # whoever moves the destination gives it again.
+            raise ValidationFailed(
+                f"changing {', '.join(moved)} needs the credentials again: they are sent there",
+                details={"fields": moved},
+            )
+        destination.config = validated
         changes["config"] = destination.config
     if credentials is not None:
         destination.credentials_enc = encrypt_credentials(
