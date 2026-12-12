@@ -54,7 +54,13 @@ async def get_user_by_email(session: AsyncSession, email: str) -> User | None:
 
 
 async def create_user(
-    session: AsyncSession, *, email: str, name: str, password: str | None, actor: Actor
+    session: AsyncSession,
+    *,
+    email: str,
+    name: str,
+    password: str | None,
+    actor: Actor,
+    provisioned_by: uuid.UUID | None = None,
 ) -> User:
     email = normalize_email(email)
     if await get_user_by_email(session, email) is not None:
@@ -65,6 +71,7 @@ async def create_user(
         email=email,
         name=name.strip() or email,
         password_hash=hash_password(password) if password else None,
+        provisioned_by_workspace_id=provisioned_by,
     )
     session.add(user)
     await session.flush()
@@ -78,6 +85,22 @@ async def create_user(
         details={"email": email},
     )
     return user
+
+
+def check_attachable(user: User, workspace_id: uuid.UUID) -> None:
+    """Whether another workspace may add an account that exists already. One that a manager
+    of some other workspace made, with a password of the manager's choosing, may belong to
+    anyone: any account can create a workspace and make accounts there for addresses that
+    have none yet, then inherit the role another workspace later gives that address. It is
+    attached once its owner has signed in with an e-mailed link."""
+    provisioned = user.provisioned_by_workspace_id
+    if provisioned is None or provisioned == workspace_id or user.email_verified_at is not None:
+        return
+    raise Conflict(
+        "this address has an account another workspace made, and its owner has not confirmed "
+        "it yet: they sign in once with an e-mailed link, or an operator adds them",
+        code="account_unconfirmed",
+    )
 
 
 async def set_password(
@@ -301,6 +324,21 @@ async def consume_magic_link(
     user = await session.get(User, link.user_id)
     if user is None or not user.is_active:
         raise Unauthorized("user is not active")
+    if user.email_verified_at is None:
+        # The link reached them: the address is theirs. A password a manager chose for the
+        # account, and the sessions it opened, may be someone else's: both end here.
+        user.email_verified_at = _now()
+        if user.provisioned_by_workspace_id is not None:
+            user.password_hash = None
+            await session.execute(delete(Session).where(Session.user_id == user.id))
+            audit.record(
+                session,
+                workspace_id=None,
+                actor=Actor.user(user.id, user.email, ip),
+                action="user.confirmed",
+                object_type="user",
+                object_id=user.id,
+            )
     session_token = await create_session(session, settings, user, ip=ip, user_agent=user_agent)
     audit.record(
         session,

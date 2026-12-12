@@ -135,10 +135,13 @@ async def add_member(body: MemberAdd, ctx: WorkspaceDep, session: SessionDep) ->
             name=body.name,
             password=body.password,
             actor=ctx.principal.actor(),
+            provisioned_by=ctx.workspace.id,
         )
         created = True
     elif body.password:
         raise Forbidden("the user exists already; they manage their own password")
+    else:
+        auth_service.check_attachable(user, ctx.workspace.id)
     membership = await workspaces_service.add_member(
         session, ctx.workspace, user=user, role=Role(body.role), actor=ctx.principal.actor()
     )

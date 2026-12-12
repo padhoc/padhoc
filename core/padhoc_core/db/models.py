@@ -63,6 +63,12 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+    # The workspace whose manager made the account (None: setup, the CLI, or before this was
+    # kept), and when its owner first signed in with an e-mailed link.
+    provisioned_by_workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="SET NULL")
+    )
+    email_verified_at: Mapped[datetime | None]
 
 
 class Session(Base):
