@@ -42,3 +42,25 @@ async def test_nullif_does_not_compare_an_address(
             {"source": "demo-club", "purpose": "marketing", "query": query},
         )
         assert "cannot be compared with a value" in result.get("error", ""), result
+
+
+async def test_a_list_below_k_says_nothing_of_its_size(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
+) -> None:
+    """The preview withheld its count below k but published how many rows it sampled, which
+    for a small list is all of them: one to four people read as 1 to 4."""
+    _address, others = _people(demo_connection)
+    demo = await demo_workspace(world, demo_connection, "small lists")
+    for size in (1, 4):
+        ids = ", ".join(str(i) for i in others[:size])
+        query = f"SELECT email FROM marketing_contacts WHERE fan_id IN ({ids})"
+        result = await mcp_call(
+            world,
+            demo["agent"],
+            "preview_query",
+            {"source": "demo-club", "purpose": "marketing", "query": query},
+        )
+        assert result["estimated_rows"] is None and result["estimated_rows_fewer_than"] == 5
+        report = result["report"]
+        assert "sample_rows" not in report and report["based_on_sample"] is False
+        assert report["rows"]["count"] is None

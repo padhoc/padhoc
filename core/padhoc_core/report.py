@@ -211,7 +211,6 @@ class ReportBuilder:
         source_rows: int,
         warnings: list[str],
         based_on_sample: bool = False,
-        sample_rows: int | None = None,
         diff: dict[str, Any] | None = None,
         withhold_counts: bool = False,
         true_rows: int | None = None,
@@ -247,8 +246,6 @@ class ReportBuilder:
         }
         if perturb:
             report["perturbed"] = True
-        if sample_rows is not None:
-            report["sample_rows"] = sample_rows
         if diff is not None:
             report["diff"] = diff
         if suppressed and withhold_counts:
