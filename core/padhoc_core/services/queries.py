@@ -332,9 +332,10 @@ async def preview(
     )
     for row in rows:
         processor.process(row)
-    # Decided on the published count: the exact one would say whether the list holds exactly
-    # as many people as a preview samples.
-    based_on_sample = published_total > len(rows)
+    # Against the sample limit, decided on the published count: the exact one would say whether
+    # the list holds exactly as many people as a preview samples, and the rows sampled would
+    # tell how the noise moved a small list's count.
+    based_on_sample = published_total > settings.preview_sample_rows
     # An empty list looks like a small one: both only say "fewer than k".
     withheld = total < policy.k_anonymity
     _valid, invalid, duplicates = report.published_counts(
