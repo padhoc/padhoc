@@ -82,14 +82,24 @@ async def describe_source(
 
 
 async def describe_dataset(
-    session: AsyncSession, workspace_id: uuid.UUID, source: Source, dataset: str
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    source: Source,
+    dataset: str,
+    *,
+    principal: Principal,
 ) -> dict[str, Any]:
+    """One dataset, if it is released for a purpose the caller may use: a token limited to
+    'analysis' does not see a dataset released only for 'marketing', as in describe_source."""
     template = await sources_service.get_template(session, workspace_id, source.template_id)
     version = await sources_service.published_catalog(session, template.id)
     if version is None:
         raise NotFound("the source has no published catalog", code="no_catalog")
-    described = Catalog.model_validate(version.catalog).describe_dataset(
-        dataset, key_column=source.key_column
+    catalog = Catalog.model_validate(version.catalog)
+    found = catalog.dataset(dataset)
+    released = found is not None and any(principal.allowed_purpose(p) for p in found.purposes)
+    described = (
+        catalog.describe_dataset(dataset, key_column=source.key_column) if released else None
     )
     if described is None:
         raise NotFound(f"dataset {dataset!r} is not in the catalog", code="unknown_dataset")

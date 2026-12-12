@@ -144,6 +144,11 @@ class Principal:
         allowed = self.token.scopes.get("purposes") or []
         return not allowed or purpose in allowed
 
+    def may_read(self, source_id: uuid.UUID, purpose: str) -> bool:
+        """Whether a token sees a snapshot, list or delivery: its source and its purpose are
+        both in the token's scope, as for questions."""
+        return self.allowed_source(source_id) and self.allowed_purpose(purpose)
+
     def allowed_destination(self, destination_id: uuid.UUID) -> bool:
         if self.token is None:
             return True

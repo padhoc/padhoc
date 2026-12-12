@@ -343,4 +343,6 @@ async def get_dataset(
     source = await sources_service.get_source(session, ctx.workspace.id, source_ref)
     if not ctx.principal.allowed_source(source.id):
         raise NotFound("source not found", code="unknown_source")
-    return await describe_service.describe_dataset(session, ctx.workspace.id, source, dataset)
+    return await describe_service.describe_dataset(
+        session, ctx.workspace.id, source, dataset, principal=ctx.principal
+    )

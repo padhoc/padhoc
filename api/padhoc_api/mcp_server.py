@@ -231,7 +231,7 @@ class PadhocMCP:
                 t.principal.require_agent()
                 src = await _source(t, source)
                 return await describe_service.describe_dataset(
-                    t.session, t.workspace.id, src, dataset
+                    t.session, t.workspace.id, src, dataset, principal=t.principal
                 )
 
         @tool(
@@ -334,7 +334,7 @@ class PadhocMCP:
                 snapshot = await snapshots_service.get_snapshot(
                     t.session, t.workspace.id, snapshot_id
                 )
-                if not t.principal.allowed_source(snapshot.source_id):
+                if not t.principal.may_read(snapshot.source_id, snapshot.purpose):
                     raise ToolError("unknown_snapshot: snapshot not found")
                 src = await t.session.get(Source, snapshot.source_id)
                 for_agent = t.principal.is_token
@@ -393,7 +393,7 @@ class PadhocMCP:
                     "snapshots": [
                         snapshots_service.summary_view(s, for_agent=t.principal.is_token)
                         for s in items
-                        if t.principal.allowed_source(s.source_id)
+                        if t.principal.may_read(s.source_id, s.purpose)
                     ]
                 }
 
@@ -619,7 +619,7 @@ class PadhocMCP:
                     "lists": [
                         lists_service.list_view(item)
                         for item in items
-                        if t.principal.allowed_source(item.source_id)
+                        if t.principal.may_read(item.source_id, item.purpose)
                     ]
                 }
 
@@ -690,7 +690,7 @@ class PadhocMCP:
 async def _delivery(t: ToolContext, ref: str) -> Any:
     delivery = await deliveries_service.get_delivery(t.session, t.workspace.id, ref)
     snapshot = await snapshots_service.get_snapshot(t.session, t.workspace.id, delivery.snapshot_id)
-    if not t.principal.allowed_source(snapshot.source_id):
+    if not t.principal.may_read(snapshot.source_id, snapshot.purpose):
         raise ToolError("unknown_delivery: delivery not found")
     return delivery
 
@@ -704,7 +704,7 @@ async def _source(t: ToolContext, ref: str) -> Source:
 
 async def _list(t: ToolContext, ref: str) -> LivingList:
     living = await lists_service.get_list(t.session, t.workspace.id, ref)
-    if not t.principal.allowed_source(living.source_id):
+    if not t.principal.may_read(living.source_id, living.purpose):
         raise ToolError(f"unknown_list: {ref!r} not found")
     return living
 

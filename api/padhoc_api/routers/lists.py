@@ -49,7 +49,7 @@ async def list_lists(
         "items": [
             lists_service.list_view(item)
             for item in items
-            if ctx.principal.allowed_source(item.source_id)
+            if ctx.principal.may_read(item.source_id, item.purpose)
         ]
     }
 
@@ -91,6 +91,6 @@ async def archive_list(list_ref: str, ctx: WorkspaceDep, session: SessionDep) ->
 
 async def _visible(session: SessionDep, ctx: WorkspaceDep, ref: str) -> Any:
     living = await lists_service.get_list(session, ctx.workspace.id, ref)
-    if not ctx.principal.allowed_source(living.source_id):
+    if not ctx.principal.may_read(living.source_id, living.purpose):
         raise NotFound(f"list {ref!r} not found", code="unknown_list")
     return living

@@ -97,7 +97,7 @@ async def list_snapshots(
         limit=limit,
         before=before,
     )
-    items = [s for s in items if ctx.principal.allowed_source(s.source_id)]
+    items = [s for s in items if ctx.principal.may_read(s.source_id, s.purpose)]
     for_agent = ctx.principal.is_token
     return {"items": [snapshots_service.summary_view(s, for_agent=for_agent) for s in items]}
 
@@ -108,7 +108,7 @@ async def get_snapshot(
 ) -> dict[str, Any]:
     ctx.principal.require_member()
     snapshot = await snapshots_service.get_snapshot(session, ctx.workspace.id, snapshot_ref)
-    if not ctx.principal.allowed_source(snapshot.source_id):
+    if not ctx.principal.may_read(snapshot.source_id, snapshot.purpose):
         raise NotFound("snapshot not found", code="unknown_snapshot")
     source = await session.get(Source, snapshot.source_id)
     for_agent = ctx.principal.is_token
@@ -222,7 +222,7 @@ async def list_deliveries(
         snapshot = await snapshots_service.get_snapshot(
             session, ctx.workspace.id, delivery.snapshot_id
         )
-        if not ctx.principal.allowed_source(snapshot.source_id):
+        if not ctx.principal.may_read(snapshot.source_id, snapshot.purpose):
             continue
         items.append(
             await delivery_views.describe_delivery(
@@ -242,7 +242,7 @@ async def get_delivery(delivery_id: str, ctx: WorkspaceDep, session: SessionDep)
     ctx.principal.require_member()
     delivery = await deliveries_service.get_delivery(session, ctx.workspace.id, delivery_id)
     snapshot = await snapshots_service.get_snapshot(session, ctx.workspace.id, delivery.snapshot_id)
-    if not ctx.principal.allowed_source(snapshot.source_id):
+    if not ctx.principal.may_read(snapshot.source_id, snapshot.purpose):
         raise Forbidden("this token may not see this delivery")
     return await delivery_views.describe_delivery(
         session, ctx.workspace.id, delivery, snapshot=snapshot, for_agent=ctx.principal.is_token
@@ -327,5 +327,5 @@ async def propose_destination(
 
 async def _visible(session: SessionDep, ctx: WorkspaceDep, snapshot_id: uuid.UUID) -> None:
     snapshot = await snapshots_service.get_snapshot(session, ctx.workspace.id, snapshot_id)
-    if not ctx.principal.allowed_source(snapshot.source_id):
+    if not ctx.principal.may_read(snapshot.source_id, snapshot.purpose):
         raise NotFound("delivery not found", code="unknown_delivery")
