@@ -11,10 +11,12 @@ keys of the people behind it, and someone without a key has none here.
 from __future__ import annotations
 
 import asyncio
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core import audit
@@ -186,19 +188,45 @@ def only_keyed(resolved: str, key_column: str) -> str:
     return f"SELECT * FROM ({resolved}) AS padhoc_keyed WHERE padhoc_keyed.{key_column} IS NOT NULL"
 
 
-async def enforce_rate_limit(
-    session: AsyncSession, principal: Principal, action: str, limit: int
+async def claim_attempt(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    workspace_id: uuid.UUID,
+    action: str,
+    limit: int,
+    source: Source,
+    details: dict[str, Any],
 ) -> None:
-    if principal.token is None:
-        return
-    count = await audit.count_recent_actions(
-        session, actor_id=str(principal.token.id), action=action, window=timedelta(hours=1)
-    )
-    if count >= limit:
-        raise RateLimited(
-            f"rate limit reached: {limit} {action} per hour per token",
-            details={"limit": limit, "window": "1h"},
+    """Record an attempt at work that reaches the source, and refuse a token past its hourly
+    limit. Called once the request is valid, right before the source is asked, and committed on
+    its own: an attempt that fails afterwards (a statement timeout, too many rows) still counts
+    and stays in the audit log, which a rollback of the request would have undone. A token's
+    attempts queue on a lock, so concurrent ones cannot all read the same count."""
+    async with AsyncSession(bind=session.bind, expire_on_commit=False) as own:
+        if principal.token is not None:
+            await own.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+                {"key": f"rate:{principal.token.id}:{action}"},
+            )
+            count = await audit.count_recent_actions(
+                own, actor_id=str(principal.token.id), action=action, window=timedelta(hours=1)
+            )
+            if count >= limit:
+                raise RateLimited(
+                    f"rate limit reached: {limit} {action} per hour per token",
+                    details={"limit": limit, "window": "1h"},
+                )
+        audit.record(
+            own,
+            workspace_id=workspace_id,
+            actor=principal.actor(),
+            action=action,
+            object_type="source",
+            object_id=source.id,
+            details=details,
         )
+        await own.commit()
 
 
 def count_with_cell_key(
@@ -244,18 +272,6 @@ async def preview(
 ) -> dict[str, Any]:
     """Validate, count and sample. Nothing is stored except the audit event. Every count is
     perturbed (ADR 0013); below k the preview only says the list is smaller than k."""
-    await enforce_rate_limit(
-        session, principal, "preview_query", policy.rate_limit_previews_per_hour
-    )
-    audit.record(
-        session,
-        workspace_id=workspace.id,
-        actor=principal.actor(),
-        action="preview_query",
-        object_type="source",
-        object_id=source.id,
-        details=_audit_details(purpose, sql, definition),
-    )
     prepared = await prepare(
         session,
         workspace,
@@ -267,6 +283,16 @@ async def preview(
     )
     validated = prepared.validated
     perturber = Perturber.for_workspace(keyring)
+    # A query the validator refused never reached the source and does not count.
+    await claim_attempt(
+        session,
+        principal,
+        workspace_id=workspace.id,
+        action="preview_query",
+        limit=policy.rate_limit_previews_per_hour,
+        source=source,
+        details=_audit_details(purpose, sql, definition),
+    )
 
     adapter = sources_service.adapter_for(keyring, source)
     total, cell_key = await asyncio.to_thread(

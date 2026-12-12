@@ -21,7 +21,6 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from padhoc_core import audit
 from padhoc_core.catalog.schema import Catalog
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Question, Source, Workspace
@@ -57,18 +56,6 @@ async def analyze(
     question: QuestionDefinition | dict[str, Any],
 ) -> Question:
     parsed = parse_question(question)
-    await queries_service.enforce_rate_limit(
-        session, principal, "analyze", policy.rate_limit_previews_per_hour
-    )
-    audit.record(
-        session,
-        workspace_id=workspace.id,
-        actor=principal.actor(),
-        action="analyze",
-        object_type="source",
-        object_id=source.id,
-        details={"purpose": purpose, "definition": dump(parsed)},
-    )
     context = await queries_service.catalog_context(
         session, workspace, principal, source=source, purpose=purpose
     )
@@ -92,6 +79,15 @@ async def analyze(
         asof=asof,
         dialect=context.dialect,
         aggregate=True,
+    )
+    await queries_service.claim_attempt(
+        session,
+        principal,
+        workspace_id=workspace.id,
+        action="analyze",
+        limit=policy.rate_limit_previews_per_hour,
+        source=source,
+        details={"purpose": purpose, "definition": dump(parsed)},
     )
     adapter = sources_service.adapter_for(keyring, source)
     columns, rows = await asyncio.to_thread(adapter.sample, validated.resolved, FETCH_CELLS)

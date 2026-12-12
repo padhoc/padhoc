@@ -104,9 +104,6 @@ async def create_snapshot(
         if found is not None:
             return found
 
-    await queries_service.enforce_rate_limit(
-        session, principal, "snapshot.create", policy.rate_limit_snapshots_per_hour
-    )
     prepared = await queries_service.prepare(
         session,
         workspace,
@@ -118,6 +115,29 @@ async def create_snapshot(
     )
     validated = prepared.validated
 
+    ttl = ttl_days if ttl_days is not None else (source.default_ttl_days or policy.default_ttl_days)
+    if ttl < 1 or ttl > policy.max_ttl_days:
+        raise ValidationFailed(
+            f"ttl_days must be between 1 and {policy.max_ttl_days}",
+            details={"max_ttl_days": policy.max_ttl_days},
+        )
+
+    parent: Snapshot | None = None
+    if parent_ref:
+        parent = await get_snapshot(session, workspace.id, parent_ref)
+        if parent.source_id != source.id:
+            raise ValidationFailed("parent snapshot belongs to a different source")
+
+    # Everything that needs no source is checked above; from here on the attempt counts.
+    await queries_service.claim_attempt(
+        session,
+        principal,
+        workspace_id=workspace.id,
+        action="snapshot.attempt",
+        limit=policy.rate_limit_snapshots_per_hour,
+        source=source,
+        details={"purpose": purpose, "parent_id": str(parent.id) if parent else None},
+    )
     adapter = sources_service.adapter_for(keyring, source)
     perturber = Perturber.for_workspace(keyring)
     total, key = await asyncio.to_thread(
@@ -135,19 +155,6 @@ async def create_snapshot(
             f"{source.max_rows:,}",
             details={"rows": published, "max_rows": source.max_rows},
         )
-
-    ttl = ttl_days if ttl_days is not None else (source.default_ttl_days or policy.default_ttl_days)
-    if ttl < 1 or ttl > policy.max_ttl_days:
-        raise ValidationFailed(
-            f"ttl_days must be between 1 and {policy.max_ttl_days}",
-            details={"max_ttl_days": policy.max_ttl_days},
-        )
-
-    parent: Snapshot | None = None
-    if parent_ref:
-        parent = await get_snapshot(session, workspace.id, parent_ref)
-        if parent.source_id != source.id:
-            raise ValidationFailed("parent snapshot belongs to a different source")
 
     now = datetime.now(UTC)
     number = await next_snapshot_number(session, workspace.id)
