@@ -13,6 +13,7 @@ import psycopg
 from psycopg import sql as pgsql
 from pydantic import BaseModel, Field
 
+from padhoc_core.adapters import targets
 from padhoc_core.adapters.base import ColumnInfo, StreamHeader
 from padhoc_core.arrow import arrow_type_name
 from padhoc_core.catalog.introspect import introspect as _introspect
@@ -33,13 +34,24 @@ class PostgresConnection(BaseModel):
     )
     options: dict[str, str] = Field(default_factory=dict)
 
-    def conninfo(self, *, statement_timeout_ms: int, application_name: str = "padhoc") -> str:
+    def conninfo(
+        self,
+        *,
+        statement_timeout_ms: int,
+        application_name: str = "padhoc",
+        hostaddr: list[str] | None = None,
+    ) -> str:
+        """``hostaddr`` are the addresses ``targets.check_postgres`` checked: libpq connects to
+        those, in turn, and still names ``host`` for TLS."""
         options = (
             f"-c statement_timeout={int(statement_timeout_ms)} -c default_transaction_read_only=on"
         )
+        count = len(hostaddr) if hostaddr else 1
+        pinned = {"hostaddr": ",".join(hostaddr)} if hostaddr else {}
         return psycopg.conninfo.make_conninfo(
-            host=self.host,
-            port=self.port,
+            **pinned,
+            host=",".join([self.host] * count),
+            port=",".join([str(self.port)] * count),
             dbname=self.dbname,
             user=self.user,
             password=self.password,
@@ -69,11 +81,16 @@ class PostgresAdapter:
     adapter_version: str = field(default="1", init=False)
 
     def _connect(self, application_name: str = "padhoc") -> psycopg.Connection[Any]:
+        connection = self.connection
+        hostaddr = targets.check_postgres(
+            connection.host, connection.port, connection.dbname, connection.options, _metadata_url()
+        )
         try:
             return psycopg.connect(
-                self.connection.conninfo(
+                connection.conninfo(
                     statement_timeout_ms=self.statement_timeout_ms,
                     application_name=application_name,
+                    hostaddr=hostaddr,
                 ),
                 autocommit=False,
             )
@@ -197,6 +214,17 @@ class PostgresAdapter:
                 connection.rollback()
             finally:
                 connection.close()
+
+
+def _metadata_url() -> str | None:
+    """Padhoc's own database, which no source may be. Without settings (a test of the adapter
+    alone) there is none to compare with."""
+    from padhoc_core.config import get_settings
+
+    try:
+        return get_settings().psycopg_url
+    except ValueError:
+        return None
 
 
 def _clean(exc: Exception) -> str:

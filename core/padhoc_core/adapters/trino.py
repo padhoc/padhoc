@@ -18,6 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from padhoc_core.adapters import targets
 from padhoc_core.adapters.base import ColumnInfo, StreamHeader
 from padhoc_core.arrow import trino_arrow_type_name
 from padhoc_core.catalog.introspect import draft_from_rows
@@ -65,6 +66,7 @@ class TrinoAdapter:
             else None
         )
         seconds = max(1, self.statement_timeout_ms // 1000)
+        targets.check_host(self.connection.host, self.connection.port)
         try:
             return trino.dbapi.connect(  # type: ignore[no-untyped-call]
                 host=self.connection.host,
