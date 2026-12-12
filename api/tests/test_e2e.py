@@ -209,7 +209,8 @@ async def test_snapshot_lifecycle_and_grant(world: World, setup: dict[str, Any])
         )
         child = await _wait_sealed(agent, world, ws, child["id"])
         diff = child["report"]["diff"]
-        assert diff["parent_id"] == snapshot["id"] and diff["removed"] > 0 and diff["added"] == 0
+        # No one added reads like fewer than k added: withheld (null), never an exact zero.
+        assert diff["parent_id"] == snapshot["id"] and diff["removed"] > 0 and diff["added"] is None
         listed = ok(
             await agent.get(f"/api/v1/workspaces/{ws}/snapshots", params={"status": "sealed"})
         )["items"]
@@ -425,7 +426,8 @@ async def test_deletion_request_derives_child_and_logs_delivered(
         exact = ok(await client.get(f"/api/v1/workspaces/{ws}/snapshots/{derived['id']}"))
         assert exact["rows"]["count"] == exact_parent["rows"]["count"] - 1
         assert exact["report"]["diff"]["removed"] == 1
-        assert 1 <= derived["report"]["diff"]["removed"] <= 1 + COUNT_SPREAD
+        # One person removed is fewer than k: withheld for tokens, like no one removed.
+        assert derived["report"]["diff"]["removed"] is None
         assert abs(derived["rows"]["count"] - exact["rows"]["count"]) <= COUNT_SPREAD
         prefix = snapshot_prefix(ws, derived["id"])
         manifest = json.loads(world.storage.get_bytes(prefix + "manifest.json"))

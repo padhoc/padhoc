@@ -273,7 +273,8 @@ async def test_a_structured_list_seals_with_a_holdout(
             )
             sealed = await _wait_sealed(session, world, ws, refreshed["id"])
         diff = sealed["report"]["diff"]
-        assert diff["added"] == 0 and diff["removed"] == 0, "the same people stay held out"
+        # Nobody in or out reads like fewer than k: withheld, never an exact zero.
+        assert diff["added"] is None and diff["removed"] is None, "the same people stay held out"
 
 
 async def test_a_delivery_cites_its_questions(world: World, club: dict[str, Any]) -> None:

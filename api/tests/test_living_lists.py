@@ -162,7 +162,8 @@ async def test_a_living_list_refreshes_into_a_feed(world: World, lists: dict[str
             second = await _sealed_refresh(agent, world, ws, saved["id"])
             assert second["parent_id"] == first["id"]
             assert (
-                second["report"]["diff"]["added"] > 0 and second["report"]["diff"]["removed"] == 0
+                second["report"]["diff"]["added"] > 0
+                and second["report"]["diff"]["removed"] is None
             )
             refreshed = await _only_delivery(agent, ws, second["id"])
             assert refreshed["status"] == "approved" and refreshed["approval"]["auto"] is True

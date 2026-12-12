@@ -202,8 +202,9 @@ def test_tokens_get_a_perturbed_agent_view(keyring: WorkspaceKeyring, catalog: C
     assert child.report["diff"] == {"parent_id": "parent", "added": 1, "removed": 1, "unchanged": 6}
     diff = child.report[AGENT_VIEW]["diff"]
     assert diff["parent_id"] == "parent"
-    for name, true in (("added", 1), ("removed", 1), ("unchanged", 6)):
-        assert diff[name] >= 1 and abs(diff[name] - true) <= COUNT_SPREAD
+    # One person in or out is fewer than k: withheld, so it reads like no change at all.
+    assert diff["added"] is None and diff["removed"] is None
+    assert abs(diff["unchanged"] - 6) <= COUNT_SPREAD
     again = seal(
         refreshed(),
         spec=replace(spec, snapshot_id="child-again"),

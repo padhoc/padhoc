@@ -147,6 +147,24 @@ class ReportBuilder:
             return self.perturber.count(true, 0)
         return tally.published(self.perturber, label)
 
+    def _protected(self, count: int, key: int) -> int | None:
+        """A count inside a report the agent sees (nulls, 'other', invalid rows, a reason, a
+        diff), shown only the way a list is: at least k before and after the noise. Without
+        this, zero stayed exactly zero and one person showed as 1 to 3, an answer about one
+        person without noise."""
+        assert self.perturber is not None
+        if not self.perturber.shown(count, key, self.k_anonymity):
+            return None
+        return self.perturber.count(count, key)
+
+    def _sub_count(self, group: str, label: str, true: int, perturb: bool = True) -> int | None:
+        if not perturb or self.perturber is None:
+            return true
+        tally = self._tallies.get(group)
+        if tally is None:
+            return self._protected(true, 0)
+        return self._protected(tally.counts[label], tally.keys[label])
+
     def _merged(self, entries: list[tuple[str, str]]) -> tuple[int, int]:
         """The true count and the cell key of several tallied groups together."""
         count = key = 0
@@ -158,7 +176,7 @@ class ReportBuilder:
         return count, key
 
     def _published_sum(self, entries: list[tuple[str, str]]) -> int:
-        """A perturbed count for several values together (the 'other' bucket)."""
+        """A perturbed count for several tallied groups together."""
         if self.perturber is None:
             return 0
         count, key = self._merged(entries)
@@ -171,11 +189,13 @@ class ReportBuilder:
 
     def published_counts(
         self, *, valid: int, invalid: int, duplicates: int
-    ) -> tuple[int, int, int]:
+    ) -> tuple[int, int | None, int | None]:
+        """The list's count (the list is withheld below k as a whole), and the rows dropped as
+        invalid or duplicate, each withheld below k on its own."""
         return (
             self._published("rows", "valid", valid),
-            self._published("dropped", "invalid", invalid),
-            self._published("dropped", "duplicate", duplicates),
+            self._sub_count("dropped", "invalid", invalid),
+            self._sub_count("dropped", "duplicate", duplicates),
         )
 
     def published_source_rows(self, true: int) -> int:
@@ -206,8 +226,8 @@ class ReportBuilder:
         self,
         *,
         total_rows: int,
-        invalid_rows: int,
-        duplicate_rows: int,
+        invalid_rows: int | None,
+        duplicate_rows: int | None,
         source_rows: int,
         warnings: list[str],
         based_on_sample: bool = False,
@@ -224,14 +244,16 @@ class ReportBuilder:
         ``False`` builds the exact report for people.
 
         A perturbed report shows only values held by at least k people (the rest go to
-        ``other``) and not the number of distinct values."""
+        ``other``) and not the number of distinct values; a count inside it below k is null,
+        and a reason for invalid rows below k is left out."""
         perturb = perturb and self.perturber is not None
         decided_on = total_rows if true_rows is None else true_rows
         suppressed = min(decided_on, total_rows) < self.k_anonymity
-        reasons = {
-            reason: self._published("invalid_reasons", reason, count, perturb)
-            for reason, count in self.invalid_reasons.items()
-        }
+        reasons: dict[str, int] = {}
+        for reason, count in self.invalid_reasons.items():
+            shown = self._sub_count("invalid_reasons", reason, count, perturb)
+            if shown is not None:
+                reasons[reason] = shown
         report: dict[str, Any] = {
             "rows": {
                 "count": total_rows,
@@ -268,7 +290,7 @@ class ReportBuilder:
 
         distributions: dict[str, Any] = {}
         for name, counter in self._counters.items():
-            nulls = self._published("nulls", name, self._null_counts[name], perturb)
+            nulls = self._sub_count("nulls", name, self._null_counts[name], perturb)
             if name in self._high_cardinality:
                 distributions[name] = {"high_cardinality": True, "nulls": nulls}
                 continue
@@ -309,7 +331,7 @@ class ReportBuilder:
                     for value, count in shown
                 ],
                 "distinct": None,
-                "other": self._published_sum([(group, value) for value in rest]),
+                "other": self._protected(*self._merged([(group, value) for value in rest])),
             }
         return {
             "values": [{"value": value, "count": count} for value, count in shown],
@@ -354,7 +376,7 @@ class ReportBuilder:
             agent_diff = {"parent_id": diff["parent_id"]}
             for name in ("added", "removed", "unchanged"):
                 key = perturber.derive("diff", name, self.cell_key, str(parent))
-                agent_diff[name] = None if small else perturber.count(int(diff[name]), key)
+                agent_diff[name] = None if small else self._protected(int(diff[name]), key)
         return self.build(
             total_rows=valid,
             invalid_rows=invalid,
@@ -373,14 +395,15 @@ def _short(value: Any) -> str:
 
 
 def standard_warnings(
-    *, total_rows: int, invalid_rows: int, duplicate_rows: int, source_rows: int
+    *, total_rows: int, invalid_rows: int | None, duplicate_rows: int | None, source_rows: int
 ) -> list[str]:
+    """Warnings that quote counts; a count withheld below k (None) gives no warning."""
     warnings: list[str] = []
-    if source_rows and invalid_rows / source_rows > 0.01:
+    if source_rows and invalid_rows is not None and invalid_rows / source_rows > 0.01:
         warnings.append(
             f"{invalid_rows} of {source_rows} rows ({invalid_rows / source_rows:.1%}) have an invalid key and were dropped"
         )
-    if source_rows and duplicate_rows / source_rows > 0.05:
+    if source_rows and duplicate_rows is not None and duplicate_rows / source_rows > 0.05:
         warnings.append(
             f"{duplicate_rows} duplicate keys ({duplicate_rows / source_rows:.1%}) were removed (first row wins)"
         )

@@ -231,10 +231,10 @@ def test_perturbed_distributions_fold_values_below_k() -> None:
     )
     tier = perturbed["distributions"]["tier"]
     assert [v["value"] for v in tier["values"]] == ["gold"] and tier["distinct"] is None
-    assert 1 <= tier["other"] <= 3 + COUNT_SPREAD, "three platinum people are only 'other'"
+    assert tier["other"] is None, "three platinum people are fewer than k, like nobody"
     domains = perturbed["distributions"]["_email_domain"]
     assert [v["value"] for v in domains["values"]] == ["example.org"]
-    assert domains["distinct"] is None and domains["other"] >= 1
+    assert domains["distinct"] is None and domains["other"] is None
 
     exact = report.build(
         total_rows=40,
@@ -327,3 +327,31 @@ def test_a_preview_at_k_is_withheld_when_its_noise_takes_it_below() -> None:
         for key in range(200)
     }
     assert published == {True, False}
+
+
+def test_no_one_and_one_person_read_the_same() -> None:
+    """Zero stayed exactly zero and one person showed as 1 to 3, so a list of k people plus
+    'the target, if the condition holds' answered for the target without noise."""
+
+    def other_and_nulls(rare: int, salt: str) -> tuple[object, object]:
+        report = ReportBuilder(
+            columns=["email", "tier"],
+            key_column="email",
+            key_type="email",
+            policies={"email": ColumnPolicy(pii=True), "tier": ColumnPolicy(enumerated=True)},
+            k_anonymity=5,
+            perturber=Perturber(salt=salt),
+        )
+        for n in range(20 + rare):
+            email = f"{salt}{n}@example.org"
+            tier = None if n >= 20 else "gold"
+            report.observe({"email": email, "tier": tier or ("rare" if n % 2 else None)}, email)
+        built = report.build(
+            total_rows=20 + rare, invalid_rows=0, duplicate_rows=0, source_rows=0, warnings=[]
+        )
+        tier_view = built["distributions"]["tier"]
+        return tier_view["other"], tier_view["nulls"]
+
+    for salt in (f"s{i}" for i in range(50)):
+        assert other_and_nulls(0, salt) == other_and_nulls(1, salt) == other_and_nulls(2, salt)
+        assert other_and_nulls(0, salt) == (None, None)

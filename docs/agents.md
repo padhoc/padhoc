@@ -160,7 +160,9 @@ An admin can let a source accept agent SQL for lists (`agent_sql`). The rules:
 Every number a token reads is protected
 ([ADR 0013](decisions/0013-structured-questions-and-lists.md)): counts in previews, snapshot
 reports and diffs move by a little noise, the same way every time the same people are counted,
-and distributions show only values that at least k people share. A rendition's rows and the
+and distributions show only values that at least k people share. A count inside a report
+that describes fewer than k people (`other`, `nulls`, invalid rows, a diff's `added`) is
+`null`, the same as when it describes nobody. A rendition's rows and the
 counts a Padhoc-run transport reports in a delivery's `result` (rows imported, contacts
 created) show the snapshot's protected count; other numbers a platform returns are withheld.
 People in the console see the exact numbers. The only exact counts you get back are the ones
