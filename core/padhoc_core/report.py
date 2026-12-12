@@ -219,14 +219,15 @@ class ReportBuilder:
         """``withhold_counts`` (what agents see) replaces counts below the threshold with a
         bound, so the cheapest query cannot be used to test whether a handful of people exist;
         an empty list looks the same as a small one. ``true_rows`` is the exact count when
-        ``total_rows`` was perturbed: the threshold is decided on it. ``perturb`` (the default)
-        uses the perturber when there is one; ``False`` builds the exact report for people.
+        ``total_rows`` was perturbed: the list is shown when both are at least k
+        (``Perturber.shown``). ``perturb`` (the default) uses the perturber when there is one;
+        ``False`` builds the exact report for people.
 
         A perturbed report shows only values held by at least k people (the rest go to
         ``other``) and not the number of distinct values."""
         perturb = perturb and self.perturber is not None
         decided_on = total_rows if true_rows is None else true_rows
-        suppressed = decided_on < self.k_anonymity
+        suppressed = min(decided_on, total_rows) < self.k_anonymity
         reasons = {
             reason: self._published("invalid_reasons", reason, count, perturb)
             for reason, count in self.invalid_reasons.items()
@@ -291,7 +292,12 @@ class ReportBuilder:
         ranked = counter.most_common()
         if perturb:
             # A value held by fewer than k people would describe them: it goes to 'other'.
-            shown = [(value, count) for value, count in ranked if count >= self.k_anonymity][:top]
+            shown = [
+                (value, count)
+                for value, count in ranked
+                if count >= self.k_anonymity
+                and self._published(group, value, count) >= self.k_anonymity
+            ][:top]
         else:
             shown = ranked[:top]
         kept = {value for value, _ in shown}
@@ -332,7 +338,7 @@ class ReportBuilder:
         )
         published_source = self.published_source_rows(source_rows)
         notes = list(warnings)
-        small = valid_rows < self.k_anonymity
+        small = min(valid_rows, valid) < self.k_anonymity
         if not small:  # the standard warnings quote counts
             notes += standard_warnings(
                 total_rows=valid,

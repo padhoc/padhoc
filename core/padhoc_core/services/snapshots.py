@@ -148,8 +148,8 @@ async def create_snapshot(
         DIALECTS.get(source.type, "postgres"),
         perturber.salt,
     )
-    if total > source.max_rows:
-        published = perturber.count(total, key)  # the same number the preview showed
+    published = perturber.count(total, key)  # the same number the preview showed
+    if published > source.max_rows:  # decided as the preview decides it
         raise RowLimitExceeded(
             f"query returns about {published:,} rows; the source allows at most "
             f"{source.max_rows:,}",

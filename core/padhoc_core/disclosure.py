@@ -68,6 +68,13 @@ class Perturber:
         noise = int(self.uniform(cell_key, "count") * (2 * spread + 1)) - spread
         return max(1, true + noise)
 
+    def shown(self, true: int, cell_key: int, k: int) -> bool:
+        """Whether a count of people may be published: at least k of them, and at least k
+        after the noise. Decided on the exact count alone, the step from k-1 to k people would
+        always show, so a set tuned to k-1 people would tell for certain whether one more
+        person matched; decided on the noisy count alone, fewer than k could show."""
+        return true >= k and self.count(true, cell_key) >= k
+
     def derive(self, *parts: int | str) -> int:
         """A cell key for a set described by other cell keys (who entered a list between two
         snapshots), when its own people cannot be enumerated."""
@@ -116,9 +123,9 @@ def protect_cells(
     for row in rows:
         raw = dict(zip(columns, row, strict=True))
         people = int(raw.get("__people") or 0)
-        if people < k:
-            continue
         cell_key = int(raw.get("__ck") or 0)
+        if not perturber.shown(people, cell_key, k):
+            continue
         cell: dict[str, Any] = {}
         for index, dimension in enumerate(compiled.dimensions):
             cell[dimension.name] = _dimension_value(raw.get(f"__d{index}"), dimension.grain)
@@ -166,7 +173,7 @@ def _measure_value(
         return max(0, round(noisy))
     index = value_index
     count = int(raw.get(f"__n{index}") or 0)
-    if count < k:
+    if not perturber.shown(count, cell_key, k):
         return None
     total = float(raw.get(f"__s{index}") or 0)
     absolute = float(raw.get(f"__a{index}") or 0)

@@ -187,8 +187,11 @@ async def test_questions_return_protected_totals(
         )
         assert "withheld_cells" not in small, "how many groups are small is not published"
         assert small["withheld"] == f"groups with fewer than {K} people are not shown"
-        assert [cell["tier"] for cell in small["cells"]] == ["bronze", "silver"]
-        assert all(cell["people"] >= K - COUNT_SPREAD for cell in small["cells"])
+        # Gold is below k and never shown; bronze is well above it. Silver, one above k, shows
+        # when its noise keeps it at k or more: the threshold moves with the noise.
+        tiers = [cell["tier"] for cell in small["cells"]]
+        assert tiers in (["bronze", "silver"], ["bronze"])
+        assert all(cell["people"] >= K for cell in small["cells"])
 
         rejected = err(
             await session.post(

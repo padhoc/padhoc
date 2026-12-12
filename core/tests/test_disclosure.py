@@ -286,3 +286,44 @@ def test_a_cte_can_read_an_earlier_cte(catalog: Catalog) -> None:
         asof=datetime(2026, 11, 15, tzinfo=UTC),
     )
     assert validated.output_columns == ["email"]
+
+
+def test_the_k_threshold_moves_with_the_noise() -> None:
+    """Decided on the exact count, k-1 people never showed and k always did, so a set tuned to
+    k-1 people answered for one more person with certainty. A count is now shown when it is at
+    least k and stays at least k after the noise: below k never, near k depending on who is
+    counted, well above k always."""
+    k, keys = 10, range(500)
+    assert not any(PERTURBER.shown(k - 1, key, k) for key in keys)
+    at_k = {PERTURBER.shown(k, key, k) for key in keys}
+    assert at_k == {True, False}
+    assert all(PERTURBER.shown(k + COUNT_SPREAD, key, k) for key in keys)
+
+    compiled, columns = _question_without_dimensions()
+    shown = {
+        bool(
+            protect_cells(compiled, columns, [(k, key, k, 1, 2)], perturber=PERTURBER, k=k)["cells"]
+        )
+        for key in keys
+    }
+    assert shown == {True, False}
+    for key in keys:
+        answer = protect_cells(compiled, columns, [(k - 1, key, 9, 1, 2)], perturber=PERTURBER, k=k)
+        assert answer["cells"] == []
+
+
+def test_a_preview_at_k_is_withheld_when_its_noise_takes_it_below() -> None:
+    builder = _preview_builder(k=5)
+    published = {
+        builder.build(
+            total_rows=PERTURBER.count(5, key),
+            invalid_rows=0,
+            duplicate_rows=0,
+            source_rows=0,
+            warnings=[],
+            withhold_counts=True,
+            true_rows=5,
+        )["suppressed"]
+        for key in range(200)
+    }
+    assert published == {True, False}

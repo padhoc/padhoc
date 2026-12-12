@@ -304,7 +304,9 @@ async def preview(
         perturber.salt,
     )
     published_total = perturber.count(total, cell_key)
-    if total > source.max_rows:
+    # On the published count, like the k threshold: on the exact one, a set tuned to exactly
+    # max_rows people would say for certain whether one more matched.
+    if published_total > source.max_rows:
         raise RowLimitExceeded(
             f"query returns about {published_total:,} rows; "
             f"the source allows at most {source.max_rows:,}",
@@ -337,7 +339,7 @@ async def preview(
     # tell how the noise moved a small list's count.
     based_on_sample = published_total > settings.preview_sample_rows
     # An empty list looks like a small one: both only say "fewer than k".
-    withheld = total < policy.k_anonymity
+    withheld = not perturber.shown(total, cell_key, policy.k_anonymity)
     _valid, invalid, duplicates = report.published_counts(
         valid=processor.valid_rows,
         invalid=processor.invalid_rows,
