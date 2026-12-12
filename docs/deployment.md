@@ -116,6 +116,13 @@ production setup on one machine, start from it and:
   `X-Forwarded-For`;
 - point `PADHOC_S3_*` at your real bucket and remove the `storage` service, keep RustFS with
   persistent volumes and backups, or keep files in Postgres;
+- if you keep RustFS, put a key pair of your own in `deploy/.env` (`PADHOC_S3_ACCESS_KEY`,
+  `PADHOC_S3_SECRET_KEY`): RustFS and Padhoc both read it, and the default pair is in this
+  repository. The bucket and its console listen on 127.0.0.1 only. When agents or Brevo
+  elsewhere must download from the bucket, set `PADHOC_STORAGE_BIND=0.0.0.0` and
+  `PADHOC_S3_PUBLIC_ENDPOINT` to its public https address; Padhoc refuses to start with the
+  default secret once download links leave the machine. The console stays on 127.0.0.1 (reach
+  it over SSH);
 - remove the demo SQL mount from the `postgres` service.
 
 ## Elsewhere

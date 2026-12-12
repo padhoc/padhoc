@@ -10,13 +10,28 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 KEYGEN_HINT = "generate one with `padhoc-server keygen` or `openssl rand -base64 32`"
+# The bucket secret of the quickstart (deploy/docker-compose.yml, .env.example). It is in this
+# repository, so it may only guard a bucket that nobody but this machine reaches.
+QUICKSTART_S3_SECRET = "padhoc-secret"  # noqa: S105 (a known value, to refuse it)
+
+
+def _is_local_endpoint(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 class Settings(BaseSettings):
@@ -160,6 +175,24 @@ class Settings(BaseSettings):
                     "or set PADHOC_STORAGE=postgres to keep files in the database"
                 )
         return self
+
+    @model_validator(mode="after")
+    def _bucket_secret_is_not_published(self) -> Settings:
+        """Download links name the bucket's endpoint. When that is not this machine, others reach
+        the bucket, and with the quickstart's secret they could read and delete every file."""
+        if self.storage != "s3" or self.s3_secret_key is None:
+            return self
+        if self.s3_secret_key.get_secret_value() != QUICKSTART_S3_SECRET:
+            return self
+        endpoint = self.s3_public_endpoint or self.s3_endpoint or ""
+        if _is_local_endpoint(endpoint):
+            return self
+        raise ValueError(
+            "PADHOC_S3_SECRET_KEY is the quickstart's published secret, and download links point "
+            f"at {urlsplit(endpoint).hostname or endpoint}: set a key pair of your own "
+            "(PADHOC_S3_ACCESS_KEY and PADHOC_S3_SECRET_KEY; for Compose in deploy/.env, which "
+            "the bucket reads too)"
+        )
 
     @property
     def sqlalchemy_url(self) -> str:

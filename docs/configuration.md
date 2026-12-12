@@ -18,7 +18,7 @@ With `PADHOC_STORAGE=s3`, the default, these are required too:
 | --- | --- |
 | `PADHOC_S3_ENDPOINT` | e.g. `https://ams3.digitaloceanspaces.com`, `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com`, `http://storage:9000` |
 | `PADHOC_S3_BUCKET` | Private bucket |
-| `PADHOC_S3_ACCESS_KEY`, `PADHOC_S3_SECRET_KEY` | Credentials for the bucket |
+| `PADHOC_S3_ACCESS_KEY`, `PADHOC_S3_SECRET_KEY` | Credentials for the bucket. The quickstart's secret (`padhoc-secret`) is refused when the endpoint in download links is not this machine |
 
 ## Storage options
 

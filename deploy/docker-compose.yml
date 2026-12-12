@@ -7,9 +7,14 @@
 #   docker compose -f deploy/docker-compose.yml --profile mail up -d      # + Mailpit on :8025
 #
 # Host ports: PADHOC_PORT (8000), PADHOC_STORAGE_PORT (9000), PADHOC_STORAGE_CONSOLE_PORT (9001).
+# The bucket (9000), its console (9001) and Mailpit listen on 127.0.0.1 only. When agents or
+# Brevo elsewhere must download from the bucket, set PADHOC_STORAGE_BIND=0.0.0.0 and
+# PADHOC_S3_PUBLIC_ENDPOINT to its public address, with a bucket key of your own (below).
 #
 # Set PADHOC_MASTER_KEY in deploy/.env (generate: docker compose run --rm api padhoc-server keygen).
-# The default below exists so the quickstart works out of the box; never use it for real data.
+# Set PADHOC_S3_ACCESS_KEY and PADHOC_S3_SECRET_KEY there too: RustFS and Padhoc both read them.
+# The defaults below exist so the quickstart works out of the box; never use them for real data.
+# Padhoc refuses to start with the default bucket secret once download links leave this machine.
 name: padhoc
 
 x-padhoc-env: &padhoc-env
@@ -20,8 +25,8 @@ x-padhoc-env: &padhoc-env
   PADHOC_S3_PUBLIC_ENDPOINT: ${PADHOC_S3_PUBLIC_ENDPOINT:-http://localhost:9000}
   PADHOC_S3_REGION: us-east-1
   PADHOC_S3_BUCKET: padhoc
-  PADHOC_S3_ACCESS_KEY: padhoc
-  PADHOC_S3_SECRET_KEY: padhoc-secret
+  PADHOC_S3_ACCESS_KEY: ${PADHOC_S3_ACCESS_KEY:-padhoc}
+  PADHOC_S3_SECRET_KEY: ${PADHOC_S3_SECRET_KEY:-padhoc-secret}
   PADHOC_S3_PATH_STYLE: "true"
   PADHOC_SECURE_COOKIES: "false"
   PADHOC_LOG_LEVEL: ${PADHOC_LOG_LEVEL:-INFO}
@@ -49,12 +54,13 @@ services:
   storage:
     image: rustfs/rustfs:latest
     environment:
-      RUSTFS_ACCESS_KEY: padhoc
-      RUSTFS_SECRET_KEY: padhoc-secret
+      # The same pair as Padhoc's client: a root key for the bucket that holds every file.
+      RUSTFS_ACCESS_KEY: ${PADHOC_S3_ACCESS_KEY:-padhoc}
+      RUSTFS_SECRET_KEY: ${PADHOC_S3_SECRET_KEY:-padhoc-secret}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "${PADHOC_STORAGE_PORT:-9000}:9000"
-      - "${PADHOC_STORAGE_CONSOLE_PORT:-9001}:9001"
+      - "${PADHOC_STORAGE_BIND:-127.0.0.1}:${PADHOC_STORAGE_PORT:-9000}:9000"
+      - "127.0.0.1:${PADHOC_STORAGE_CONSOLE_PORT:-9001}:9001"
     volumes:
       - storage-data:/data
 
@@ -109,7 +115,7 @@ services:
     image: axllent/mailpit:latest
     profiles: ["mail"]
     ports:
-      - "8025:8025"
+      - "127.0.0.1:8025:8025" # it shows every e-mail sent, sign-in links included
 
 volumes:
   postgres-data:

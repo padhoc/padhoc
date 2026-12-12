@@ -1,5 +1,6 @@
 # Backing services only, for running the API and worker from a local checkout.
 # Usage: docker compose -f deploy/docker-compose.dev.yml up -d
+# Every port listens on 127.0.0.1 only: the credentials below are in this repository.
 name: padhoc-dev
 
 services:
@@ -10,7 +11,7 @@ services:
       POSTGRES_PASSWORD: padhoc
       POSTGRES_DB: padhoc
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pg-dev:/var/lib/postgresql/data
       - ../examples/fanalists-demo/sql:/docker-entrypoint-initdb.d:ro
@@ -28,8 +29,8 @@ services:
       RUSTFS_SECRET_KEY: padhoc-secret
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - storage-dev:/data
 
@@ -37,8 +38,8 @@ services:
     image: axllent/mailpit:latest
     profiles: ["mail"]
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
 volumes:
   pg-dev:

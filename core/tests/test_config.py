@@ -48,3 +48,36 @@ def test_a_bad_master_key_fails_at_start(key: str, problem: str) -> None:
 
 def test_a_good_master_key_is_kept() -> None:
     assert settings(master_key=f" {KEY}\n", storage="postgres").master_key_bytes == bytes(range(32))
+
+
+BUCKET = {"s3_bucket": "padhoc", "s3_access_key": "padhoc", "s3_secret_key": "padhoc-secret"}
+
+
+@pytest.mark.parametrize(
+    "endpoints",
+    [
+        {"s3_endpoint": "http://storage:9000", "s3_public_endpoint": "http://localhost:9000"},
+        {"s3_endpoint": "http://127.0.0.1:9000"},
+        {"s3_endpoint": "http://[::1]:9000"},
+    ],
+)
+def test_the_quickstart_bucket_secret_works_on_this_machine(endpoints: dict[str, str]) -> None:
+    assert settings(master_key=KEY, **BUCKET, **endpoints).storage == "s3"
+
+
+@pytest.mark.parametrize(
+    "endpoints",
+    [
+        {"s3_endpoint": "http://storage:9000", "s3_public_endpoint": "https://files.example.org"},
+        {"s3_endpoint": "http://203.0.113.7:9000"},
+        {"s3_endpoint": "http://storage:9000", "s3_public_endpoint": "http://0.0.0.0:9000"},
+    ],
+)
+def test_the_quickstart_bucket_secret_is_refused_once_links_leave_this_machine(
+    endpoints: dict[str, str],
+) -> None:
+    with pytest.raises(ValidationError) as caught:
+        settings(master_key=KEY, **BUCKET, **endpoints)
+    assert "PADHOC_S3_SECRET_KEY is the quickstart's published secret" in str(caught.value)
+    own = {**BUCKET, "s3_secret_key": "a-secret-of-our-own"}
+    assert settings(master_key=KEY, **own, **endpoints).storage == "s3"
