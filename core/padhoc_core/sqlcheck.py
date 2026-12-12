@@ -122,6 +122,29 @@ FORBIDDEN_NODE_TYPES: tuple[type[exp.Expression], ...] = (
 )
 
 
+def _cte_in_scope(table: exp.Table) -> bool:
+    """Whether an unqualified name refers to a CTE where it stands, as Postgres scopes them: a
+    WITH is seen by its own query and everything inside it, a CTE's body sees only the CTEs
+    declared before it (under WITH RECURSIVE all of them), and a WITH inside one subquery is
+    invisible to its siblings. Anything else is a real table and must be a dataset."""
+    ancestors: list[exp.Expr] = []
+    node = table.parent
+    while node is not None:
+        ancestors.append(node)
+        node = node.parent
+    on_path = {id(n) for n in ancestors}
+    for node in ancestors:
+        with_ = node.args.get("with_")
+        if not isinstance(with_, exp.With):
+            continue
+        ctes = list(with_.expressions)
+        inside = next((i for i, cte in enumerate(ctes) if id(cte) in on_path), None)
+        visible = ctes if inside is None or with_.args.get("recursive") else ctes[:inside]
+        if any(cte.alias_or_name == table.name for cte in visible):
+            return True
+    return False
+
+
 @dataclass(slots=True)
 class ValidatedQuery:
     original: str
@@ -327,7 +350,6 @@ class _Checker:
 
     def check_tables(self, tree: exp.Select) -> dict[str, Dataset]:
         """Validate and qualify every table reference. Returns alias → dataset for the outer scope."""
-        cte_names = {cte.alias_or_name for cte in tree.find_all(exp.CTE)}
         aliases: dict[str, Dataset] = {}
         for table in list(tree.find_all(exp.Table)):
             if not isinstance(table.this, exp.Identifier):
@@ -344,7 +366,7 @@ class _Checker:
                     f"{table.sql(dialect=self.dialect)} uses a database qualifier",
                 )
                 continue
-            if not table.db and name in cte_names:
+            if not table.db and _cte_in_scope(table):
                 continue
             if table.db and table.db != self.views_schema:
                 self.fail(

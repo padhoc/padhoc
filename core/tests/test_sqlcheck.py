@@ -266,6 +266,40 @@ def test_column_alias_lists_are_rejected(catalog: Catalog, asof: datetime, sql: 
     assert "column_alias_list" in codes(catalog, asof, sql)
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # A CTE in one subquery does not cover the same name in a sibling.
+        "SELECT email, (SELECT string_agg(nspname, ',') FROM pg_namespace) AS leak, "
+        "(SELECT min(fan_id) FROM (WITH pg_namespace AS (SELECT 1 AS fan_id) "
+        "SELECT fan_id FROM pg_namespace) z) AS decoy FROM marketing_contacts",
+        # A CTE's body does not see itself, nor the CTEs after it.
+        "WITH pg_class AS (SELECT count(*) AS n FROM pg_class) "
+        "SELECT email FROM marketing_contacts, pg_class",
+        "WITH a AS (SELECT * FROM pg_roles), pg_roles AS (SELECT email FROM marketing_contacts) "
+        "SELECT email FROM marketing_contacts",
+    ],
+)
+def test_a_cte_name_covers_only_its_scope(catalog: Catalog, asof: datetime, sql: str) -> None:
+    assert "unknown_dataset" in codes(catalog, asof, sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH c AS (SELECT email FROM marketing_contacts) SELECT email FROM c",
+        "WITH a AS (SELECT email FROM marketing_contacts), b AS (SELECT email FROM a) "
+        "SELECT email FROM b",
+        "WITH c AS (SELECT email FROM marketing_contacts) "
+        "SELECT email FROM c WHERE email IN (SELECT email FROM c)",
+        "SELECT s.email FROM (WITH c AS (SELECT email FROM marketing_contacts) "
+        "SELECT email FROM c) s",
+    ],
+)
+def test_a_cte_in_scope_is_read(catalog: Catalog, asof: datetime, sql: str) -> None:
+    check(catalog, asof, sql)
+
+
 def test_values_lists_are_rejected(catalog: Catalog, asof: datetime) -> None:
     sql = "SELECT m.email FROM marketing_contacts m JOIN (VALUES ('a@example.org')) AS v(email) ON m.email = v.email"
     assert "forbidden_clause" in codes(catalog, asof, sql)
