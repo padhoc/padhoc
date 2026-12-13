@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from padhoc_core.definitions import ListDefinition, QuestionDefinition
-from padhoc_core.services import living_lists, segment_proposals
+from padhoc_core.services import living_lists, queries, segment_proposals
 
 
 class Strict(BaseModel):
@@ -181,14 +181,22 @@ class PreviewRequest(Strict):
     source_id: str = Field(description="Source id or slug")
     purpose: str
     definition: ListDefinition | None = None
-    query: str | None = Field(default=None, description="SQL, where the source allows it")
+    query: str | None = Field(
+        default=None,
+        max_length=queries.MAX_QUERY_CHARS,
+        description="SQL, where the source allows it",
+    )
 
 
 class SnapshotCreate(Strict):
     source_id: str
     purpose: str
     definition: ListDefinition | None = None
-    query: str | None = Field(default=None, description="SQL, where the source allows it")
+    query: str | None = Field(
+        default=None,
+        max_length=queries.MAX_QUERY_CHARS,
+        description="SQL, where the source allows it",
+    )
     ttl_days: int | None = None
     parent_id: str | None = None
 
@@ -272,7 +280,7 @@ class ListSave(Strict):
     source_id: str
     purpose: str
     definition: ListDefinition | None = None
-    query: str | None = Field(default=None, min_length=1, max_length=20_000)
+    query: str | None = Field(default=None, min_length=1, max_length=queries.MAX_QUERY_CHARS)
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=living_lists.MAX_DESCRIPTION)
     destination: str | None = None

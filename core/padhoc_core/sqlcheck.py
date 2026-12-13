@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -526,7 +527,7 @@ class _Checker:
                 f"add {self.key_column} to the SELECT list",
             )
         if is_outer:
-            duplicates = {name for name in outputs if outputs.count(name) > 1}
+            duplicates = {name for name, n in Counter(outputs).items() if n > 1}
             if duplicates:
                 self.fail(
                     "duplicate_output",

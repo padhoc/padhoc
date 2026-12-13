@@ -11,6 +11,7 @@ keys of the people behind it, and someone without a key has none here.
 from __future__ import annotations
 
 import asyncio
+import functools
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -46,6 +47,9 @@ from padhoc_core.services import sources as sources_service
 from padhoc_core.services import workspaces as workspaces_service
 from padhoc_core.services.common import Principal, WorkspacePolicy
 from padhoc_core.sqlcheck import DIALECTS, ValidatedQuery, validate_query
+
+# Agent SQL is parsed and checked in full before anything runs: bound the work one request asks.
+MAX_QUERY_CHARS = 20_000
 
 
 @dataclass(slots=True)
@@ -127,7 +131,9 @@ async def prepare(
     asof = asof or datetime.now(UTC)
     if sql is not None:
         require_agent_sql(source, principal)
-        validated = _validate(context, source, purpose, sql, asof)
+        if len(sql) > MAX_QUERY_CHARS:
+            raise ValidationFailed(f"query must be at most {MAX_QUERY_CHARS:,} characters")
+        validated = await _validate(context, source, purpose, sql, asof)
         validated.resolved = only_keyed(validated.resolved, source.key_column)
         return PreparedQuery(
             validated=validated,
@@ -141,7 +147,7 @@ async def prepare(
     compiled = compile_list(
         context.catalog, parsed, purpose=purpose, key_column=source.key_column, dialect=dialect
     )
-    validated = _validate(context, source, purpose, compiled.sql, asof)
+    validated = await _validate(context, source, purpose, compiled.sql, asof)
     stored = dump(parsed)
     if compiled.holdout:
         validated.resolved = wrap_holdout(
@@ -165,18 +171,24 @@ async def prepare(
     )
 
 
-def _validate(
+async def _validate(
     context: CatalogContext, source: Source, purpose: str, sql: str, asof: datetime
 ) -> ValidatedQuery:
-    return validate_query(
-        sql,
-        catalog=context.catalog,
-        views_schema=context.template.views_schema,
-        purpose=purpose,
-        key_column=source.key_column,
-        key_type=source.key_type,
-        asof=asof,
-        dialect=context.dialect,
+    """``validate_query`` in a worker thread: parsing and checking a long statement is CPU
+    work that would otherwise hold up every other request on the event loop. Only plain values
+    cross into the thread, never the database session."""
+    return await asyncio.to_thread(
+        functools.partial(
+            validate_query,
+            sql,
+            catalog=context.catalog,
+            views_schema=context.template.views_schema,
+            purpose=purpose,
+            key_column=source.key_column,
+            key_type=source.key_type,
+            asof=asof,
+            dialect=context.dialect,
+        )
     )
 
 

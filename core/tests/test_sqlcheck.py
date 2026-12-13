@@ -391,3 +391,22 @@ def test_id_keys_are_not_sensitive_unless_marked(catalog: Catalog, asof: datetim
         asof=asof,
     )
     assert result.sensitive_columns == []
+
+
+def test_duplicate_outputs_are_found_in_linear_time(catalog: Catalog, asof: datetime) -> None:
+    """The duplicate-output scan called list.count once per output: 8,000 outputs (a 56 KB
+    statement) held the API's event loop for over half a second, and it grew quadratically."""
+    import time
+
+    many = "SELECT " + ", ".join(["email"] * 8000) + " FROM marketing_contacts"
+    started = time.perf_counter()
+    with pytest.raises(QueryRejected) as caught:
+        check(catalog, asof, many)
+    elapsed = time.perf_counter() - started
+    assert {p["code"] for p in caught.value.details["problems"]} == {"duplicate_output"}
+    linear = "SELECT " + ", ".join(["email"] * 1000) + " FROM marketing_contacts"
+    started = time.perf_counter()
+    with pytest.raises(QueryRejected):
+        check(catalog, asof, linear)
+    # Eight times the outputs take about eight times as long, not sixty-four.
+    assert elapsed < 20 * (time.perf_counter() - started) + 0.05
