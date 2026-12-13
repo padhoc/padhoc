@@ -64,6 +64,10 @@ the header are still safe.
 | `PADHOC_MAGIC_LINK_TTL_MINUTES` | `15` | |
 | `PADHOC_SETUP_TOKEN_TTL_HOURS` | `24` | Lifetime of the first-run setup link |
 
+After 10 wrong passwords in 15 minutes, password sign-in pauses for that account until the
+oldest of them is 15 minutes old; an e-mailed sign-in link still works. Each wrong password is
+in the audit log as `login.failed`. The refusal reads the same for every address.
+
 ## E-mail (optional)
 
 Leave both unset to run without e-mail: the inbox in the console always works and the first

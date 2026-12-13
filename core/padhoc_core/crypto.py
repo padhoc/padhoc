@@ -10,11 +10,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import cache
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -153,6 +156,36 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
     except Exception:
         return False
+
+
+# Argon2id with the library's defaults takes 64 MiB and tens of milliseconds a call. In a request
+# it runs here: off the event loop, which would otherwise serve nothing else meanwhile, and at
+# most two at a time, so a burst of attempts queues instead of taking a thread and 64 MiB each.
+_PASSWORD_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="padhoc-argon2")
+
+
+@cache
+def _stand_in_hash() -> str:
+    """A hash of nothing anyone knows, with the same parameters as real ones."""
+    return _hasher.hash(secrets.token_urlsafe(32))
+
+
+async def hash_password_async(password: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(_PASSWORD_POOL, hash_password, password)
+
+
+async def verify_password_async(password_hash: str | None, password: str) -> bool:
+    """``verify_password`` off the event loop. Without a hash (no such account, or one without
+    a password) it checks a stand-in that never matches, so every attempt costs the same and
+    the time taken does not tell which addresses have an account."""
+    if password_hash is None:
+        loop = asyncio.get_running_loop()
+        stand_in = await loop.run_in_executor(_PASSWORD_POOL, _stand_in_hash)
+        await loop.run_in_executor(_PASSWORD_POOL, verify_password, stand_in, password)
+        return False
+    return await asyncio.get_running_loop().run_in_executor(
+        _PASSWORD_POOL, verify_password, password_hash, password
+    )
 
 
 def constant_time_equals(a: str, b: str) -> bool:

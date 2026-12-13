@@ -16,10 +16,11 @@ from padhoc_api.schemas import (
 )
 from padhoc_core import audit
 from padhoc_core.audit import Actor
-from padhoc_core.crypto import verify_password
+from padhoc_core.crypto import verify_password_async
 from padhoc_core.enums import Role
 from padhoc_core.errors import Unauthorized, ValidationFailed
 from padhoc_core.services import auth as auth_service
+from padhoc_core.services import logins
 from padhoc_core.services import workspaces as workspaces_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -100,7 +101,7 @@ async def login(
     session: SessionDep,
     settings: SettingsDep,
 ) -> dict[str, Any]:
-    user, token = await auth_service.login_with_password(
+    user, token = await logins.login_with_password(
         session,
         settings,
         email=body.email,
@@ -188,7 +189,9 @@ async def change_password(
     if principal.user is None:
         raise Unauthorized("log in to change a password")
     user = principal.user
-    if user.password_hash and not verify_password(user.password_hash, body.current_password):
+    if user.password_hash and not await verify_password_async(
+        user.password_hash, body.current_password
+    ):
         raise Unauthorized("current password is wrong", code="invalid_credentials")
     await auth_service.set_password(
         session,

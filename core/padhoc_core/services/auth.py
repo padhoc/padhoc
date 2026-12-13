@@ -16,12 +16,11 @@ from padhoc_core.config import Settings
 from padhoc_core.crypto import (
     generate_api_token,
     generate_opaque_token,
-    hash_password,
+    hash_password_async,
     hash_token,
-    verify_password,
 )
 from padhoc_core.db.models import ApiToken, MagicLink, Membership, Session, SetupToken, User
-from padhoc_core.enums import ActorType, Role, TokenKind
+from padhoc_core.enums import Role, TokenKind
 from padhoc_core.errors import Conflict, NotFound, Unauthorized, ValidationFailed
 
 log = logging.getLogger("padhoc.auth")
@@ -70,7 +69,7 @@ async def create_user(
     user = User(
         email=email,
         name=name.strip() or email,
-        password_hash=hash_password(password) if password else None,
+        password_hash=await hash_password_async(password) if password else None,
         provisioned_by_workspace_id=provisioned_by,
     )
     session.add(user)
@@ -115,7 +114,7 @@ async def set_password(
     sign-in links not used yet. Whoever changes a password expects that to lock out someone who
     had the old one. ``keep_session_token`` is the caller's own session, which stays."""
     validate_password(password)
-    user.password_hash = hash_password(password)
+    user.password_hash = await hash_password_async(password)
     ended = delete(Session).where(Session.user_id == user.id)
     if keep_session_token is not None:
         ended = ended.where(Session.token_hash != hash_token(keep_session_token))
@@ -181,39 +180,6 @@ async def consume_setup_token(session: AsyncSession, token: str) -> SetupToken:
 
 
 # --- sessions ---------------------------------------------------------------------------------
-
-
-async def login_with_password(
-    session: AsyncSession,
-    settings: Settings,
-    *,
-    email: str,
-    password: str,
-    ip: str | None,
-    user_agent: str | None,
-) -> tuple[User, str]:
-    user = await get_user_by_email(session, email)
-    if (
-        user is None
-        or not user.is_active
-        or not user.password_hash
-        or not verify_password(user.password_hash, password)
-    ):
-        audit.record(
-            session,
-            workspace_id=None,
-            actor=Actor(type=ActorType.USER, id=None, label=email.lower(), ip=ip),
-            action="login.failed",
-        )
-        raise Unauthorized("invalid e-mail or password", code="invalid_credentials")
-    token = await create_session(session, settings, user, ip=ip, user_agent=user_agent)
-    audit.record(
-        session,
-        workspace_id=None,
-        actor=Actor.user(user.id, user.email, ip),
-        action="login.password",
-    )
-    return user, token
 
 
 async def create_session(
