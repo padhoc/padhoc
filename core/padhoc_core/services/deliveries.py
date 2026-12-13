@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from padhoc_core import audit, jobs
 from padhoc_core.audit import Actor
 from padhoc_core.config import Settings
+from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import (
     Approval,
     Delivery,
@@ -34,7 +35,13 @@ from padhoc_core.enums import (
     NotificationType,
     RenditionStatus,
 )
-from padhoc_core.errors import Forbidden, InvalidState, NotFound, ValidationFailed
+from padhoc_core.errors import (
+    DestinationError,
+    Forbidden,
+    InvalidState,
+    NotFound,
+    ValidationFailed,
+)
 from padhoc_core.services import approval_rules, outbox
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
@@ -125,6 +132,26 @@ async def list_approvals(
 # --- request ----------------------------------------------------------------------------------
 
 
+async def _remote_check(
+    keyring: WorkspaceKeyring | None, destination: Destination, principal: Principal
+) -> dict[str, Any] | None:
+    """The destination account's check (``remote_precheck``). A token learns only that it
+    failed and why in a word (the code): the provider's answer can carry the account's own
+    settings, and the people who manage the destination see it in full."""
+    if keyring is None:
+        return None
+    try:
+        return await destinations_service.remote_precheck(keyring, destination)
+    except DestinationError as exc:
+        if not principal.is_token:
+            raise
+        raise DestinationError(
+            f"the account behind destination {destination.slug!r} did not pass its check "
+            f"({exc.code}); ask an owner or admin to look at the destination",
+            code=exc.code,
+        ) from None
+
+
 async def request_delivery(
     session: AsyncSession,
     settings: Settings,
@@ -135,14 +162,18 @@ async def request_delivery(
     destination: Destination,
     list_name: str,
     idempotency_key: str | None,
-    remote_check: dict[str, Any] | None = None,
+    keyring: WorkspaceKeyring | None = None,
     storage: Storage | None = None,
     rationale: str | None = None,
     questions: list[str] | None = None,
 ) -> tuple[Delivery, Approval | None]:
     """Create a delivery. Destinations with their own format start a rendition and get their
     approval request once it is sealed; the rest get it now (or are auto-approved).
-    ``rationale`` and ``questions`` (ids or numbers) tell the approver why (ADR 0013)."""
+    ``rationale`` and ``questions`` (ids or numbers) tell the approver why (ADR 0013).
+
+    With ``keyring``, a Brevo or Resend account is checked with its stored key before anyone
+    is asked to approve, and only once every check on the caller, the destination and the
+    snapshot has passed."""
     principal.require_agent()
     idempotency_key = scoped_idempotency_key(principal, idempotency_key)
     if idempotency_key:
@@ -181,6 +212,7 @@ async def request_delivery(
     cited = await questions_service.cited_questions(
         session, workspace.id, principal, snapshot.source_id, list(questions or [])
     )
+    remote_check = await _remote_check(keyring, destination, principal)
 
     recipe = destinations_service.recipe_for(destination, snapshot)
     delivery = Delivery(

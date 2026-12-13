@@ -308,7 +308,6 @@ async def deliver_after_seal(
             raise NotFound("the list's destination is gone", code="unknown_destination")
         if principal is None:
             raise Forbidden("whoever asked for this refresh can no longer deliver")
-        remote_check = await destinations_service.remote_precheck(keyring, destination)
         delivery, _approval = await deliveries_service.request_delivery(
             session,
             settings,
@@ -318,7 +317,7 @@ async def deliver_after_seal(
             destination=destination,
             list_name=living.name,
             idempotency_key=f"list:{living.id}:{snapshot.id}",
-            remote_check=remote_check,
+            keyring=keyring,
             storage=storage,
         )
     except PadhocError as exc:

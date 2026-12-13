@@ -171,7 +171,6 @@ async def deliver_snapshot(
     destination = await destinations_service.get_destination(
         session, ctx.workspace.id, body.destination
     )
-    remote_check = await destinations_service.remote_precheck(await ctx.keyring(), destination)
     delivery, _approval = await deliveries_service.request_delivery(
         session,
         ctx.settings,
@@ -181,7 +180,7 @@ async def deliver_snapshot(
         destination=destination,
         list_name=body.list_name,
         idempotency_key=idempotency_key,
-        remote_check=remote_check,
+        keyring=await ctx.keyring(),
         storage=storage,
         rationale=body.rationale,
         questions=body.questions,

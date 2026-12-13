@@ -431,7 +431,6 @@ class PadhocMCP:
                 dest = await destinations_service.get_destination(
                     t.session, t.workspace.id, destination
                 )
-                remote_check = await destinations_service.remote_precheck(await t.keyring(), dest)
                 delivery, _approval = await deliveries_service.request_delivery(
                     t.session,
                     t.settings,
@@ -441,7 +440,7 @@ class PadhocMCP:
                     destination=dest,
                     list_name=list_name,
                     idempotency_key=idempotency_key,
-                    remote_check=remote_check,
+                    keyring=await t.keyring(),
                     storage=t.storage,
                     rationale=rationale,
                     questions=questions,
