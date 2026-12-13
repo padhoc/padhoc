@@ -42,7 +42,7 @@ async def test_agent_sql_is_capped_on_every_dispatcher(
         "preview_query",
         {"source": "demo-club", "purpose": "marketing", "query": fits},
     )
-    assert "duplicate_output" in rejected["error"]
+    assert "output columns must be unique" in rejected["error"]
     preview = ok(
         await world.client.post(
             f"{base}/preview",

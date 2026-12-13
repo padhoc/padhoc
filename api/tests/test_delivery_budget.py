@@ -53,7 +53,9 @@ async def test_delivery_requests_and_proposals_have_a_budget(
     again = await mcp_call(world, token, "deliver_snapshot", deliver("List 0"))
     assert again["id"] == first["id"]
     for name in ("List 1", "List 2"):
-        assert "error" not in await mcp_call(world, token, "deliver_snapshot", deliver(name))
+        # A delivery has an ``error`` field of its own: a refused call puts text in it.
+        delivery = await mcp_call(world, token, "deliver_snapshot", deliver(name))
+        assert delivery.get("error") is None
     refused = await mcp_call(world, token, "deliver_snapshot", deliver("List 3"))
     assert "rate_limited" in refused["error"]
     await world.drain()

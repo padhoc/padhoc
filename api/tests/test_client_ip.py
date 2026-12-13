@@ -100,7 +100,7 @@ async def test_a_client_cannot_choose_the_address_its_actions_are_recorded_under
         ok(
             await client.post(
                 f"/api/v1/workspaces/{setup['ws']}/purposes",
-                json={"slug": "spoofed-ip", "name": "Spoofed"},
+                json={"slug": "spoofed", "name": "Spoofed"},
                 headers=spoofed,
             )
         )

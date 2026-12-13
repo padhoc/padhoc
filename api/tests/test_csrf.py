@@ -11,14 +11,18 @@ from typing import Any
 import pytest
 
 from .conftest import World
-from .flows import err, ok
+from .flows import demo_workspace, err, ok
 
 pytestmark = pytest.mark.db
 
 
-async def test_a_bodiless_cookie_post_is_refused(world: World, setup: dict[str, Any]) -> None:
-    ws, owner = setup["ws"], world.client
-    async with world.agent(setup["agent"]) as agent:
+async def test_a_bodiless_cookie_post_is_refused(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
+) -> None:
+    # Its own workspace: the destination it activates must not show up in other tests.
+    demo = await demo_workspace(world, demo_connection, "csrf")
+    ws, owner = demo["ws"], world.client
+    async with world.agent(demo["agent"]) as agent:
         proposal = ok(
             await agent.post(
                 f"/api/v1/workspaces/{ws}/destinations/proposals",
