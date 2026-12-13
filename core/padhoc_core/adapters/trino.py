@@ -46,6 +46,7 @@ class TrinoConnection(BaseModel):
             "user": self.user,
             "catalog": self.catalog,
             "http_scheme": self.http_scheme,
+            "verify_tls": self.verify_tls,
         }
 
 

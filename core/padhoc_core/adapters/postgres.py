@@ -69,6 +69,7 @@ class PostgresConnection(BaseModel):
             "dbname": self.dbname,
             "user": self.user,
             "sslmode": self.sslmode,
+            "options": dict(self.options),
         }
 
 

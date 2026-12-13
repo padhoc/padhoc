@@ -309,6 +309,14 @@ def parse_connection(data: dict[str, Any]) -> Connection:
         raise ValidationFailed(f"invalid connection: {exc.errors()[0]['msg']}") from exc
 
 
+# Connection settings that say where a source's password is sent, and how it is protected on the
+# way: changing one needs the password in the same request.
+_PASSWORD_TARGET: dict[str, tuple[str, ...]] = {
+    "postgres": ("host", "port", "sslmode", "options"),
+    "trino": ("host", "port", "http_scheme", "verify_tls"),
+}
+
+
 def source_type(connection: Connection) -> str:
     return "trino" if isinstance(connection, TrinoConnection) else "postgres"
 
@@ -418,9 +426,20 @@ async def update_source(
             raise ValidationFailed("a source keeps its type; add a new source instead")
         if not connection.password:
             # An empty password on update means "keep the stored one": the console never has it.
-            connection = connection.model_copy(
-                update={"password": decrypt_connection(keyring, source).password}
-            )
+            # Not for a new address, though: the stored password may not follow the source to a
+            # server of the caller's choosing (secrets are write-only through the API).
+            stored = decrypt_connection(keyring, source)
+            moved = [
+                name
+                for name in _PASSWORD_TARGET[source_type(connection)]
+                if getattr(connection, name) != getattr(stored, name)
+            ]
+            if moved and stored.password:
+                raise ValidationFailed(
+                    f"changing {', '.join(moved)} needs the password again: it is sent there",
+                    details={"fields": moved},
+                )
+            connection = connection.model_copy(update={"password": stored.password})
         source.connection_enc = encrypt_connection(keyring, source.id, connection)
         source.connection_meta = connection.public_meta()
         changes["connection"] = connection.public_meta()
