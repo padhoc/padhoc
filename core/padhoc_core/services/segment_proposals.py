@@ -28,12 +28,18 @@ from padhoc_core.enums import NotificationType
 from padhoc_core.errors import Conflict, InvalidState, NotFound, ValidationFailed
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import sources as sources_service
-from padhoc_core.services.common import Principal, parse_uuid
+from padhoc_core.services.common import Principal, check_length, parse_uuid
 from padhoc_core.sqlcheck import DIALECTS, sensitive_names
 from padhoc_core.sqlfunctions import disallowed_functions
 from padhoc_core.sqlsensitive import check_sensitive
 
 _SLUG = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+# What an agent may store with a proposal, on every dispatcher (REST and MCP).
+MAX_DEFINITION = 8000
+MAX_DESCRIPTION = 2000
+MAX_NOTE = 1000
+MAX_DATASETS = 10
 
 
 class Status:
@@ -59,6 +65,13 @@ async def propose_segment(
     principal.require_agent()
     if not principal.allowed_source(source.id):
         raise NotFound(f"source {source.slug!r} not found", code="unknown_source")
+    if not definition.strip():
+        raise ValidationFailed("definition must not be empty")
+    check_length(definition, "definition", MAX_DEFINITION)
+    check_length(description, "description", MAX_DESCRIPTION)
+    check_length(note, "note", MAX_NOTE)
+    if not 1 <= len(datasets) <= MAX_DATASETS:
+        raise ValidationFailed(f"datasets must name 1 to {MAX_DATASETS} datasets")
     template = await sources_service.get_template(session, workspace.id, source.template_id)
     version = await sources_service.published_catalog(session, template.id)
     if version is None:

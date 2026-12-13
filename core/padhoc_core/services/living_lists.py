@@ -40,10 +40,11 @@ from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import queries as queries_service
 from padhoc_core.services import snapshots as snapshots_service
-from padhoc_core.services.common import Principal, WorkspacePolicy, slugify
+from padhoc_core.services.common import Principal, WorkspacePolicy, check_length, slugify
 from padhoc_core.storage import Storage
 
 SERIES_LENGTH = 10
+MAX_DESCRIPTION = 2000
 
 
 def _now() -> datetime:
@@ -99,6 +100,7 @@ async def save_list(
     name = name.strip()
     if not name or len(name) > 120:
         raise ValidationFailed("name must be 1-120 characters")
+    check_length(description, "description", MAX_DESCRIPTION)
     prepared = await queries_service.prepare(
         session,
         workspace,

@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from padhoc_core.definitions import ListDefinition, QuestionDefinition
+from padhoc_core.services import living_lists, segment_proposals
 
 
 class Strict(BaseModel):
@@ -206,10 +207,12 @@ class SegmentProposalCreate(Strict):
     source_id: str = Field(description="Source id or slug")
     slug: str = Field(min_length=1, max_length=63)
     name: str = Field(min_length=1, max_length=200)
-    definition: str = Field(min_length=1, max_length=8000, description="A SQL condition")
-    datasets: list[str] = Field(min_length=1, max_length=10)
-    description: str | None = Field(default=None, max_length=2000)
-    note: str | None = Field(default=None, max_length=1000)
+    definition: str = Field(
+        min_length=1, max_length=segment_proposals.MAX_DEFINITION, description="A SQL condition"
+    )
+    datasets: list[str] = Field(min_length=1, max_length=segment_proposals.MAX_DATASETS)
+    description: str | None = Field(default=None, max_length=segment_proposals.MAX_DESCRIPTION)
+    note: str | None = Field(default=None, max_length=segment_proposals.MAX_NOTE)
 
 
 class ProposalDecision(Strict):
@@ -271,7 +274,7 @@ class ListSave(Strict):
     definition: ListDefinition | None = None
     query: str | None = Field(default=None, min_length=1, max_length=20_000)
     name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=2000)
+    description: str | None = Field(default=None, max_length=living_lists.MAX_DESCRIPTION)
     destination: str | None = None
     ttl_days: int | None = Field(default=None, ge=1)
 

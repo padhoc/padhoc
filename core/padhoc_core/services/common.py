@@ -35,6 +35,13 @@ def validate_slug(value: str, what: str = "slug") -> str:
     return value
 
 
+def check_length(value: str | None, what: str, maximum: int) -> None:
+    """Text a service stores is bounded here, not only in the REST models: the MCP tools take
+    the same arguments as plain strings."""
+    if value is not None and len(value) > maximum:
+        raise ValidationFailed(f"{what} must be at most {maximum:,} characters")
+
+
 def parse_uuid(value: str | uuid.UUID, what: str = "id") -> uuid.UUID:
     if isinstance(value, uuid.UUID):
         return value
