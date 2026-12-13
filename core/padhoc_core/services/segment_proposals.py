@@ -26,9 +26,15 @@ from padhoc_core.config import Settings
 from padhoc_core.db.models import CatalogVersion, SegmentProposal, Source, Workspace
 from padhoc_core.enums import NotificationType
 from padhoc_core.errors import Conflict, InvalidState, NotFound, ValidationFailed
+from padhoc_core.services import budgets
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import sources as sources_service
-from padhoc_core.services.common import Principal, check_length, parse_uuid
+from padhoc_core.services.common import (
+    Principal,
+    check_length,
+    parse_uuid,
+    workspace_policy,
+)
 from padhoc_core.sqlcheck import DIALECTS, sensitive_names
 from padhoc_core.sqlfunctions import disallowed_functions
 from padhoc_core.sqlsensitive import check_sensitive
@@ -98,6 +104,16 @@ async def propose_segment(
         DIALECTS.get(source.type, "postgres"),
         key_column=source.key_column,
         key_type=source.key_type,
+    )
+    await budgets.claim(
+        session,
+        principal,
+        workspace_id=workspace.id,
+        action="proposal.attempt",
+        limit=workspace_policy(workspace, settings).rate_limit_proposals_per_hour,
+        object_type="source",
+        object_id=source.id,
+        details={"segment": slug},
     )
     proposal = SegmentProposal(
         workspace_id=workspace.id,

@@ -104,6 +104,8 @@ class Settings(BaseSettings):
     preview_sample_rows: int = Field(default=10_000, ge=100)
     rate_limit_previews_per_hour: int = Field(default=120, ge=1)
     rate_limit_snapshots_per_hour: int = Field(default=30, ge=1)
+    rate_limit_deliveries_per_hour: int = Field(default=30, ge=1)
+    rate_limit_proposals_per_hour: int = Field(default=10, ge=1)
     export_chunk_rows: int = Field(default=50_000, ge=1_000)
     export_part_rows: int = Field(
         default=250_000, ge=10_000, description="Rows per Parquet part file"

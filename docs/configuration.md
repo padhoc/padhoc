@@ -49,6 +49,8 @@ the header are still safe.
 | `PADHOC_PREVIEW_SAMPLE_ROWS` | `10000` | Rows a preview inspects for distributions and examples |
 | `PADHOC_RATE_LIMIT_PREVIEWS_PER_HOUR` | `120` | Per token, for previews and, counted separately, for questions |
 | `PADHOC_RATE_LIMIT_SNAPSHOTS_PER_HOUR` | `30` | Per token |
+| `PADHOC_RATE_LIMIT_DELIVERIES_PER_HOUR` | `30` | Per token: delivery requests, those a living list's refresh makes included. Asking again for a delivery that is still rendering or waiting for approval returns that one and does not count |
+| `PADHOC_RATE_LIMIT_PROPOSALS_PER_HOUR` | `10` | Per token, for proposed destinations and segments together |
 | `PADHOC_EXPORT_CHUNK_ROWS` | `50000` | Server-side cursor fetch size |
 | `PADHOC_EXPORT_PART_ROWS` | `250000` | Rows per Parquet part (approximate) |
 | `PADHOC_DEFAULT_STATEMENT_TIMEOUT_MS` | `120000` | Default statement timeout for new sources |

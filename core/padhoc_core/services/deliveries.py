@@ -42,7 +42,7 @@ from padhoc_core.errors import (
     NotFound,
     ValidationFailed,
 )
-from padhoc_core.services import approval_rules, outbox
+from padhoc_core.services import approval_rules, budgets, outbox
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import questions as questions_service
@@ -132,6 +132,35 @@ async def list_approvals(
 # --- request ----------------------------------------------------------------------------------
 
 
+async def _open_request(
+    session: AsyncSession,
+    principal: Principal,
+    snapshot: Snapshot,
+    destination: Destination,
+    list_name: str,
+) -> Delivery | None:
+    """The same caller's request for the same file, still rendering or waiting for approval.
+    Asking again returns it: no second rendition, approval request or round of e-mail."""
+    requester = (
+        Delivery.requested_by_token_id == principal.token.id
+        if principal.token is not None
+        else Delivery.requested_by_user_id == (principal.user.id if principal.user else None)
+    )
+    found = await session.execute(
+        select(Delivery)
+        .where(
+            Delivery.snapshot_id == snapshot.id,
+            Delivery.destination_id == destination.id,
+            Delivery.list_name == list_name,
+            Delivery.status.in_([DeliveryStatus.RENDERING, DeliveryStatus.PENDING_APPROVAL]),
+            requester,
+        )
+        .order_by(Delivery.created_at.desc())
+        .limit(1)
+    )
+    return found.scalar_one_or_none()
+
+
 async def _remote_check(
     keyring: WorkspaceKeyring | None, destination: Destination, principal: Principal
 ) -> dict[str, Any] | None:
@@ -211,6 +240,19 @@ async def request_delivery(
         raise ValidationFailed("rationale must be at most 4000 characters")
     cited = await questions_service.cited_questions(
         session, workspace.id, principal, snapshot.source_id, list(questions or [])
+    )
+    open_one = await _open_request(session, principal, snapshot, destination, list_name)
+    if open_one is not None:
+        return open_one, await approval_for_delivery(session, open_one.id)
+    await budgets.claim(
+        session,
+        principal,
+        workspace_id=workspace.id,
+        action="delivery.attempt",
+        limit=workspace_policy(workspace, settings).rate_limit_deliveries_per_hour,
+        object_type="snapshot",
+        object_id=snapshot.id,
+        details={"destination": destination.slug, "list_name": list_name},
     )
     remote_check = await _remote_check(keyring, destination, principal)
 

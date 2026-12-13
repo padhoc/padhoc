@@ -75,6 +75,8 @@ export interface Policy {
   audit_retention_days: number;
   rate_limit_previews_per_hour: number;
   rate_limit_snapshots_per_hour: number;
+  rate_limit_deliveries_per_hour: number;
+  rate_limit_proposals_per_hour: number;
   default_max_rows: number;
 }
 

@@ -230,6 +230,8 @@ class WorkspacePolicy:
     audit_retention_days: int
     rate_limit_previews_per_hour: int
     rate_limit_snapshots_per_hour: int
+    rate_limit_deliveries_per_hour: int
+    rate_limit_proposals_per_hour: int
     default_max_rows: int
 
     def as_dict(self) -> dict[str, Any]:
@@ -240,6 +242,8 @@ class WorkspacePolicy:
             "audit_retention_days": self.audit_retention_days,
             "rate_limit_previews_per_hour": self.rate_limit_previews_per_hour,
             "rate_limit_snapshots_per_hour": self.rate_limit_snapshots_per_hour,
+            "rate_limit_deliveries_per_hour": self.rate_limit_deliveries_per_hour,
+            "rate_limit_proposals_per_hour": self.rate_limit_proposals_per_hour,
             "default_max_rows": self.default_max_rows,
         }
 
@@ -262,6 +266,12 @@ def workspace_policy(workspace: Workspace, settings: Settings) -> WorkspacePolic
         ),
         rate_limit_snapshots_per_hour=pick(
             "rate_limit_snapshots_per_hour", settings.rate_limit_snapshots_per_hour
+        ),
+        rate_limit_deliveries_per_hour=pick(
+            "rate_limit_deliveries_per_hour", settings.rate_limit_deliveries_per_hour
+        ),
+        rate_limit_proposals_per_hour=pick(
+            "rate_limit_proposals_per_hour", settings.rate_limit_proposals_per_hour
         ),
         default_max_rows=pick("default_max_rows", settings.default_max_rows),
     )

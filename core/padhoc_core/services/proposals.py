@@ -14,9 +14,10 @@ from padhoc_core.config import Settings
 from padhoc_core.db.models import Destination, Workspace
 from padhoc_core.enums import DestinationState, DestinationType, NotificationType
 from padhoc_core.errors import Conflict, InvalidState, ValidationFailed
+from padhoc_core.services import budgets
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import notifications as notifications_service
-from padhoc_core.services.common import Principal, slugify
+from padhoc_core.services.common import Principal, slugify, workspace_policy
 
 
 async def propose_destination(
@@ -50,6 +51,16 @@ async def propose_destination(
     accepted = accepted_key_types or list(allowed)
     if any(key_type not in allowed for key_type in accepted):
         raise ValidationFailed(f"{platform} takes keys of type {allowed}")
+    await budgets.claim(
+        session,
+        principal,
+        workspace_id=workspace.id,
+        action="proposal.attempt",
+        limit=workspace_policy(workspace, settings).rate_limit_proposals_per_hour,
+        object_type="workspace",
+        object_id=workspace.id,
+        details={"destination": slug},
+    )
     destination = Destination(
         workspace_id=workspace.id,
         slug=slug,

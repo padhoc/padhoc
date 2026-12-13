@@ -13,13 +13,11 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from padhoc_core import audit
 from padhoc_core.catalog.schema import Catalog
 from padhoc_core.config import Settings
 from padhoc_core.crypto import WorkspaceKeyring
@@ -38,12 +36,12 @@ from padhoc_core.disclosure import Perturber
 from padhoc_core.errors import (
     Forbidden,
     InvalidState,
-    RateLimited,
     RowLimitExceeded,
     ValidationFailed,
 )
 from padhoc_core.report import ReportBuilder, column_policies, standard_warnings
 from padhoc_core.rows import RowProcessor, sha256_digest
+from padhoc_core.services import budgets
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services import workspaces as workspaces_service
 from padhoc_core.services.common import Principal, WorkspacePolicy
@@ -198,35 +196,19 @@ async def claim_attempt(
     source: Source,
     details: dict[str, Any],
 ) -> None:
-    """Record an attempt at work that reaches the source, and refuse a token past its hourly
-    limit. Called once the request is valid, right before the source is asked, and committed on
-    its own: an attempt that fails afterwards (a statement timeout, too many rows) still counts
-    and stays in the audit log, which a rollback of the request would have undone. A token's
-    attempts queue on a lock, so concurrent ones cannot all read the same count."""
-    async with AsyncSession(bind=session.bind, expire_on_commit=False) as own:
-        if principal.token is not None:
-            await own.execute(
-                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-                {"key": f"rate:{principal.token.id}:{action}"},
-            )
-            count = await audit.count_recent_actions(
-                own, actor_id=str(principal.token.id), action=action, window=timedelta(hours=1)
-            )
-            if count >= limit:
-                raise RateLimited(
-                    f"rate limit reached: {limit} {action} per hour per token",
-                    details={"limit": limit, "window": "1h"},
-                )
-        audit.record(
-            own,
-            workspace_id=workspace_id,
-            actor=principal.actor(),
-            action=action,
-            object_type="source",
-            object_id=source.id,
-            details=details,
-        )
-        await own.commit()
+    """Record an attempt at work that reaches the source (``budgets.claim``), right before the
+    source is asked: an attempt that fails afterwards (a statement timeout, too many rows)
+    still counts and stays in the audit log."""
+    await budgets.claim(
+        session,
+        principal,
+        workspace_id=workspace_id,
+        action=action,
+        limit=limit,
+        object_type="source",
+        object_id=source.id,
+        details=details,
+    )
 
 
 def count_with_cell_key(

@@ -42,6 +42,16 @@ const POLICY_FIELDS: { key: PolicyKey; label: string; hint: string }[] = [
     hint: "Rate limit per token for create_snapshot.",
   },
   {
+    key: "rate_limit_deliveries_per_hour",
+    label: "Delivery requests per hour",
+    hint: "Rate limit per token for deliver_snapshot, list deliveries included.",
+  },
+  {
+    key: "rate_limit_proposals_per_hour",
+    label: "Proposals per hour",
+    hint: "Rate limit per token for proposing destinations and segments together.",
+  },
+  {
     key: "default_max_rows",
     label: "Default max rows",
     hint: "Row cap for sources that do not set their own.",
@@ -225,6 +235,8 @@ function toStrings(policy: Policy): Record<PolicyKey, string> {
     audit_retention_days: String(policy.audit_retention_days),
     rate_limit_previews_per_hour: String(policy.rate_limit_previews_per_hour),
     rate_limit_snapshots_per_hour: String(policy.rate_limit_snapshots_per_hour),
+    rate_limit_deliveries_per_hour: String(policy.rate_limit_deliveries_per_hour),
+    rate_limit_proposals_per_hour: String(policy.rate_limit_proposals_per_hour),
     default_max_rows: String(policy.default_max_rows),
   };
 }

@@ -129,6 +129,8 @@ async def update_workspace(
             "audit_retention_days",
             "rate_limit_previews_per_hour",
             "rate_limit_snapshots_per_hour",
+            "rate_limit_deliveries_per_hour",
+            "rate_limit_proposals_per_hour",
             "default_max_rows",
         }
         unknown = set(settings_patch) - allowed
