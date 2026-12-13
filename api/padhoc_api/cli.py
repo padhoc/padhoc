@@ -50,8 +50,10 @@ def serve(host: str, port: int, reload: bool, migrate: bool, with_worker: bool) 
         port=port,
         reload=reload,
         log_level=settings.log_level.lower(),
+        # X-Forwarded-For only from FORWARDED_ALLOW_IPS (default loopback): from any peer it
+        # let a client choose the address its actions are recorded under. The scheme comes from
+        # ForwardedProto, the client's address behind an edge from PADHOC_CLIENT_IP_HEADER.
         proxy_headers=True,
-        forwarded_allow_ips="*",
     )
 
 

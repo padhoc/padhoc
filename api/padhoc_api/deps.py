@@ -64,10 +64,9 @@ StorageDep = Annotated[Storage, Depends(storage_dep)]
 
 
 def client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
-    return request.client.host if request.client else None
+    """The address the audit log and sessions record: the connection's, which
+    ``PADHOC_CLIENT_IP_HEADER`` sets from the edge. Never a header the client sends itself."""
+    return request.client.host[:64] if request.client else None
 
 
 async def current_principal(

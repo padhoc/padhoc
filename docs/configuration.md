@@ -81,6 +81,7 @@ admin is created through the setup link.
 | `PADHOC_RUN_WORKER` | `false` | Also run the job worker inside the API process (`padhoc-server serve --with-worker`), so one container does everything |
 | `PADHOC_WORKER_CONCURRENCY` | `2` | Jobs that worker runs at once (1–16) |
 | `PADHOC_CLIENT_IP_HEADER` | unset | Header the platform's edge sets to the client's address, recorded in the audit log: `do-connecting-ip` on App Platform, `cf-connecting-ip` behind Cloudflare. Name only a header the edge overwrites. |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1,::1` | uvicorn's own setting: the proxies whose `X-Forwarded-For` names the client when `PADHOC_CLIENT_IP_HEADER` is unset. Behind a reverse proxy on another host, list its address; a client's own `X-Forwarded-For` is never taken. |
 | `PADHOC_LOG_LEVEL` | `INFO` | |
 | `PADHOC_LOG_FORMAT` | plain | `json` for structured logs |
 | `PADHOC_CONSOLE_DIR` | `/app/console` in the image | Directory with the built console; unset to run the API without it |

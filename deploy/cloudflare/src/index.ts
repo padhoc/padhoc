@@ -51,7 +51,7 @@ export class Padhoc extends DurableObject<PadhocEnv> {
 			console.error("Padhoc did not start:", error);
 			return text(503, "Padhoc is starting or could not start. Retry in a minute, or read the container logs.");
 		}
-		// Same host and path, plain HTTP to the container; uvicorn trusts X-Forwarded-Proto.
+		// Same host and path, plain HTTP to the container; Padhoc reads X-Forwarded-Proto.
 		url.protocol = "http:";
 		const forwarded = new Request(url, request);
 		forwarded.headers.set("x-forwarded-proto", "https");

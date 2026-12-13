@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.staticfiles import StaticFiles
 
 from padhoc_api import __version__, embedded_worker
-from padhoc_api.client_ip import ClientIPFromHeader
+from padhoc_api.client_ip import ClientIPFromHeader, ForwardedProto
 from padhoc_api.mcp_server import PadhocMCP
 from padhoc_api.routers import (
     admin,
@@ -87,6 +87,7 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    app.add_middleware(ForwardedProto)
     if settings.client_ip_header:
         app.add_middleware(ClientIPFromHeader, header=settings.client_ip_header)
     if settings.cors_origins:
