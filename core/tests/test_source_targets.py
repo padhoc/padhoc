@@ -46,8 +46,6 @@ def test_private_and_loopback_sources_are_fine() -> None:
         ("169.254.169.254", 5432, "x", {}),
         ("0.0.0.0", 5432, "x", {}),
         ("/var/run/postgresql", 5432, "x", {}),
-        ("db.internal", 5432, "demo", {"passfile": "/etc/passwd"}),
-        ("db.internal", 5432, "demo", {"hostaddr": "10.0.0.9"}),
     ],
 )
 def test_these_targets_are_refused(
@@ -62,3 +60,38 @@ def test_the_own_database_on_loopback_is_refused_by_any_loopback_name() -> None:
     own = "postgresql://padhoc:padhoc@127.0.0.1:5433/padhoc_test"
     with pytest.raises(ValidationFailed):
         targets.check_postgres("localhost", 5433, "padhoc_test", {}, own)
+
+
+@pytest.mark.parametrize(
+    "keyword",
+    [
+        "hostaddr",
+        "host",
+        "service",
+        "servicefile",
+        "passfile",
+        "sslcert",
+        "sslkey",
+        "sslrootcert",
+        "sslcrl",
+        "sslkeylogfile",
+        "gssencmode",
+        "gssdelegation",
+        "krbsrvname",
+        "sslmode",
+        "options",
+        "application_name",
+    ],
+)
+def test_extra_options_outside_the_allowlist_are_refused(keyword: str) -> None:
+    """libpq would act on these on the Padhoc host: read a passfile, a service file or client
+    keys the caller names, write a TLS key log, or use the host's Kerberos credentials. The
+    keywords Padhoc sets itself (sslmode, options, application_name) can't be doubled either."""
+    with pytest.raises(ValidationFailed) as caught:
+        targets.check_postgres("db.internal", 5432, "demo", {keyword: "x"}, METADATA)
+    assert caught.value.code == "connection_option_not_allowed"
+
+
+def test_connection_behaviour_options_are_allowed() -> None:
+    options = {"keepalives": "1", "keepalives_idle": "30", "target_session_attrs": "read-only"}
+    assert targets.check_postgres("db.internal", 5432, "demo", options, METADATA) == ["10.0.0.5"]

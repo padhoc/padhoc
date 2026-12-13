@@ -20,26 +20,41 @@ import psycopg
 
 from padhoc_core.errors import ValidationFailed
 
-# libpq keywords a source's extra options may not set: they would move the connection away
-# from the host that was checked, or read files on the Padhoc host.
-TARGET_KEYWORDS = frozenset(
+# The libpq keywords a source's extra options may set: how the connection to the checked host
+# behaves, nothing else. Every other keyword is refused, because libpq would act on it on the
+# Padhoc host: connect somewhere else (host, hostaddr, service), read or write host files
+# (passfile, sslcert, sslkey, sslrootcert, sslcrl, sslkeylogfile) or use the host's own
+# Kerberos credentials (gssencmode, gssdelegation, krbsrvname). Padhoc sets the rest itself.
+ALLOWED_OPTIONS = frozenset(
     {
-        "host",
-        "hostaddr",
-        "port",
-        "dbname",
-        "user",
-        "password",
-        "service",
-        "servicefile",
-        "passfile",
-        "sslkeylogfile",
+        "keepalives",
+        "keepalives_idle",
+        "keepalives_interval",
+        "keepalives_count",
+        "tcp_user_timeout",
+        "target_session_attrs",
+        "channel_binding",
+        "require_auth",
+        "sslnegotiation",
+        "ssl_min_protocol_version",
+        "ssl_max_protocol_version",
     }
 )
 
 
 def refuse(message: str) -> ValidationFailed:
     return ValidationFailed(message, code="source_target_not_allowed")
+
+
+def check_options(options: dict[str, str]) -> None:
+    """Refuses any extra libpq keyword outside ``ALLOWED_OPTIONS``."""
+    refused = sorted(key for key in options if key not in ALLOWED_OPTIONS)
+    if refused:
+        raise ValidationFailed(
+            f"connection options may not set {', '.join(refused)}; "
+            f"allowed: {', '.join(sorted(ALLOWED_OPTIONS))}",
+            code="connection_option_not_allowed",
+        )
 
 
 def resolve(host: str, port: int) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
@@ -77,10 +92,8 @@ def check_host(host: str, port: int) -> list[str]:
 def check_postgres(
     host: str, port: int, dbname: str, options: dict[str, str], metadata_url: str | None
 ) -> list[str]:
-    """``check_host``, plus: not Padhoc's own database, and no option that moves the target."""
-    moved = sorted(TARGET_KEYWORDS & {key.lower() for key in options})
-    if moved:
-        raise refuse(f"connection options may not set {', '.join(moved)}")
+    """``check_host``, plus: not Padhoc's own database, and only allowed extra options."""
+    check_options(options)
     pinned = check_host(host, port)
     if metadata_url:
         own = psycopg.conninfo.conninfo_to_dict(metadata_url)

@@ -23,7 +23,6 @@ async def test_test_connection_refuses_padhocs_own_database(
     for connection in (
         {**demo_connection, "dbname": own_db},
         {**demo_connection, "host": "169.254.169.254"},
-        {**demo_connection, "options": {"passfile": "/etc/passwd"}},
     ):
         err(
             await world.client.post(probe, json={"connection": connection}),
@@ -31,3 +30,30 @@ async def test_test_connection_refuses_padhocs_own_database(
             "source_target_not_allowed",
         )
     assert ok(await world.client.post(probe, json={"connection": demo_connection}))["ok"]
+
+
+async def test_libpq_file_keywords_are_refused_before_any_connection(
+    world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
+) -> None:
+    """A self-made owner gave a source a passfile with no password, and libpq on the Padhoc
+    host read it and logged in with it. Extra options are now an allowlist of how the
+    connection behaves, checked when the connection is entered."""
+    ws = ok(await world.client.post("/api/v1/workspaces", json={"name": "libpq"}))["id"]
+    probe = f"/api/v1/workspaces/{ws}/sources/test-connection"
+    without_password = {key: value for key, value in demo_connection.items() if key != "password"}
+    for options in (
+        {"passfile": "/tmp/pgpass"},
+        {"service": "anything"},
+        {"sslkeylogfile": "/tmp/keylog.txt"},
+        {"sslcert": "/tmp/client.crt", "sslkey": "/tmp/client.key"},
+        {"sslmode": "disable"},
+    ):
+        err(
+            await world.client.post(
+                probe, json={"connection": {**without_password, "options": options}}
+            ),
+            422,
+            "connection_option_not_allowed",
+        )
+    allowed = {**demo_connection, "options": {"keepalives": "1"}}
+    assert ok(await world.client.post(probe, json={"connection": allowed}))["ok"]

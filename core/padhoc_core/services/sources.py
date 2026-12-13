@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc_core import audit
+from padhoc_core.adapters import targets
 from padhoc_core.adapters.base import SourceAdapter
 from padhoc_core.adapters.postgres import PostgresAdapter, PostgresConnection
 from padhoc_core.adapters.trino import TrinoAdapter, TrinoConnection
@@ -301,7 +302,9 @@ def parse_connection(data: dict[str, Any]) -> Connection:
             fields.pop(unused, None)
         if not fields.get("dbname"):
             raise ValidationFailed("a PostgreSQL connection needs dbname")
-        return PostgresConnection.model_validate(fields)
+        connection = PostgresConnection.model_validate(fields)
+        targets.check_options(connection.options)
+        return connection
     except ValidationError as exc:
         raise ValidationFailed(f"invalid connection: {exc.errors()[0]['msg']}") from exc
 
