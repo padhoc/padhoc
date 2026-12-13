@@ -407,7 +407,7 @@ async def test_agents_propose_segments_and_admins_publish_them(
     assert accepted["status"] == "accepted" and accepted["catalog_version_id"]
     ok(
         await world.client.post(
-            f"/api/v1/workspaces/{ws}/catalogs/{accepted['catalog_version_id']}/publish"
+            f"/api/v1/workspaces/{ws}/catalogs/{accepted['catalog_version_id']}/publish", json={}
         )
     )
     async with agent(world, club) as session:
@@ -608,7 +608,11 @@ async def test_questions_count_people_without_a_key(
                 json={"yaml": catalog_with_all_fans("fan_id")},
             )
         )
-        ok(await world.client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+        ok(
+            await world.client.post(
+                f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}
+            )
+        )
 
         by_person = ok(await session.post(questions, json=per_tier), 201)
         assert by_person["counted_by"] == "all_fans.fan_id" and by_person["warnings"] == []
@@ -766,7 +770,11 @@ async def test_questions_about_order_lines_are_complete(
                 json={"yaml": catalog_with_order_lines("line_id")},
             )
         )
-        ok(await world.client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+        ok(
+            await world.client.post(
+                f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}
+            )
+        )
 
         whole = ok(
             await session.post(

@@ -101,7 +101,7 @@ async def test_a_trino_source_works_like_postgres(
             f"/api/v1/workspaces/{ws}/templates/{template['id']}/catalogs", json={"yaml": CATALOG}
         )
     )
-    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}))
     source = ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/sources",

@@ -120,7 +120,7 @@ async def test_the_oap_template_answers_its_example_questions(
             json={"yaml": (OAP / "catalog.yaml").read_text("utf-8")},
         )
     )
-    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}))
     await _source(world, ws, template["id"], "oap-postgres", oap_database)
     if TRINO:
         _copy_to_trino(oap_database)

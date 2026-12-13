@@ -838,7 +838,7 @@ async def carry(
             json={"yaml": CATALOG_YAML},
         )
     )
-    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}))
     ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/sources",
@@ -1060,7 +1060,7 @@ async def test_proposed_destinations_and_delivery_scopes(
     )
     assert "destination_not_active" in refused["error"]
 
-    ok(await client.post(f"/api/v1/workspaces/{ws}/destinations/fans-on-klaviyo/activate"))
+    ok(await client.post(f"/api/v1/workspaces/{ws}/destinations/fans-on-klaviyo/activate", json={}))
     delivery = await agent.call(
         "deliver_snapshot", snapshot_id=snapshot["id"], destination="fans-on-klaviyo", list_name="x"
     )

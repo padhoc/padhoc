@@ -40,7 +40,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | Replaying a query with different results | `:asof` and `now()` are pinned and recorded; the resolved SQL and its hash are in the manifest |
 | Credential leakage | Source/destination/channel secrets encrypted per workspace under a master key outside the database; never returned by the API; never logged. Platform credentials for agent-carried transports stay in the agent's runtime and never pass through Padhoc. |
 | Cross-workspace access | `workspace_id` on every table and every query; per-workspace storage prefix and keys |
-| Cross-site request forgery against the console | `SameSite=Lax` cookies plus a JSON-content-type requirement on mutations |
+| Cross-site request forgery against the console | `SameSite=Lax` cookies plus a JSON-content-type requirement on mutations; a cookie POST needs it even without a body, so a same-site page (a sibling subdomain, another localhost port) cannot send a bodiless `fetch` or `sendBeacon` |
 
 ## What Padhoc does *not* fully protect against, and what we do
 

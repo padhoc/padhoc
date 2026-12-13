@@ -79,7 +79,9 @@ async def setup(world: World, demo_connection: dict[str, Any]) -> dict[str, Any]
         404,
         "unknown_source",
     )
-    published = ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    published = ok(
+        await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={})
+    )
     assert published["status"] == "published"
 
     probe = ok(
@@ -237,7 +239,7 @@ async def demo_workspace(
             json={"yaml": catalog},
         )
     )
-    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}))
     ok(
         await client.post(
             f"/api/v1/workspaces/{ws}/sources",

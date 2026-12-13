@@ -275,7 +275,7 @@ async def test_definitions_answer_alike_on_trino_and_postgres(
             f"/api/v1/workspaces/{ws}/templates/{template['id']}/catalogs", json={"yaml": CATALOG}
         )
     )
-    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish"))
+    ok(await client.post(f"/api/v1/workspaces/{ws}/catalogs/{draft['id']}/publish", json={}))
     host, port = _host_port()
     for slug, connection in (
         ("twin-postgres", twins),

@@ -95,8 +95,15 @@ async def current_principal(
 
 
 def _check_csrf(request: Request) -> None:
-    """Cookie-authenticated mutations must look like they come from the console: a JSON content
-    type (which browsers cannot send cross-site without a preflight) plus SameSite=Lax."""
+    """Cookie-authenticated mutations must look like they come from the console, which sends
+    ``application/json`` on every one, with or without a body. A browser sends that content
+    type to another origin only after a CORS preflight, which Padhoc answers only for the
+    origins it is configured for. SameSite=Lax keeps the cookie off cross-site requests; this
+    also covers same-site origins (a sibling subdomain, another localhost port).
+
+    A POST needs the JSON content type even without a body: a bodiless ``fetch`` in no-cors
+    mode or ``navigator.sendBeacon`` is a simple request with no preflight. PUT, PATCH and
+    DELETE always get a preflight from another origin, so a bodiless one may go without."""
     content_type = request.headers.get("content-type", "")
     if content_type.startswith("application/json"):
         return
@@ -104,8 +111,8 @@ def _check_csrf(request: Request) -> None:
         request.headers.get("content-length", "0") not in ("", "0")
         or "transfer-encoding" in request.headers
     )
-    if not content_type and not has_body:
-        return  # a bodiless request cannot come from an HTML form
+    if request.method != "POST" and not content_type and not has_body:
+        return
     raise Forbidden("cookie-authenticated requests must send application/json", code="csrf")
 
 
