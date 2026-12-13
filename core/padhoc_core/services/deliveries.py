@@ -50,6 +50,7 @@ from padhoc_core.services import renditions as renditions_service
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.services.common import (
     Principal,
+    feed_slug,
     parse_uuid,
     scoped_idempotency_key,
     workspace_policy,
@@ -233,6 +234,11 @@ async def request_delivery(
     list_name = list_name.strip()
     if not list_name or len(list_name) > 120:
         raise ValidationFailed("list_name must be 1-120 characters")
+    if destination.type == DestinationType.FEED and not feed_slug(list_name):
+        raise ValidationFailed(
+            "a feed serves each list at <list name>.csv, so its name needs a letter or digit "
+            "(a-z, 0-9)"
+        )
     if snapshot.fingerprint is None:
         raise InvalidState("snapshot has no fingerprint", code="snapshot_not_sealed")
     rationale = (rationale or "").strip() or None

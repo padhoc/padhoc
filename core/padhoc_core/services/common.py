@@ -29,6 +29,14 @@ def slugify(value: str) -> str:
     return slug
 
 
+def feed_slug(list_name: str) -> str | None:
+    """The address a feed serves a list at, or None for a name without a letter or digit."""
+    try:
+        return slugify(list_name)
+    except ValidationFailed:
+        return None
+
+
 def validate_slug(value: str, what: str = "slug") -> str:
     if not _SLUG_RE.match(value):
         raise ValidationFailed(f"{what} must be lowercase letters, digits and dashes: {value!r}")

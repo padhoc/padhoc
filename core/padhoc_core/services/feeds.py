@@ -32,7 +32,7 @@ from padhoc_core.errors import NotFound, PadhocError
 from padhoc_core.renditions import rendition_prefix
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import snapshots as snapshots_service
-from padhoc_core.services.common import slugify
+from padhoc_core.services.common import feed_slug
 from padhoc_core.storage import Storage
 
 
@@ -79,7 +79,9 @@ async def fetch(
         .order_by(Delivery.created_at.desc())
         .limit(200)
     )
-    delivery = next((d for d in deliveries.scalars() if slugify(d.list_name) == list_slug), None)
+    # feed_slug, not slugify: a name with no letter or digit, approved before such names were
+    # refused, has no address, and must not turn every other list of the feed into an error.
+    delivery = next((d for d in deliveries.scalars() if feed_slug(d.list_name) == list_slug), None)
     if delivery is None:
         raise NotFound("no approved file under this list name", code="unknown_feed_list")
     snapshot = await session.get(Snapshot, delivery.snapshot_id)
