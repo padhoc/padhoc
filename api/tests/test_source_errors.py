@@ -19,7 +19,7 @@ async def test_a_failed_cast_does_not_quote_the_value(
     world: World, setup: dict[str, Any], demo_connection: dict[str, Any]
 ) -> None:
     with psycopg.connect(**demo_connection) as conn:
-        row = conn.execute("SELECT first_name FROM marketing_contacts WHERE fan_id = 1")
+        row = conn.execute("SELECT first_name FROM padhoc.marketing_contacts WHERE fan_id = 1")
         first_name = str(row.fetchone()[0])  # type: ignore[index]
     demo = await demo_workspace(world, demo_connection, "source errors")
     preview = f"/api/v1/workspaces/{demo['ws']}/preview"

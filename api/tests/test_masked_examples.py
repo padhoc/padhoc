@@ -29,7 +29,9 @@ FIRST_CHARACTER = re.compile(r"^.\*\*\*$|^∅$")
 
 def _real_addresses(demo_connection: dict[str, Any]) -> set[str]:
     with psycopg.connect(**demo_connection) as conn:
-        return {str(e).lower() for (e,) in conn.execute("SELECT email FROM marketing_contacts")}
+        return {
+            str(e).lower() for (e,) in conn.execute("SELECT email FROM padhoc.marketing_contacts")
+        }
 
 
 def _spelled_out(example: dict[str, Any]) -> str:

@@ -56,6 +56,21 @@ def test_these_targets_are_refused(
     assert caught.value.code == "source_target_not_allowed"
 
 
+def test_padhocs_own_role_is_refused_in_any_database_of_its_server() -> None:
+    """In Compose, Padhoc's role is the server's superuser: with its password (often the
+    quickstart's) a source in another database of that server, ``postgres`` say, would run as
+    superuser. The quickstart's demo source has a read-only role of its own and stays fine."""
+    for dbname in ("postgres", "demo", "template1"):
+        with pytest.raises(ValidationFailed) as caught:
+            targets.check_postgres("metadata.internal", 5432, dbname, {}, METADATA, user="padhoc")
+        assert caught.value.code == "source_target_not_allowed"
+    assert targets.check_postgres(
+        "metadata.internal", 5432, "demo", {}, METADATA, user="padhoc_reader"
+    )
+    # The same role name on another server is someone else's role.
+    assert targets.check_postgres("db.internal", 5432, "demo", {}, METADATA, user="padhoc")
+
+
 def test_the_own_database_on_loopback_is_refused_by_any_loopback_name() -> None:
     own = "postgresql://padhoc:padhoc@127.0.0.1:5433/padhoc_test"
     with pytest.raises(ValidationFailed):

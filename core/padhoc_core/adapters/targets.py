@@ -2,7 +2,8 @@
 worker connect to it from inside the deployment, so the address is checked first:
 
 - never Padhoc's own metadata database (same server and database name as
-  ``PADHOC_DATABASE_URL``), whose credentials are often the quickstart's;
+  ``PADHOC_DATABASE_URL``), nor Padhoc's own role in any other database of that server: its
+  credentials are often the quickstart's, and in Compose that role is the server's superuser;
 - never a link-local address (cloud metadata services such as 169.254.169.254), an unspecified
   or a multicast one, or a Unix socket on the Padhoc host.
 
@@ -90,16 +91,30 @@ def check_host(host: str, port: int) -> list[str]:
 
 
 def check_postgres(
-    host: str, port: int, dbname: str, options: dict[str, str], metadata_url: str | None
+    host: str,
+    port: int,
+    dbname: str,
+    options: dict[str, str],
+    metadata_url: str | None,
+    *,
+    user: str | None = None,
 ) -> list[str]:
-    """``check_host``, plus: not Padhoc's own database, and only allowed extra options."""
+    """``check_host``, plus: not Padhoc's own database or role, and only allowed extra
+    options."""
     check_options(options)
     pinned = check_host(host, port)
     if metadata_url:
         own = psycopg.conninfo.conninfo_to_dict(metadata_url)
         own_port = int(own.get("port") or 5432)
-        if str(own.get("dbname") or "") == dbname and own_port == port:
+        own_database = str(own.get("dbname") or "") == dbname
+        own_role = user is not None and str(own.get("user") or "") == user
+        if own_port == port and (own_database or own_role):
             own_addresses = resolve(str(own.get("host") or "localhost"), own_port)
             if any(_same_machine(a, b) for a in resolve(host, port) for b in own_addresses):
-                raise refuse("this is Padhoc's own database, not a source")
+                if own_database:
+                    raise refuse("this is Padhoc's own database, not a source")
+                raise refuse(
+                    f"{user!r} is Padhoc's own role on this server: give the source a read-only "
+                    "role of its own"
+                )
     return pinned

@@ -114,6 +114,12 @@ production setup on one machine, start from it and:
 - put a real `PADHOC_MASTER_KEY` and `PADHOC_BASE_URL` (your https URL) in `deploy/.env`;
   Padhoc refuses the quickstart's master key once `PADHOC_BASE_URL` is not localhost, or
   with `PADHOC_ENVIRONMENT=production`;
+- put a database password of your own in `deploy/.env` (`PADHOC_POSTGRES_PASSWORD`, letters
+  and digits: `openssl rand -hex 24`) before the first `up`: Postgres and Padhoc both read it,
+  and the default is in this repository. The `padhoc` role is the database server's superuser.
+  Postgres only takes the password when it creates its volume; on an existing install, also run
+  `ALTER ROLE padhoc PASSWORD '...'` in the `postgres` service. A source may not use that role
+  on that server in any database;
 - set `PADHOC_SECURE_COOKIES=true` and terminate TLS in front (Caddy, nginx, Traefik), passing
   `X-Forwarded-For`;
 - point `PADHOC_S3_*` at your real bucket and remove the `storage` service, keep RustFS with

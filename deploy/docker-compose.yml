@@ -12,14 +12,17 @@
 # PADHOC_S3_PUBLIC_ENDPOINT to its public address, with a bucket key of your own (below).
 #
 # Set PADHOC_MASTER_KEY in deploy/.env (generate: docker compose run --rm api padhoc-server keygen).
-# Set PADHOC_S3_ACCESS_KEY and PADHOC_S3_SECRET_KEY there too: RustFS and Padhoc both read them.
+# Set PADHOC_S3_ACCESS_KEY and PADHOC_S3_SECRET_KEY there too: RustFS and Padhoc both read them,
+# and PADHOC_POSTGRES_PASSWORD (letters and digits: openssl rand -hex 24), which Postgres and
+# Padhoc both read. Postgres takes it when it first creates its volume; to change it later, run
+# ALTER ROLE padhoc PASSWORD '...' in the postgres service as well.
 # The defaults below exist so the quickstart works out of the box; never use them for real data.
 # Padhoc refuses to start with the default master key once PADHOC_BASE_URL is not localhost,
 # and with the default bucket secret once download links leave this machine.
 name: padhoc
 
 x-padhoc-env: &padhoc-env
-  PADHOC_DATABASE_URL: postgresql://padhoc:padhoc@postgres:5432/padhoc
+  PADHOC_DATABASE_URL: postgresql://padhoc:${PADHOC_POSTGRES_PASSWORD:-padhoc}@postgres:5432/padhoc
   PADHOC_MASTER_KEY: ${PADHOC_MASTER_KEY:-cGFkaG9jLXF1aWNrc3RhcnQtbWFzdGVyLWtleS0wMDE=}
   PADHOC_BASE_URL: ${PADHOC_BASE_URL:-http://localhost:8000}
   PADHOC_S3_ENDPOINT: http://storage:9000
@@ -38,8 +41,9 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
+      # The server's superuser, and Padhoc's role: the same password as in PADHOC_DATABASE_URL.
       POSTGRES_USER: padhoc
-      POSTGRES_PASSWORD: padhoc
+      POSTGRES_PASSWORD: ${PADHOC_POSTGRES_PASSWORD:-padhoc}
       POSTGRES_DB: padhoc
     volumes:
       - postgres-data:/var/lib/postgresql/data

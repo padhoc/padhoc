@@ -17,7 +17,9 @@ pytestmark = pytest.mark.db
 def _people(demo_connection: dict[str, Any]) -> tuple[str, list[int]]:
     """One person's address, and four other people's ids (k is 5 in the tests)."""
     with psycopg.connect(**demo_connection) as conn:
-        rows = conn.execute("SELECT fan_id, email FROM marketing_contacts ORDER BY fan_id LIMIT 5")
+        rows = conn.execute(
+            "SELECT fan_id, email FROM padhoc.marketing_contacts ORDER BY fan_id LIMIT 5"
+        )
         found = rows.fetchall()
     return str(found[-1][1]), [int(r[0]) for r in found[:4]]
 

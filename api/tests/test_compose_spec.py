@@ -61,3 +61,14 @@ def test_the_bucket_key_pair_comes_from_deploy_env() -> None:
         if env:
             assert storage["RUSTFS_ACCESS_KEY"] == "ours"
             assert storage["RUSTFS_SECRET_KEY"] == "s3cr3t-of-ours"
+
+
+def test_the_database_password_comes_from_deploy_env() -> None:
+    """Padhoc's role is the server's superuser; its password was a literal deploy/.env could not
+    change. Postgres and Padhoc now read one value."""
+    for env, password in ({}, "padhoc"), ({"PADHOC_POSTGRES_PASSWORD": "0f3a9c"}, "0f3a9c"):
+        spec = render(COMPOSE, env)
+        assert spec["services"]["postgres"]["environment"]["POSTGRES_PASSWORD"] == password
+        for name in ("api", "worker", "seed"):
+            url = spec["services"][name]["environment"]["PADHOC_DATABASE_URL"]
+            assert url == f"postgresql://padhoc:{password}@postgres:5432/padhoc"

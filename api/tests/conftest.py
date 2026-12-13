@@ -82,13 +82,15 @@ def databases() -> dict[str, str]:
 
 @pytest.fixture(scope="session")
 def demo_connection(databases: dict[str, str]) -> dict[str, Any]:
+    """The demo source as a deployment sets it up: its own read-only role, never Padhoc's, which
+    a source may not use on Padhoc's server."""
     info = psycopg.conninfo.conninfo_to_dict(databases["demo"])
     return {
         "host": info.get("host", "localhost"),
         "port": int(info.get("port", 5432)),
         "dbname": info["dbname"],
-        "user": info.get("user", ""),
-        "password": info.get("password", ""),
+        "user": "padhoc_reader",
+        "password": "reader",
         "sslmode": "prefer",
     }
 

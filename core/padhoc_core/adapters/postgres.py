@@ -83,7 +83,12 @@ class PostgresAdapter:
     def _connect(self, application_name: str = "padhoc") -> psycopg.Connection[Any]:
         connection = self.connection
         hostaddr = targets.check_postgres(
-            connection.host, connection.port, connection.dbname, connection.options, _metadata_url()
+            connection.host,
+            connection.port,
+            connection.dbname,
+            connection.options,
+            _metadata_url(),
+            user=connection.user,
         )
         try:
             return psycopg.connect(

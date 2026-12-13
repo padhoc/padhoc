@@ -41,9 +41,11 @@ async def test_alias_lists_are_rejected(
 ) -> None:
     demo = await demo_workspace(world, demo_connection, "alias lists")
     with psycopg.connect(**demo_connection) as conn:
-        row = conn.execute("SELECT email FROM marketing_contacts ORDER BY fan_id LIMIT 1")
+        row = conn.execute("SELECT email FROM padhoc.marketing_contacts ORDER BY fan_id LIMIT 1")
         present = str(row.fetchone()[0])  # type: ignore[index]
-        first_names = {str(r[0]) for r in conn.execute("SELECT first_name FROM marketing_contacts")}
+        first_names = {
+            str(r[0]) for r in conn.execute("SELECT first_name FROM padhoc.marketing_contacts")
+        }
 
     for query in [f.format(address=present) for f in FILTERS] + OUTPUTS:
         result = await _preview(world, demo["agent"], query)
