@@ -15,8 +15,15 @@ SIGNATURE_HEADER = "X-Padhoc-Signature"
 TIMEOUT = 15.0
 
 
+def slack_escape(value: str) -> str:
+    """Slack reads ``<...>`` as a link or a mention (``<!channel>``) and ``&`` as an entity.
+    Titles and bodies carry names an agent chose (a destination, a list, a proposal), so they are
+    escaped to show as typed; only Padhoc's own link below is markup."""
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 async def post_slack(webhook_url: str, *, title: str, body: str, link: str | None) -> None:
-    text = f"*{title}*\n{body}"
+    text = f"*{slack_escape(title)}*\n{slack_escape(body)}"
     if link:
         text += f"\n<{link}|Open in Padhoc>"
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
