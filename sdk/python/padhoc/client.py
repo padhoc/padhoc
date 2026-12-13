@@ -22,6 +22,7 @@ import httpx
 
 from padhoc.errors import ApiError, VerificationError
 from padhoc.signing import verify_signature
+from padhoc.verify import safe_join
 
 DEFAULT_TIMEOUT = 60.0
 RENDITION_SPEC = "padhoc-rendition/1"
@@ -330,14 +331,18 @@ class Client:
     def _download_verified(
         self, files: list[dict[str, str]], expected: dict[str, dict[str, Any]], root: Path
     ) -> None:
-        """Stream every expected file into ``root`` and check hash and size; delete on mismatch."""
+        """Stream every expected file into ``root`` and check hash and size; delete on mismatch.
+
+        The paths come from the server's manifest. Every one must stay inside ``root``, checked
+        for all of them before any file is created, written or deleted."""
         urls: dict[str, str] = {entry["path"]: entry["url"] for entry in files}
+        targets = {rel_path: safe_join(root, rel_path) for rel_path in expected}
         with httpx.Client(timeout=self._http.timeout, transport=self._transport) as downloader:
             for rel_path, entry in expected.items():
                 url = urls.get(rel_path)
                 if url is None:
                     raise VerificationError(f"grant did not include a URL for {rel_path}")
-                target = root / rel_path
+                target = targets[rel_path]
                 target.parent.mkdir(parents=True, exist_ok=True)
                 digest = hashlib.sha256()
                 size = 0

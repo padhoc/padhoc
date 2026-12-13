@@ -139,3 +139,139 @@ def test_agent_methods_send_definitions() -> None:
             },
         ),
     ]
+
+
+# Manifest paths come from the server. fetch and redeem wrote to root / path unchecked: a '..'
+# or an absolute path wrote anywhere the process could, and a hash mismatch then deleted that
+# file. Every path must now stay inside the destination, checked before anything is written.
+
+PART = "https://files.test/part"
+MEMBERSHIP = "https://files.test/membership"
+
+
+def _escape_client(handler: object) -> Client:
+    return Client(
+        "https://padhoc.test",
+        "t",
+        workspace_id="ws1",
+        transport=httpx.MockTransport(handler),  # type: ignore[arg-type]
+    )
+
+
+def _fetch_with_paths(
+    fixtures_dir: Path, manifest: dict, part_path: str, member_path: str, out: Path
+) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from padhoc.signing import sign_manifest
+
+    signature = sign_manifest(manifest, Ed25519PrivateKey.generate())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/grants"):
+            return httpx.Response(
+                200,
+                json={
+                    "grant_id": "g1",
+                    "fingerprint": signature["fingerprint"],
+                    "manifest": manifest,
+                    "signature": signature,
+                    "files": [
+                        {"path": part_path, "url": PART},
+                        {"path": member_path, "url": MEMBERSHIP},
+                    ],
+                },
+            )
+        if request.url.host == "files.test":
+            name = "data/part-00000.parquet" if request.url.path == "/part" else "membership.bin"
+            return httpx.Response(200, content=(fixtures_dir / name).read_bytes())
+        return httpx.Response(404, json={"error": {"code": "not_found", "message": "no"}})
+
+    _escape_client(handler).fetch_snapshot("snap", out)
+
+
+def test_fetch_keeps_manifest_paths_inside_the_destination(
+    fixtures_dir: Path, manifest: dict, tmp_path: Path
+) -> None:
+    import copy
+
+    out = tmp_path / "out"
+    _fetch_with_paths(
+        fixtures_dir, copy.deepcopy(manifest), "data/part-00000.parquet", "membership.bin", out
+    )
+    assert (out / "data" / "part-00000.parquet").is_file()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out"]
+
+    relative = copy.deepcopy(manifest)
+    relative["files"][0]["path"] = "../escape.parquet"
+    with pytest.raises(VerificationError, match="outside"):
+        _fetch_with_paths(
+            fixtures_dir, relative, "../escape.parquet", "membership.bin", tmp_path / "rel"
+        )
+    assert not (tmp_path / "escape.parquet").exists()
+
+    absolute = copy.deepcopy(manifest)
+    target = str(tmp_path / "abs.bin")
+    absolute["membership_index"]["path"] = target
+    with pytest.raises(VerificationError, match="outside"):
+        _fetch_with_paths(
+            fixtures_dir, absolute, "data/part-00000.parquet", target, tmp_path / "abs"
+        )
+    assert not (tmp_path / "abs.bin").exists()
+
+
+def test_a_mismatch_cannot_delete_a_file_outside_the_destination(
+    fixtures_dir: Path, manifest: dict, tmp_path: Path
+) -> None:
+    import copy
+
+    victim = tmp_path / "victim"
+    victim.write_text("dummy victim content")
+    bad = copy.deepcopy(manifest)
+    bad["files"][0]["path"] = "../victim"
+    bad["files"][0]["sha256"] = "0" * 64
+    with pytest.raises(VerificationError, match="outside"):
+        _fetch_with_paths(fixtures_dir, bad, "../victim", "membership.bin", tmp_path / "out")
+    assert victim.read_text() == "dummy victim content"
+
+
+def test_redeem_keeps_manifest_paths_inside_the_destination(tmp_path: Path) -> None:
+    import hashlib
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from padhoc.signing import sign_manifest
+
+    content = b"key\nhash-dummy-1\n"
+    rendition = {
+        "spec": "padhoc-rendition/1",
+        "files": [
+            {
+                "path": "../escape.csv",
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "size": len(content),
+            }
+        ],
+    }
+    signature = sign_manifest(rendition, Ed25519PrivateKey.generate())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/grants/redeem"):
+            return httpx.Response(
+                200,
+                json={
+                    "delivery_id": "d1",
+                    "manifest": rendition,
+                    "signature": signature,
+                    "public_key": signature["public_key"],
+                    "fingerprint": signature["fingerprint"],
+                    "files": [{"path": "../escape.csv", "url": PART}],
+                },
+            )
+        if request.url.host == "files.test":
+            return httpx.Response(200, content=content)
+        return httpx.Response(404, json={"error": {"code": "not_found", "message": "no"}})
+
+    with pytest.raises(VerificationError, match="outside"):
+        _escape_client(handler).redeem_delivery_grant("grant-dummy", tmp_path / "delivery")
+    assert not (tmp_path / "escape.csv").exists()

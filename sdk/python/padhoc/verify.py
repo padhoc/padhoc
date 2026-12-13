@@ -35,9 +35,14 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _safe_join(root: Path, relative: str) -> Path:
-    candidate = (root / relative).resolve()
-    if root.resolve() not in candidate.parents and candidate != root.resolve():
+def safe_join(root: Path, relative: str) -> Path:
+    """``relative`` inside ``root``: refuses an absolute path, a ``..`` that escapes, or a link
+    that leads out, as the TypeScript SDK's ``safeJoin`` does."""
+    if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
+        raise VerificationError(f"manifest references a path outside the snapshot: {relative}")
+    base = root.resolve()
+    candidate = (base / relative).resolve()
+    if base not in candidate.parents:
         raise VerificationError(f"manifest references a path outside the snapshot: {relative}")
     return candidate
 
@@ -70,7 +75,7 @@ def verify_snapshot_dir(
 
     checked: list[str] = []
     for entry in manifest["files"]:
-        path = _safe_join(root, entry["path"])
+        path = safe_join(root, entry["path"])
         if not path.is_file():
             if require_data:
                 raise VerificationError(f"missing data file {entry['path']}")
@@ -83,7 +88,7 @@ def verify_snapshot_dir(
 
     membership_checked = False
     index = manifest["membership_index"]
-    index_path = _safe_join(root, index["path"])
+    index_path = safe_join(root, index["path"])
     if index_path.is_file():
         if _sha256_file(index_path) != index["sha256"]:
             raise VerificationError("hash mismatch for membership index")
