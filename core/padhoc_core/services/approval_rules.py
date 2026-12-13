@@ -9,6 +9,7 @@ automatic refreshes cannot drift away from what that person saw.
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -243,12 +244,16 @@ async def _change(
         }
     approval, base_delivery = found
     base = await session.get(Snapshot, base_delivery.snapshot_id)
-    current = membership(storage, snapshot)
-    previous = membership(storage, base) if base is not None else None
-    if current is None or previous is None or base is None:
+    # Two indexes of 32 bytes a person, parsed and compared entry by entry: in a thread, since a
+    # delivery request (any agent token) runs this inside the API.
+    measured = (
+        await asyncio.to_thread(_measure, storage, _index_key(snapshot), _index_key(base))
+        if base is not None
+        else None
+    )
+    if measured is None or base is None:
         return {"fraction": None, "reason": "a membership index could not be read"}
-    entered, left = current.diff(previous)
-    size = len(previous)
+    entered, left, size = measured
     fraction = (entered + left) / size if size else (1.0 if entered else 0.0)
     return {
         "fraction": round(fraction, 6),
@@ -263,17 +268,34 @@ async def _change(
     }
 
 
-def membership(storage: Storage | None, snapshot: Snapshot) -> MembershipIndex | None:
+def _index_key(snapshot: Snapshot) -> str | None:
     path = (snapshot.membership or {}).get("path")
-    if storage is None or not path:
+    if not path:
+        return None
+    return snapshot_prefix(str(snapshot.workspace_id), str(snapshot.id)) + str(path)
+
+
+def _read_index(storage: Storage, key: str | None) -> MembershipIndex | None:
+    if key is None:
         return None
     try:
-        data = storage.get_bytes(
-            snapshot_prefix(str(snapshot.workspace_id), str(snapshot.id)) + path
-        )
+        return MembershipIndex.from_bytes(storage.get_bytes(key))
     except Exception:
         return None
-    return MembershipIndex.from_bytes(data)
+
+
+def _measure(
+    storage: Storage | None, current_key: str | None, previous_key: str | None
+) -> tuple[int, int, int] | None:
+    """People who entered and left since the previous index, and its size."""
+    if storage is None:
+        return None
+    current = _read_index(storage, current_key)
+    previous = _read_index(storage, previous_key)
+    if current is None or previous is None:
+        return None
+    entered, left = current.diff(previous)
+    return entered, left, len(previous)
 
 
 async def _rule_approvals(session: AsyncSession, destination: Destination) -> int:

@@ -9,6 +9,7 @@ still clean it: an approved, undelivered delivery moves to the child snapshot (d
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -39,6 +40,12 @@ from padhoc_core.storage import Storage
 class FeedGone(PadhocError):
     status = 410
     code = "feed_gone"
+
+
+def _read_verified(storage: Storage, key: str, sha256: str) -> bytes | None:
+    """The file, or None when it no longer matches its fingerprint."""
+    body = storage.get_bytes(key)
+    return body if hashlib.sha256(body).hexdigest() == sha256 else None
 
 
 @dataclass(slots=True)
@@ -101,8 +108,12 @@ async def fetch(
         raise FeedGone("the file in this feed has expired")
     entry = (rendition.files or [])[0]
     prefix = rendition_prefix(str(snapshot.workspace_id), str(snapshot.id), str(rendition.id))
-    body = storage.get_bytes(prefix + str(entry["path"]))
-    if hashlib.sha256(body).hexdigest() != entry["sha256"]:
+    # The whole list, read and hashed in a thread: on the event loop it held up every other
+    # request for as long as the transfer and the hash took, on every fetch.
+    body = await asyncio.to_thread(
+        _read_verified, storage, prefix + str(entry["path"]), str(entry["sha256"])
+    )
+    if body is None:
         raise FeedGone("the stored file does not match its fingerprint")
 
     now = datetime.now(UTC).isoformat()
