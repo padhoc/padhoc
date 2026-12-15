@@ -7,6 +7,12 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- The console handles destinations an agent carries (ADR 0009). "Add destination" offers
+  "Carried by an agent" (platform, account, file format, notes). A destination an agent proposed
+  shows as proposed in the list and on its page, with Activate and Decline for owners and
+  admins; until then it has no Enable switch, since enabling it alone delivers nothing. Creating
+  an agent token can limit it to destinations, allow it to carry approved files itself, and cap
+  the rows per delivery; the token list shows those scopes. All of it was in the API already.
 - Create a workspace from the console: "New workspace" in the workspace switcher asks for a
   name and opens the new workspace, with you as its owner. A workspace created without a slug
   gets a free one (`marketing`, `marketing-2`, …) instead of an error when the name is taken;

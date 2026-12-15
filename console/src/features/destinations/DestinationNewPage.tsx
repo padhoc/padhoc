@@ -30,7 +30,7 @@ import { slugify } from "@/lib/utils";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-const TYPES: DestinationType[] = ["brevo", "resend", "s3", "pull", "feed"];
+const TYPES: DestinationType[] = ["brevo", "resend", "s3", "pull", "feed", "agent"];
 
 export function DestinationNewPage() {
   const ws = useWorkspaceId();

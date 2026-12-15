@@ -73,7 +73,11 @@ tokens allowed to carry deliveries may request a grant. The `padhoc-deliver` ski
 `skills/` walk through it, with notes for Meta, Klaviyo and ActiveCampaign. When the platform
 account you need is not a destination yet,
 `propose_destination` proposes it; it does nothing until an admin activates it. Approving stays
-with people and the rules they set.
+with people and the rules they set. In the console an owner or admin activates a proposal on the
+destination's page (Destinations, then Activate), or adds the account as "Carried by an agent",
+and allows a token to carry deliveries when creating it (Settings, Tokens, Create token, "May
+carry approved files itself"). A token's scopes do not change later: to let an agent carry,
+give it a new token.
 
 ## Asking questions and building lists
 

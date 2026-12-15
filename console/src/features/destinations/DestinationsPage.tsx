@@ -17,6 +17,7 @@ export const DESTINATION_TYPE_LABELS: Record<string, string> = {
   s3: "S3 bucket",
   pull: "Pull via grant",
   feed: "Feed (platform pulls)",
+  agent: "Carried by an agent",
 };
 
 export function DestinationsPage() {
@@ -45,7 +46,7 @@ export function DestinationsPage() {
             <EmptyState
               icon={Layers}
               title="No destinations"
-              description="Add Brevo, Resend, an S3 bucket or a pull destination."
+              description="Add Brevo, Resend, an S3 bucket, a pull or feed destination, or an account an agent delivers into. An agent can also propose one for you to activate."
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
@@ -92,7 +93,7 @@ export function DestinationsPage() {
                         )}
                       </td>
                       <td className="text-xs">
-                        {d.type === "pull" || d.type === "feed" ? (
+                        {d.type === "pull" || d.type === "feed" || d.type === "agent" ? (
                           <span className="text-muted-foreground">n/a</span>
                         ) : d.has_credentials ? (
                           "set"
@@ -101,7 +102,13 @@ export function DestinationsPage() {
                         )}
                       </td>
                       <td>
-                        <StatusBadge status={d.enabled ? "enabled" : "disabled"} />
+                        {d.state === "proposed" ? (
+                          <Badge variant="attention">proposed: activate it</Badge>
+                        ) : d.state === "declined" ? (
+                          <Badge variant="neutral">declined</Badge>
+                        ) : (
+                          <StatusBadge status={d.enabled ? "enabled" : "disabled"} />
+                        )}
                       </td>
                     </tr>
                   ))}

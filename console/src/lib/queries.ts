@@ -155,6 +155,9 @@ export interface TokenCreateBody {
   purposes?: string[] | null;
   destination_id?: string | null;
   expires_at?: string | null;
+  destination_ids?: string[] | null;
+  carry_deliveries?: boolean;
+  max_delivery_rows?: number | null;
 }
 
 export function useCreateToken(ws: string) {

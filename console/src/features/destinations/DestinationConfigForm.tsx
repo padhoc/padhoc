@@ -3,6 +3,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { AgentDestinationFields } from "@/features/destinations/AgentDestinationFields";
 import type { DestinationType } from "@/lib/types";
 
 /** All type-specific config and credential fields as strings; converted on submit. */
@@ -22,8 +23,13 @@ export interface ConfigValues {
   prefix: string;
   path_style: boolean;
   format: "parquet" | "csv";
-  // pull
+  // pull, feed
   description: string;
+  // agent
+  platform: string;
+  account: string;
+  recipe: string;
+  notes: string;
   // credentials
   api_key: string;
   access_key: string;
@@ -45,6 +51,10 @@ export function emptyConfig(): ConfigValues {
     path_style: false,
     format: "parquet",
     description: "",
+    platform: "other",
+    account: "",
+    recipe: "",
+    notes: "",
     api_key: "",
     access_key: "",
     secret_key: "",
@@ -71,6 +81,11 @@ export function configToValues(type: DestinationType, config: Record<string, unk
     v.format = config.format === "csv" ? "csv" : "parquet";
   } else if (type === "pull" || type === "feed") {
     v.description = str("description");
+  } else if (type === "agent") {
+    v.platform = str("platform") || "other";
+    v.account = str("account");
+    v.recipe = str("recipe");
+    v.notes = str("notes");
   }
   return v;
 }
@@ -108,6 +123,13 @@ export function valuesToConfig(type: DestinationType, v: ConfigValues): Record<s
     case "pull":
     case "feed":
       return { description: v.description.trim() };
+    case "agent":
+      return {
+        platform: v.platform,
+        account: v.account.trim(),
+        recipe: v.recipe || null,
+        notes: v.notes.trim(),
+      };
   }
 }
 
@@ -119,8 +141,9 @@ export function valuesToCredentials(type: DestinationType, v: ConfigValues): Rec
   return null;
 }
 
+/** An agent's credentials for its platform live in its own runtime, never in Padhoc (ADR 0009). */
 export function hasCredentialFields(type: DestinationType): boolean {
-  return type !== "pull" && type !== "feed";
+  return type !== "pull" && type !== "feed" && type !== "agent";
 }
 
 export function DestinationConfigFields({
@@ -262,6 +285,7 @@ export function DestinationConfigFields({
       </FormGrid>
     );
   }
+  if (type === "agent") return <AgentDestinationFields values={values} onChange={onChange} />;
   return (
     <FormField
       id="d-desc"

@@ -23,6 +23,7 @@ import {
 } from "@/features/destinations/DestinationConfigForm";
 import { DESTINATION_TYPE_LABELS } from "@/features/destinations/DestinationsPage";
 import { MappingEditor, mappingToRows, rowsToMapping } from "@/features/destinations/MappingEditor";
+import { ProposalCard } from "@/features/destinations/ProposalCard";
 import { errorMessage } from "@/lib/api";
 import { usePermissions, useWorkspaceId } from "@/lib/auth";
 import { usePurposes } from "@/lib/queries";
@@ -122,7 +123,11 @@ function DestinationDetail({ destination: d }: { destination: Destination }) {
         title={
           <span className="inline-flex items-center gap-3">
             {d.name} <Badge variant="neutral">{DESTINATION_TYPE_LABELS[d.type] ?? d.type}</Badge>{" "}
-            <StatusBadge status={d.enabled ? "enabled" : "disabled"} />
+            {d.state === "proposed" || d.state === "declined" ? (
+              <Badge variant={d.state === "proposed" ? "attention" : "neutral"}>{d.state}</Badge>
+            ) : (
+              <StatusBadge status={d.enabled ? "enabled" : "disabled"} />
+            )}
           </span>
         }
         description={
@@ -132,7 +137,8 @@ function DestinationDetail({ destination: d }: { destination: Destination }) {
           </>
         }
         actions={
-          canManage ? (
+          // A proposal is decided by Activate or Decline below; enabling it alone delivers nothing.
+          canManage && (d.state ?? "active") === "active" ? (
             <Button
               variant={d.enabled ? "outline" : "default"}
               size="sm"
@@ -144,6 +150,9 @@ function DestinationDetail({ destination: d }: { destination: Destination }) {
         }
       />
 
+      {d.state === "proposed" || d.state === "declined" ? (
+        <ProposalCard destination={d} canManage={canManage} />
+      ) : null}
       {d.type === "feed" ? <FeedAddressCard destination={d} canManage={canManage} /> : null}
 
       <form onSubmit={saveGeneral}>

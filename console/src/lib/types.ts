@@ -14,7 +14,19 @@ export type DeliveryStatus =
   | "rejected"
   | "expired";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "superseded";
-export type DestinationType = "brevo" | "resend" | "s3" | "pull" | "feed";
+export type DestinationType = "brevo" | "resend" | "s3" | "pull" | "feed" | "agent";
+/** Platforms an agent-carried destination can name (ADR 0009); `other` gets a plain CSV. */
+export const AGENT_PLATFORMS = [
+  "other",
+  "meta",
+  "google",
+  "klaviyo",
+  "activecampaign",
+  "linkedin",
+  "tiktok",
+] as const;
+export type AgentPlatform = (typeof AGENT_PLATFORMS)[number];
+export const AGENT_RECIPES = ["plain_csv", "sha256_csv", "meta_hashed_csv", "google_hashed_csv"] as const;
 export type ChannelType = "slack" | "webhook";
 export type NotificationType =
   | "approval_requested"
@@ -110,7 +122,15 @@ export interface ApiToken {
   kind: TokenKind;
   name: string;
   prefix: string;
-  scopes: { source_ids?: string[]; purposes?: string[] } & Record<string, unknown>;
+  scopes: {
+    source_ids?: string[];
+    purposes?: string[];
+    /** Destinations an agent token may deliver to; none means every one. */
+    destination_ids?: string[];
+    /** May redeem delivery grants and carry approved files itself (ADR 0009). */
+    carry_deliveries?: boolean;
+    max_delivery_rows?: number;
+  } & Record<string, unknown>;
   destination_id: string | null;
   created_at: string;
   expires_at: string | null;
@@ -376,6 +396,14 @@ export interface Destination {
   auto_approve: AutoApproveRule[];
   attribute_mapping: Record<string, string>;
   enabled: boolean;
+  /** An agent may propose a destination; nothing can be delivered there until an admin activates it. */
+  state?: "active" | "proposed" | "declined";
+  /** Who moves the file: Padhoc itself, the agent with a single-use grant, or a platform fetching a feed. */
+  transport?: "padhoc" | "agent" | "feed";
+  agent?: { platform: string | null; account: string | null; recipe: string | null } | null;
+  proposal_note?: string | null;
+  proposed_by_token_id?: string | null;
+  activated_at?: string | null;
   config: Record<string, unknown>;
   has_credentials?: boolean;
   /** Only in the response that issued a feed's secret: copy it then. */

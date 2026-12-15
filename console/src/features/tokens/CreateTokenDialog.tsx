@@ -44,6 +44,9 @@ export function CreateTokenDialog({
   const [sourceIds, setSourceIds] = React.useState<string[]>([]);
   const [purposeSlugs, setPurposeSlugs] = React.useState<string[]>([]);
   const [destinationId, setDestinationId] = React.useState("");
+  const [deliverTo, setDeliverTo] = React.useState<string[]>([]);
+  const [carry, setCarry] = React.useState(false);
+  const [maxRows, setMaxRows] = React.useState("");
   const [expires, setExpires] = React.useState("");
   const [created, setCreated] = React.useState<CreatedToken | null>(null);
 
@@ -53,6 +56,9 @@ export function CreateTokenDialog({
     setSourceIds([]);
     setPurposeSlugs([]);
     setDestinationId("");
+    setDeliverTo([]);
+    setCarry(false);
+    setMaxRows("");
     setExpires("");
     setCreated(null);
   };
@@ -71,6 +77,9 @@ export function CreateTokenDialog({
         source_ids: kind === "agent" && sourceIds.length ? sourceIds : null,
         purposes: kind === "agent" && purposeSlugs.length ? purposeSlugs : null,
         destination_id: kind === "service" ? destinationId || null : null,
+        destination_ids: kind === "agent" && deliverTo.length ? deliverTo : null,
+        carry_deliveries: kind === "agent" && carry,
+        max_delivery_rows: kind === "agent" && Number(maxRows) > 0 ? Math.trunc(Number(maxRows)) : null,
         expires_at: expires ? new Date(expires).toISOString() : null,
       },
       {
@@ -82,6 +91,7 @@ export function CreateTokenDialog({
   };
 
   const pullDestinations = (destinations.data ?? []).filter((d) => d.type === "pull");
+  const deliverable = (destinations.data ?? []).filter((d) => d.type !== "pull" && d.state !== "declined");
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -175,6 +185,54 @@ export function CreateTokenDialog({
                     ))}
                   </div>
                 </fieldset>
+                <fieldset>
+                  <legend className="mb-1.5 text-sm font-medium">Limit to destinations</legend>
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Where it may ask to deliver. None selected means every destination.
+                  </p>
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {deliverable.map((d) => (
+                      <label key={d.id} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={deliverTo.includes(d.id)}
+                          onCheckedChange={(v) =>
+                            setDeliverTo((prev) => (v ? [...prev, d.id] : prev.filter((x) => x !== d.id)))
+                          }
+                        />
+                        {d.name}
+                        {d.state === "proposed" ? (
+                          <span className="text-xs text-muted-foreground">(proposed)</span>
+                        ) : null}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      checked={carry}
+                      onCheckedChange={(v) => setCarry(v === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="font-medium">May carry approved files itself</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Needed for destinations carried by an agent: it fetches each approved file once, with
+                        a grant that works for minutes. Rows still never reach the model.
+                      </span>
+                    </span>
+                  </label>
+                  <FormField id="tk-maxrows" label="Rows per delivery" hint="Optional. Empty means no limit.">
+                    <Input
+                      id="tk-maxrows"
+                      type="number"
+                      min={1}
+                      value={maxRows}
+                      onChange={(e) => setMaxRows(e.target.value)}
+                      className="max-w-40"
+                    />
+                  </FormField>
+                </div>
               </>
             ) : null}
 

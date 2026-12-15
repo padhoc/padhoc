@@ -294,6 +294,19 @@ export function useUpdateDestination(ws: string, id: string) {
   });
 }
 
+/** Activate or decline a destination an agent proposed: only owners and admins decide where data may go. */
+export function useDecideDestination(ws: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (activate: boolean) =>
+      api.post<Destination>(wsPath(ws, `/destinations/${id}/${activate ? "activate" : "decline"}`), {}),
+    onSuccess: (data) => {
+      qc.setQueryData(dataKeys.destination(ws, id), data);
+      qc.invalidateQueries({ queryKey: dataKeys.destinations(ws) });
+    },
+  });
+}
+
 export function useRotateFeedSecret(ws: string, id: string) {
   const qc = useQueryClient();
   return useMutation({

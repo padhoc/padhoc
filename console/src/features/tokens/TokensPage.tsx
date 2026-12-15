@@ -88,6 +88,7 @@ export function TokensPage() {
                     const status = tokenStatus(t);
                     const scopeSources = t.scopes.source_ids ?? [];
                     const scopePurposes = t.scopes.purposes ?? [];
+                    const scopeDestinations = t.scopes.destination_ids ?? [];
                     return (
                       <tr key={t.id} className={status !== "active" ? "text-muted-foreground" : undefined}>
                         <td className="font-medium">{t.name}</td>
@@ -120,8 +121,25 @@ export function TokensPage() {
                               {scopePurposes.length ? `purposes: ${scopePurposes.join(", ")}` : null}
                             </span>
                           ) : (
-                            <span className="text-muted-foreground">unrestricted</span>
+                            <span className="text-muted-foreground">
+                              {scopeDestinations.length || t.scopes.carry_deliveries
+                                ? "every source and purpose"
+                                : "unrestricted"}
+                            </span>
                           )}
+                          {scopeDestinations.length ? (
+                            <div>delivers to: {scopeDestinations.map(destinationName).join(", ")}</div>
+                          ) : null}
+                          {t.scopes.carry_deliveries ? (
+                            <div className="mt-1">
+                              <Badge variant="outline">carries approved files</Badge>
+                              {t.scopes.max_delivery_rows ? (
+                                <span className="ml-1">
+                                  ≤ {t.scopes.max_delivery_rows.toLocaleString()} rows
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </td>
                         <td>
                           <RelativeTime value={t.last_used_at} />
