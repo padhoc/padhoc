@@ -16,14 +16,27 @@ export function RowStats({ snapshot }: { snapshot: Snapshot }) {
   const rows = snapshot.rows ?? snapshot.report?.rows;
   if (!rows) return <span className="text-sm text-muted-foreground">No row counts yet.</span>;
   const invalidReasons = Object.entries(snapshot.report?.rows.invalid_reasons ?? {});
+  const fileOfRows = snapshot.per === "row";
+  const people = snapshot.report?.people;
   return (
     <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
       <div>
         <div className="text-[32px] font-semibold leading-none tabular-nums tracking-[-0.03em]">
           {formatNumber(rows.count)}
         </div>
-        <div className="mt-1.5 text-xs text-muted-foreground">rows sealed</div>
+        <div className="mt-1.5 text-xs text-muted-foreground">
+          {fileOfRows ? `rows of ${snapshot.rows_of?.dataset ?? "the dataset"} sealed` : "rows sealed"}
+        </div>
       </div>
+      {fileOfRows && people ? (
+        <div className="text-sm">
+          <div className="tabular-nums">{formatNumber(people.count)}</div>
+          <div className="text-xs text-muted-foreground">
+            people named
+            {people.unnamed_rows ? `, and ${formatNumber(people.unnamed_rows)} rows that name nobody` : ""}
+          </div>
+        </div>
+      ) : null}
       <div className="text-sm">
         <div className="tabular-nums">{formatNumber(rows.source_rows)}</div>
         <div className="text-xs text-muted-foreground">from the source</div>
@@ -48,8 +61,38 @@ export function RowStats({ snapshot }: { snapshot: Snapshot }) {
         >
           {formatNumber(rows.duplicates)}
         </div>
-        <div className="text-xs text-muted-foreground">duplicates removed</div>
+        <div className="text-xs text-muted-foreground">
+          {fileOfRows ? `repeated ${snapshot.rows_of?.row_column ?? "rows"} dropped` : "duplicates removed"}
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** A file of rows (ADR 0016): what one row is, and what stays inside Padhoc. */
+export function RowFileNote({ snapshot }: { snapshot: Snapshot }) {
+  if (snapshot.per !== "row") return null;
+  const kept = snapshot.kept_inside ?? [];
+  return (
+    <div className="flex items-start gap-2.5 rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
+      <EyeOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span>
+        One row per row of <Mono>{snapshot.rows_of?.dataset ?? "the dataset"}</Mono>, not per person. Only the
+        columns listed below leave.
+        {kept.length ? (
+          <>
+            {" "}
+            Kept inside Padhoc, to record whose rows these are:{" "}
+            {kept.map((c, i) => (
+              <span key={c}>
+                {i ? ", " : ""}
+                <Mono>{c}</Mono>
+              </span>
+            ))}
+            .
+          </>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -145,6 +188,11 @@ export function SnapshotReportView({
     <div className="space-y-8">
       <section className="rounded-xl border bg-card p-6 shadow-xs">
         <RowStats snapshot={snapshot} />
+        {snapshot.per === "row" ? (
+          <div className="mt-5">
+            <RowFileNote snapshot={snapshot} />
+          </div>
+        ) : null}
         {report?.diff ? (
           <div className="mt-5">
             <DiffSummary ws={ws} diff={report.diff} parent={parent} />
@@ -185,7 +233,7 @@ export function SnapshotReportView({
             { label: "Catalog version id", value: <IdChip value={snapshot.catalog_version_id} /> },
             { label: "As of", value: <DateTime value={snapshot.asof} /> },
             {
-              label: "Columns",
+              label: snapshot.per === "row" ? "Columns that leave" : "Columns",
               value: snapshot.columns.length ? (
                 <span className="flex flex-wrap gap-1">
                   {snapshot.columns.map((c) => (

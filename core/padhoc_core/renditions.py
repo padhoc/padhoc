@@ -32,6 +32,8 @@ MANIFEST_FILE = "manifest.json"
 SIGNATURE_FILE = "signature.json"
 
 PLAIN_CSV = "plain_csv"
+# A file of rows (ADR 0016): the listed columns of every row, also rows that name nobody.
+ROWS_CSV = "rows_csv"
 META_HASHED_CSV = "meta_hashed_csv"
 GOOGLE_HASHED_CSV = "google_hashed_csv"
 SHA256_CSV = "sha256_csv"
@@ -99,10 +101,15 @@ def recipe_for(
     key_column: str,
     key_type: str,
     columns: list[str],
+    rows: bool = False,
 ) -> Recipe | None:
     """The recipe a destination applies to a snapshot, or ``None`` when the snapshot's own
-    Parquet files leave unchanged (pull, S3 as Parquet) and the snapshot fingerprint suffices."""
+    Parquet files leave unchanged (pull, S3 as Parquet) and the snapshot fingerprint suffices.
+
+    ``rows`` marks a file of rows, whose ``columns`` are the ones that may leave."""
     mapping = {column: str(target) for column, target in attribute_mapping.items()}
+    if rows:
+        return _rows_recipe(dest_type, config, mapping, columns)
     mapped = [[column, target] for column, target in mapping.items() if column != key_column]
     if dest_type == DestinationType.BREVO:
         return _plain(
@@ -139,6 +146,36 @@ def recipe_for(
             params["header"] = str(config.get("hash_header") or f"{key_type}_sha256")
         return Recipe(name, 1, params)
     return None
+
+
+def _rows_recipe(
+    dest_type: str, config: dict[str, Any], mapping: dict[str, str], columns: list[str]
+) -> Recipe:
+    """A file of rows leaves only as a rendition of its listed columns: the sealed Parquet
+    holds the key and the row column, which stay inside (ADR 0016). So it goes only where a
+    file goes, and always as CSV."""
+    if dest_type == DestinationType.AGENT:
+        platform = str(config.get("platform", Platform.OTHER))
+        name = str(config.get("recipe") or PLATFORM_RECIPES.get(platform, PLAIN_CSV))
+        reason = None if name == PLAIN_CSV else f"recipe {name} hashes one key per row"
+    elif dest_type in (DestinationType.S3, DestinationType.FEED):
+        reason = None
+    elif dest_type == DestinationType.PULL:
+        reason = "a pull destination hands out the sealed files as they are"
+    else:
+        reason = "an e-mail platform takes one person per row"
+    if reason is not None:
+        raise ValidationFailed(
+            f"a file of rows cannot go to this destination: {reason}",
+            code="rows_not_accepted",
+            details={
+                "hint": "send a file of rows to an S3, feed or agent destination with "
+                "the plain recipe"
+            },
+        )
+    pairs = [[column, mapping.get(column, column)] for column in columns]
+    single = dest_type == DestinationType.FEED
+    return Recipe(ROWS_CSV, 1, {"columns": pairs, "single_file": single})
 
 
 # --- key normalization for ad platforms ---------------------------------------------------------
@@ -190,6 +227,8 @@ def transformer(recipe: Recipe, names: list[str], key_column: str) -> tuple[list
     (``None`` drops the row, which is counted as skipped)."""
     if key_column not in names:
         raise ValidationFailed(f"key column {key_column!r} is not in the snapshot")
+    if recipe.name == ROWS_CSV:
+        return _rows_transformer(recipe, names)
     if recipe.name == PLAIN_CSV:
         pairs = [(str(source), str(target)) for source, target in recipe.params["columns"]]
         missing = [source for source, _ in pairs if source not in names]
@@ -221,6 +260,20 @@ def transformer(recipe: Recipe, names: list[str], key_column: str) -> tuple[list
         return [_sha256(normalized)] if normalized else None
 
     return header, hashed
+
+
+def _rows_transformer(recipe: Recipe, names: list[str]) -> tuple[list[str], RowFn]:
+    """Every row, rows that name nobody too; only the recipe's columns."""
+    pairs = [(str(source), str(target)) for source, target in recipe.params["columns"]]
+    missing = [source for source, _ in pairs if source not in names]
+    if missing:
+        raise ValidationFailed(f"recipe names columns not in the snapshot: {missing}")
+    indexes = [names.index(source) for source, _ in pairs]
+
+    def every(row: tuple[Any, ...]) -> list[str] | None:
+        return ["" if row[i] is None else text_value(row[i]) for i in indexes]
+
+    return [target for _, target in pairs], every
 
 
 # --- rendering ----------------------------------------------------------------------------------

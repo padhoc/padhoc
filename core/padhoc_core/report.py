@@ -110,11 +110,12 @@ class ReportBuilder:
     def note_duplicate(self, raw_key: Any) -> None:
         self._tally("dropped", "duplicate", self._record_key(raw_key))
 
-    def observe(self, row: dict[str, Any], normalized_key: str, raw_key: Any = None) -> None:
+    def observe(self, row: dict[str, Any], normalized_key: str | None, raw_key: Any = None) -> None:
+        """``normalized_key`` is ``None`` for a row of a file of rows that names nobody."""
         self._rows += 1
         person = self._record_key(normalized_key if raw_key is None else raw_key)
         self._tally("rows", "valid", person)
-        if self.key_type == KeyType.EMAIL and "@" in normalized_key:
+        if self.key_type == KeyType.EMAIL and normalized_key and "@" in normalized_key:
             domain = normalized_key.rsplit("@", 1)[1]
             self._domains[domain] += 1
             self._tally("_email_domain", domain, person)
@@ -183,6 +184,11 @@ class ReportBuilder:
         return self.perturber.count(count, key)
 
     @property
+    def examples(self) -> list[dict[str, Any]]:
+        """The masked examples gathered so far, whatever the threshold says about showing them."""
+        return list(self._samples)
+
+    @property
     def cell_key(self) -> int:
         """The cell key of the valid rows (zero without a perturber). Never published."""
         return self._merged([("rows", "valid")])[1]
@@ -207,7 +213,7 @@ class ReportBuilder:
             [("rows", "valid"), ("dropped", "invalid"), ("dropped", "duplicate")]
         )
 
-    def _mask(self, row: dict[str, Any], normalized_key: str) -> dict[str, Any]:
+    def _mask(self, row: dict[str, Any], normalized_key: str | None) -> dict[str, Any]:
         masked: dict[str, Any] = {}
         for name in self.columns:
             policy = self.policies.get(name, ColumnPolicy())

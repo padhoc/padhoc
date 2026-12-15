@@ -7,7 +7,7 @@ everything else in the snapshot is referenced from it by path and SHA-256.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `padhoc_manifest_version` | string | `"1.0"`. Major bumps are incompatible, minor bumps add optional fields. |
+| `padhoc_manifest_version` | string | `"1.1"`. Major bumps are incompatible, minor bumps add optional fields. |
 | `snapshot_id` | string (UUID) | Globally unique id. |
 | `snapshot_number` | integer | Human-friendly number, unique per workspace. |
 | `workspace_id` | string (UUID) | Owning workspace; also the key namespace. |
@@ -22,13 +22,24 @@ everything else in the snapshot is referenced from it by path and SHA-256.
 | `purpose` | string | Purpose slug the snapshot was made for. |
 | `query` | object | `{language, text, resolved, sha256, parameters}`. `text` is what the agent sent; `resolved` is the fully qualified, segment-expanded, parameter-substituted query; `sha256` is over `resolved`. |
 | `key` | object | `{column, type, normalization, default_country}`; see [keys.md](keys.md). |
-| `dedupe` | object | `{rule: "first-row-wins", on: "normalized_key"}` |
+| `dedupe` | object | `{rule: "first-row-wins", on: "normalized_key"}`; for a file of rows `on` is `"row_column"`. |
+| `grain` | object, optional (1.1) | Present when one row is a row of a dataset, not a person: `{per: "row", dataset, row_column, columns}`. `columns` are the columns that may leave; the others (the key, the row column) stay in the snapshot. See below. |
 | `schema` | object | `{columns: [{name, type, db_type}]}` — `type` is the Arrow type in the Parquet files. |
 | `rows` | object | `{count, source_rows, invalid, duplicates}`. `count` is the number of rows in the data files. |
 | `files` | array | `[{path, format, sha256, size, rows}]`, relative to the snapshot prefix. |
-| `membership_index` | object | `{path, algorithm, entries, sha256}`; `algorithm` is `hmac-sha256`. |
+| `membership_index` | object | `{path, algorithm, entries, sha256}`; `algorithm` is `hmac-sha256`. `entries` is the number of distinct keys: `rows.count` for a list, the people named for a file of rows. |
 | `retention` | object | `{ttl_days, expires_at}`. |
 | `warnings` | array of strings | Human-readable observations (invalid keys, duplicates, non-deterministic LIMIT…). |
+
+### Files of rows (1.1)
+
+A snapshot without `grain` is a list: one row per person, deduplicated on the normalized key.
+A snapshot with `grain.per = "row"` holds one row per row of `grain.dataset`, such as order
+lines, deduplicated on `grain.row_column`. A person with many rows has many rows in it, and
+a row whose key is empty names nobody. The membership index then holds one entry per person
+named, however many rows they have, so `membership_index.entries` can be smaller than
+`rows.count`. The data files hold every column of `schema`; a file that leaves holds only
+`grain.columns`.
 
 Required fields are marked in [manifest.schema.json](manifest.schema.json). Implementations
 must ignore unknown fields (forward compatibility within a major version) and must include

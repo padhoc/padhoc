@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +26,7 @@ from padhoc_core.adapters.base import ColumnInfo, StreamHeader
 from padhoc_core.arrow import convert, schema_for
 from padhoc_core.catalog.schema import Catalog
 from padhoc_core.crypto import WorkspaceKeyring
+from padhoc_core.definitions.rows import RowFile
 from padhoc_core.disclosure import Perturber
 from padhoc_core.errors import ValidationFailed
 from padhoc_core.manifest import build_manifest
@@ -35,6 +36,12 @@ from padhoc_core.report import (
     ReportBuilder,
     column_policies,
     standard_warnings,
+)
+from padhoc_core.rowfiles import (
+    RowFileProcessor,
+    file_processor,
+    manifest_grain,
+    sealed_reports,
 )
 from padhoc_core.rows import RowProcessor
 from padhoc_core.storage import Storage, snapshot_prefix
@@ -73,6 +80,8 @@ class SealInput:
     k_anonymity: int = 100
     # The parent's cell key (its report's ``CELL_KEY``), for perturbing the diff agents see.
     parent_cell_key: int | None = None
+    # A file of rows (ADR 0016); None for a list of people.
+    rows: RowFile | None = None
     chunk_rows: int = 50_000
     part_rows: int = 250_000
 
@@ -188,22 +197,7 @@ def seal(
         )
 
     perturber = Perturber.for_workspace(keyring)
-    report = ReportBuilder(
-        columns=names,
-        key_column=spec.key_column,
-        key_type=spec.key_type,
-        policies=column_policies(spec.catalog, names, spec.sensitive_columns),
-        k_anonymity=spec.k_anonymity,
-        perturber=perturber,
-    )
-    processor = RowProcessor(
-        columns=names,
-        key_column=spec.key_column,
-        key_type=spec.key_type,
-        default_country=spec.default_country,
-        digest=keyring.membership_hmac,
-        report=report,
-    )
+    processor = _processor(spec, names, keyring, perturber)
     arrow_names = [c.arrow_type for c in columns]
     schema = schema_for(list(zip(names, arrow_names, strict=True)))
     digests: list[bytes] = []
@@ -220,7 +214,8 @@ def seal(
                 if processed is None:
                     continue
                 record, _normalized, digest = processed
-                digests.append(digest)
+                if digest is not None:  # a row of a file that names nobody has none
+                    digests.append(digest)
                 for i, name in enumerate(names):
                     buffers[i].append(convert(record[name], arrow_names[i]))
             if buffers and buffers[0]:
@@ -251,31 +246,45 @@ def seal(
             "unchanged": len(index) - added,
         }
 
-    warnings = list(spec.warnings) + standard_warnings(
-        total_rows=processor.valid_rows,
-        invalid_rows=processor.invalid_rows,
-        duplicate_rows=processor.duplicate_rows,
-        source_rows=processor.source_rows,
-    )
-    built_report = report.build(
-        total_rows=processor.valid_rows,
-        invalid_rows=processor.invalid_rows,
-        duplicate_rows=processor.duplicate_rows,
-        source_rows=processor.source_rows,
-        warnings=warnings,
-        diff=diff,
-        perturb=False,
-    )
-    built_report[AGENT_VIEW] = report.agent_view(
-        valid_rows=processor.valid_rows,
-        invalid_rows=processor.invalid_rows,
-        duplicate_rows=processor.duplicate_rows,
-        source_rows=processor.source_rows,
-        warnings=spec.warnings,
-        diff=diff,
-        parent_cell_key=spec.parent_cell_key,
-    )
-    built_report[CELL_KEY] = report.cell_key
+    if isinstance(processor, RowFileProcessor):
+        assert spec.rows is not None
+        built_report, warnings, cell_key = sealed_reports(
+            processor,
+            perturber,
+            k=spec.k_anonymity,
+            hidden=spec.rows.hidden,
+            spec_warnings=spec.warnings,
+            diff=diff,
+            parent_cell_key=spec.parent_cell_key,
+        )
+        built_report[CELL_KEY] = cell_key
+    else:
+        report = processor.report
+        warnings = list(spec.warnings) + standard_warnings(
+            total_rows=processor.valid_rows,
+            invalid_rows=processor.invalid_rows,
+            duplicate_rows=processor.duplicate_rows,
+            source_rows=processor.source_rows,
+        )
+        built_report = report.build(
+            total_rows=processor.valid_rows,
+            invalid_rows=processor.invalid_rows,
+            duplicate_rows=processor.duplicate_rows,
+            source_rows=processor.source_rows,
+            warnings=warnings,
+            diff=diff,
+            perturb=False,
+        )
+        built_report[AGENT_VIEW] = report.agent_view(
+            valid_rows=processor.valid_rows,
+            invalid_rows=processor.invalid_rows,
+            duplicate_rows=processor.duplicate_rows,
+            source_rows=processor.source_rows,
+            warnings=spec.warnings,
+            diff=diff,
+            parent_cell_key=spec.parent_cell_key,
+        )
+        built_report[CELL_KEY] = report.cell_key
     sealed_at = datetime.now(UTC)
     manifest_columns = [
         {"name": c.name, "type": c.arrow_type, "db_type": c.db_type} for c in columns
@@ -310,6 +319,7 @@ def seal(
         ttl_days=spec.ttl_days,
         expires_at=spec.expires_at,
         warnings=warnings,
+        grain=manifest_grain(spec.rows, names) if spec.rows else None,
     )
     signature = sign_manifest(manifest, keyring.signing_key)
     import json
@@ -341,64 +351,37 @@ def seal(
     )
 
 
-def rows_from_parquet(
-    storage: Storage,
-    prefix: str,
-    files: Iterable[dict[str, Any]],
-    columns: list[dict[str, Any]],
-    *,
-    executed_at: datetime,
-    chunk_rows: int = 50_000,
-) -> Iterator[StreamHeader | list[tuple[Any, ...]]]:
-    """Replay a sealed snapshot's rows from storage (used to derive child snapshots)."""
-    infos = [
-        ColumnInfo(name=c["name"], db_type=c.get("db_type", "unknown"), arrow_type=c["type"])
-        for c in columns
-    ]
-    yield StreamHeader(executed_at=executed_at, columns=infos)
-    names = [c.name for c in infos]
-    with tempfile.TemporaryDirectory(prefix="padhoc-derive-") as tmp_name:
-        tmp = Path(tmp_name)
-        for entry in files:
-            local = tmp / Path(entry["path"]).name
-            storage.download_to(prefix + entry["path"], local)
-            if _sha256_file(local) != entry["sha256"]:
-                raise ValidationFailed(
-                    f"hash mismatch while reading {entry['path']}; refusing to derive from tampered data"
-                )
-            parquet = pq.ParquetFile(str(local))
-            for batch in parquet.iter_batches(batch_size=chunk_rows, columns=names):
-                records = batch.to_pylist()
-                yield [tuple(record[name] for name in names) for record in records]
-
-
-def filter_rows(
-    rows: Iterator[StreamHeader | list[tuple[Any, ...]]],
-    *,
-    key_index: int,
-    keyring: WorkspaceKeyring,
-    key_type: str,
-    default_country: str | None,
-    remove: set[bytes],
-) -> Iterator[StreamHeader | list[tuple[Any, ...]]]:
-    """Drop rows whose key HMAC is in ``remove``. Keys in a sealed snapshot are already normalized."""
-    from padhoc.keys import normalize_key
-
-    for item in rows:
-        if isinstance(item, StreamHeader):
-            yield item
-            continue
-        kept: list[tuple[Any, ...]] = []
-        for row in item:
-            normalized = normalize_key(
-                row[key_index], KeyType(key_type), default_country=default_country
-            )
-            if (
-                normalized.valid
-                and normalized.value is not None
-                and keyring.membership_hmac(normalized.value) in remove
-            ):
-                continue
-            kept.append(row)
-        if kept:
-            yield kept
+def _processor(
+    spec: SealInput, names: list[str], keyring: WorkspaceKeyring, perturber: Perturber
+) -> RowProcessor | RowFileProcessor:
+    """A list dedupes on the key and reports on every column; a file of rows dedupes on its row
+    column and reports, exactly, on the columns that leave (its agent view is built apart)."""
+    if spec.rows is None:
+        return RowProcessor(
+            columns=names,
+            key_column=spec.key_column,
+            key_type=spec.key_type,
+            default_country=spec.default_country,
+            digest=keyring.membership_hmac,
+            report=ReportBuilder(
+                columns=names,
+                key_column=spec.key_column,
+                key_type=spec.key_type,
+                policies=column_policies(spec.catalog, names, spec.sensitive_columns),
+                k_anonymity=spec.k_anonymity,
+                perturber=perturber,
+            ),
+        )
+    if spec.rows.row_column not in names:
+        raise ValidationFailed(f"row column {spec.rows.row_column!r} is not in the query result")
+    return file_processor(
+        spec.rows,
+        names,
+        catalog=spec.catalog,
+        key_column=spec.key_column,
+        key_type=spec.key_type,
+        default_country=spec.default_country,
+        digest=keyring.membership_hmac,
+        sensitive=spec.sensitive_columns,
+        k=spec.k_anonymity,
+    )

@@ -26,7 +26,9 @@ from padhoc_core.db.models import CatalogVersion, Source, SourceTemplate, Worksp
 from padhoc_core.definitions import (
     Dialect,
     ListDefinition,
+    RowFile,
     compile_list,
+    compile_rows,
     describe_list,
     dump,
     parse_list,
@@ -42,7 +44,7 @@ from padhoc_core.errors import (
 )
 from padhoc_core.report import ReportBuilder, column_policies, standard_warnings
 from padhoc_core.rows import RowProcessor, sha256_digest
-from padhoc_core.services import budgets
+from padhoc_core.services import budgets, row_files
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services import workspaces as workspaces_service
 from padhoc_core.services.common import Principal, WorkspacePolicy
@@ -69,6 +71,7 @@ class PreparedQuery:
     query_text: str  # what the agent wrote, or the SQL Padhoc compiled from the definition
     definition: dict[str, Any] | None = None
     description: str | None = None
+    rows: RowFile | None = None  # a file of rows (ADR 0016)
 
 
 async def catalog_context(
@@ -144,10 +147,13 @@ async def prepare(
         )
     parsed = parse_list(definition)
     dialect = Dialect(context.dialect)
-    compiled = compile_list(
+    compiled = (compile_rows if parsed.per == "row" else compile_list)(
         context.catalog, parsed, purpose=purpose, key_column=source.key_column, dialect=dialect
     )
-    validated = await _validate(context, source, purpose, compiled.sql, asof)
+    hidden = frozenset(compiled.rows.hidden) if compiled.rows else frozenset()
+    validated = await _validate(context, source, purpose, compiled.sql, asof, hidden)
+    if compiled.rows is not None:
+        validated.warnings.extend(compiled.rows.warnings)
     stored = dump(parsed)
     if compiled.holdout:
         validated.resolved = wrap_holdout(
@@ -168,11 +174,17 @@ async def prepare(
         query_text=compiled.sql,
         definition=stored,
         description=describe_list(context.catalog, parsed, dataset=compiled.dataset),
+        rows=compiled.rows,
     )
 
 
 async def _validate(
-    context: CatalogContext, source: Source, purpose: str, sql: str, asof: datetime
+    context: CatalogContext,
+    source: Source,
+    purpose: str,
+    sql: str,
+    asof: datetime,
+    hidden: frozenset[str] = frozenset(),
 ) -> ValidatedQuery:
     """``validate_query`` in a worker thread: parsing and checking a long statement is CPU
     work that would otherwise hold up every other request on the event loop. Only plain values
@@ -188,6 +200,7 @@ async def _validate(
             key_type=source.key_type,
             asof=asof,
             dialect=context.dialect,
+            hidden_outputs=hidden,
         )
     )
 
@@ -289,6 +302,10 @@ async def preview(
     )
 
     adapter = sources_service.adapter_for(keyring, source)
+    if prepared.rows is not None:
+        return await row_files.preview(
+            settings, policy, perturber, adapter, source=source, purpose=purpose, prepared=prepared
+        )
     total, cell_key = await asyncio.to_thread(
         count_with_cell_key,
         adapter,
@@ -359,16 +376,7 @@ async def preview(
         withhold_counts=True,
         true_rows=total,
     )
-    query: dict[str, Any] = {
-        "resolved": validated.resolved,
-        "datasets": validated.datasets,
-        "segments": validated.segments_used,
-        "columns": [{"name": c.name, "type": c.arrow_type, "db_type": c.db_type} for c in columns],
-        "asof": validated.asof.isoformat(),
-    }
-    if prepared.definition is not None:
-        query["definition"] = prepared.definition
-        query["description"] = prepared.description
+    query = query_view(prepared, columns)
     return {
         "ok": True,
         "source": {"id": str(source.id), "slug": source.slug},
@@ -380,3 +388,22 @@ async def preview(
         "max_rows": source.max_rows,
         "report": built,
     }
+
+
+def query_view(prepared: PreparedQuery, columns: list[Any]) -> dict[str, Any]:
+    """The query a preview ran, as the agent may see it: never a row."""
+    validated = prepared.validated
+    query: dict[str, Any] = {
+        "resolved": validated.resolved,
+        "datasets": validated.datasets,
+        "segments": validated.segments_used,
+        "columns": [{"name": c.name, "type": c.arrow_type, "db_type": c.db_type} for c in columns],
+        "asof": validated.asof.isoformat(),
+    }
+    if prepared.definition is not None:
+        query["definition"] = prepared.definition
+        query["description"] = prepared.description
+    if prepared.rows is not None:
+        query["per"] = "row"
+        query["kept_inside"] = list(prepared.rows.hidden)
+    return query

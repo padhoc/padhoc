@@ -8,11 +8,15 @@ of such rows be protected here, where a person is known by their key alone.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from padhoc_core.catalog.schema import Catalog
 from padhoc_core.definitions.conditions import Compiler, Scope
 from padhoc_core.definitions.model import ListColumn, ListDefinition
 from padhoc_core.definitions.sqltext import Dialect
+
+if TYPE_CHECKING:
+    from padhoc_core.definitions.rows import RowFile
 
 HOLDOUT_BUCKETS = 10_000
 DEFAULT_HOLDOUT_SEED = "padhoc"
@@ -22,9 +26,10 @@ DEFAULT_HOLDOUT_SEED = "padhoc"
 class CompiledList:
     sql: str
     dataset: str
-    columns: list[str]
+    columns: list[str]  # the columns that leave
     holdout: float | None
     holdout_seed: str
+    rows: RowFile | None = None  # a file of rows (ADR 0016); None for a list of people
 
 
 def compile_list(

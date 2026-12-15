@@ -25,7 +25,10 @@ HOW_TO_ASK = (
     "many rows per person (order lines): ask about it alone, <dataset>:count counts its rows, "
     "and a row that names no person counts as one person. Build a "
     "list with a definition of the same 'where' plus 'columns' (the key is added), and "
-    "preview_query before create_snapshot. Column roles say what each column may do: filter, "
+    "preview_query before create_snapshot. For a file with one row per row of a dataset with "
+    '\'counts_rows_by\' (every order line of a month, for a partner), add "per": "row": only '
+    "the listed 'columns' leave, and Padhoc keeps the key inside to record whose rows they are. "
+    "Column roles say what each column may do: filter, "
     "group_by, measures. A condition is {field, <operator>}, {segment}, {has|has_no, where, "
     "within}, {any: [...]} or {not: {...}}; operators are eq, ne, in, not_in, gt, gte, lt, lte, "
     "between, is_null and within (30d, 12w, 6m, 1y up to :asof). When a definition cannot "

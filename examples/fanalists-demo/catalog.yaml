@@ -31,6 +31,8 @@ datasets:
   - name: fan_orders
     description: Orders of consenting fans. Join to marketing_contacts on fan_id.
     grain: one row per order
+    # Add `row_column: order_id` to let agents make files with one row per order, for a
+    # partner (ADR 0016). Questions for marketing and analysis must then name their dataset.
     purposes: [marketing, analysis]
     time_column: ordered_at
     columns:

@@ -15,12 +15,12 @@ from padhoc_core.audit import Actor
 from padhoc_core.config import Settings
 from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Snapshot, Source, Workspace
-from padhoc_core.definitions import ListDefinition
+from padhoc_core.definitions import ListDefinition, leaving_columns, row_file
 from padhoc_core.disclosure import Perturber
 from padhoc_core.enums import SnapshotStatus
 from padhoc_core.errors import InvalidState, NotFound, RowLimitExceeded, ValidationFailed
 from padhoc_core.report import AGENT_VIEW, CELL_KEY
-from padhoc_core.services import outbox
+from padhoc_core.services import outbox, row_files
 from padhoc_core.services import queries as queries_service
 from padhoc_core.services import sources as sources_service
 from padhoc_core.services.common import (
@@ -142,21 +142,28 @@ async def create_snapshot(
     )
     adapter = sources_service.adapter_for(keyring, source)
     perturber = Perturber.for_workspace(keyring)
-    total, key = await asyncio.to_thread(
-        queries_service.count_with_cell_key,
-        adapter,
-        validated.resolved,
-        source.key_column,
-        DIALECTS.get(source.type, "postgres"),
-        perturber.salt,
-    )
-    published = perturber.count(total, key)  # the same number the preview showed
-    if published > source.max_rows:  # decided as the preview decides it
-        raise RowLimitExceeded(
-            f"query returns about {published:,} rows; the source allows at most "
-            f"{source.max_rows:,}",
-            details={"rows": published, "max_rows": source.max_rows},
+    if prepared.rows is not None:  # a file of rows: counted per person (ADR 0016)
+        counts = await asyncio.to_thread(
+            row_files.count, adapter, validated.resolved, source, prepared.rows, perturber.salt
         )
+        row_files.check_size(counts, perturber, source)
+        total = counts.rows
+    else:
+        total, key = await asyncio.to_thread(
+            queries_service.count_with_cell_key,
+            adapter,
+            validated.resolved,
+            source.key_column,
+            DIALECTS.get(source.type, "postgres"),
+            perturber.salt,
+        )
+        published = perturber.count(total, key)  # the same number the preview showed
+        if published > source.max_rows:  # decided as the preview decides it
+            raise RowLimitExceeded(
+                f"query returns about {published:,} rows; the source allows at most "
+                f"{source.max_rows:,}",
+                details={"rows": published, "max_rows": source.max_rows},
+            )
 
     now = datetime.now(UTC)
     number = await next_snapshot_number(session, workspace.id)
@@ -177,12 +184,9 @@ async def create_snapshot(
         key_column=source.key_column,
         key_type=source.key_type,
         source_row_count=total,
-        schema={
-            "columns": [
-                {"name": name, "sensitive": name in validated.sensitive_columns}
-                for name in validated.output_columns
-            ]
-        },
+        schema=row_files.schema(
+            validated.output_columns, validated.sensitive_columns, prepared.rows
+        ),
         warnings=list(validated.warnings),
         ttl_days=ttl,
         expires_at=now + timedelta(days=ttl),
@@ -354,7 +358,8 @@ def public_view(
             "invalid": snapshot.invalid_count,
             "duplicates": snapshot.duplicate_count,
         },
-        "columns": [c.get("name") for c in (snapshot.schema or {}).get("columns", [])],
+        "columns": leaving_columns(snapshot.schema),
+        **row_files.view(snapshot.schema),
         "fingerprint": snapshot.fingerprint,
         "report": report or None,
         "warnings": snapshot.warnings or [],
@@ -397,4 +402,5 @@ def summary_view(snapshot: Snapshot, *, for_agent: bool = False) -> dict[str, An
         "key_type": snapshot.key_type,
         "derivation": snapshot.derivation,
         "superseded_by_id": str(snapshot.superseded_by_id) if snapshot.superseded_by_id else None,
+        "per": "row" if row_file(snapshot.schema) else "person",
     }

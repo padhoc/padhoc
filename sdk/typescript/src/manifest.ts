@@ -2,7 +2,7 @@
 
 import { FormatError } from "./errors.js";
 
-export const MANIFEST_VERSION = "1.0";
+export const MANIFEST_VERSION = "1.1";
 
 export const REQUIRED_TOP_LEVEL = [
   "padhoc_manifest_version",
@@ -42,6 +42,19 @@ export interface ManifestMembershipIndex {
   [key: string]: unknown;
 }
 
+/**
+ * Since spec 1.1: a file of rows (one row per row of a dataset, such as order lines). The
+ * membership index then holds one entry per person named, so `entries` can be below `rows.count`.
+ */
+export interface ManifestGrain {
+  per: "row";
+  dataset: string;
+  row_column: string;
+  /** The columns that may leave; the key and the row column stay in the snapshot. */
+  columns: string[];
+  [key: string]: unknown;
+}
+
 export interface Manifest {
   padhoc_manifest_version: string;
   snapshot_id: string;
@@ -64,6 +77,7 @@ export interface Manifest {
   files: ManifestFile[];
   membership_index: ManifestMembershipIndex;
   retention: Record<string, unknown>;
+  grain?: ManifestGrain;
   [key: string]: unknown;
 }
 

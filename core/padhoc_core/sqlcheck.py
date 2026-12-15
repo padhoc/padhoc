@@ -180,6 +180,7 @@ class _Checker:
         asof: datetime,
         dialect: str = DIALECT,
         aggregate: bool = False,
+        hidden_outputs: frozenset[str] = frozenset(),
     ) -> None:
         self.dialect = dialect
         self.catalog = catalog
@@ -188,6 +189,7 @@ class _Checker:
         self.key_column = key_column
         self.asof = asof
         self.aggregate = aggregate
+        self.hidden_outputs = hidden_outputs
         self.problems: list[_Problem] = []
         self.warnings: list[str] = []
         self.datasets_used: set[str] = set()
@@ -505,9 +507,11 @@ class _Checker:
                 if not isinstance(expression, exp.Column)
                 else [expression]
             )
+            # A column only a file of rows keeps inside (ADR 0016): it never leaves.
+            stays_inside = is_outer and name in self.hidden_outputs
             for column in columns:
                 status = exportable(column)
-                if status is False and not self.aggregate:
+                if status is False and not self.aggregate and not stays_inside:
                     self.fail(
                         "column_not_exportable",
                         f"column {column.sql(dialect=self.dialect)} is not exportable",
@@ -552,12 +556,15 @@ def validate_query(
     key_type: str | None = None,
     dialect: str = DIALECT,
     aggregate: bool = False,
+    hidden_outputs: frozenset[str] = frozenset(),
 ) -> ValidatedQuery:
     """Validate and rewrite ``sql``. Raises ``QueryRejected`` listing every problem found.
 
     ``key_type`` decides whether the key column is sensitive: e-mail and phone keys always are
     (also when ``None``); an ``id`` key only when the catalog marks it as PII. ``aggregate`` is
     for SQL compiled from a structured question: its output is totals, not the key column.
+    ``hidden_outputs`` are output columns of SQL Padhoc compiled for a file of rows that stay
+    in the sealed snapshot and never leave (ADR 0016); they need not be exportable.
     """
     checker = _Checker(
         catalog,
@@ -567,6 +574,7 @@ def validate_query(
         asof=asof,
         dialect=dialect,
         aggregate=aggregate,
+        hidden_outputs=hidden_outputs,
     )
     if not sql or not sql.strip():
         raise QueryRejected(

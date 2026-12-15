@@ -17,8 +17,9 @@ from padhoc_core.crypto import WorkspaceKeyring
 from padhoc_core.db.models import Snapshot
 from padhoc_core.disclosure import COUNT_SPREAD, Perturber, record_key
 from padhoc_core.errors import ValidationFailed
+from padhoc_core.replay import filter_rows, rows_from_parquet
 from padhoc_core.report import AGENT_VIEW, CELL_KEY
-from padhoc_core.sealing import SealInput, filter_rows, rows_from_parquet, seal
+from padhoc_core.sealing import SealInput, seal
 from padhoc_core.services import snapshots as snapshots_service
 from padhoc_core.storage import MemoryStorage, snapshot_prefix
 

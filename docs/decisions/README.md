@@ -20,3 +20,4 @@ supersedes it). Format: context, decision, consequences.
 | [0013](0013-structured-questions-and-lists.md) | Agents ask structured questions and build structured lists; SQL moves to the admin side | accepted |
 | [0014](0014-one-container-installs.md) | Small installs run one container and may keep files in Postgres | accepted |
 | [0015](0015-questions-count-by-person-column.md) | Questions count people by a person column, and rows where nobody is named; only a list needs the key | accepted |
+| [0016](0016-files-of-rows.md) | A file may hold one row per dataset row, and still says whose rows are in it | accepted |

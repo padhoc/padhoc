@@ -10,8 +10,9 @@ makes it possible to compare two snapshots without reading either.
   workspace's membership key and `normalized_key` follows [keys.md](keys.md).
 - Entries are **sorted ascending** (bytewise) and **unique**. A file whose length is not a
   multiple of 32, or whose entries are not strictly increasing, is invalid.
-- The manifest records `membership_index.entries` (which equals `rows.count`) and the SHA-256
-  of the file.
+- The manifest records `membership_index.entries` (which equals `rows.count` for a list, and
+  the number of people named for a file of rows, see [manifest.md](manifest.md)) and the
+  SHA-256 of the file.
 
 ## Properties
 

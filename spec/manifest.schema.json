@@ -75,7 +75,7 @@
       "required": ["rule", "on"],
       "properties": {
         "rule": { "type": "string", "enum": ["first-row-wins"] },
-        "on": { "type": "string", "enum": ["normalized_key"] }
+        "on": { "type": "string", "enum": ["normalized_key", "row_column"] }
       }
     },
     "schema": {
@@ -118,6 +118,17 @@
           "size": { "type": "integer", "minimum": 0 },
           "rows": { "type": "integer", "minimum": 0 }
         }
+      }
+    },
+    "grain": {
+      "type": "object",
+      "description": "Since 1.1: present when one row is a row of a dataset, not a person",
+      "required": ["per", "dataset", "row_column", "columns"],
+      "properties": {
+        "per": { "type": "string", "enum": ["row"] },
+        "dataset": { "type": "string" },
+        "row_column": { "type": "string" },
+        "columns": { "type": "array", "items": { "type": "string" } }
       }
     },
     "membership_index": {

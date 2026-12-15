@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-MANIFEST_VERSION = "1.0"
+MANIFEST_VERSION = "1.1"
 
 REQUIRED_TOP_LEVEL = (
     "padhoc_manifest_version",

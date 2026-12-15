@@ -423,6 +423,12 @@ export interface SnapshotDiff {
 
 export interface SnapshotReport {
   rows: SnapshotRows;
+  /** "row" for a file of rows (ADR 0016): one row per row of a dataset, not per person. */
+  per?: "person" | "row";
+  /** A file of rows: the people its key names, and rows that name nobody. */
+  people?: { count: number | null; unnamed_rows?: number };
+  /** A file of rows: columns sealed with it that never leave (the key, the row column). */
+  kept_inside?: string[];
   columns: string[];
   warnings: string[];
   suppressed: boolean;
@@ -475,7 +481,12 @@ export interface Snapshot {
   asof: string;
   catalog_version_id: string | null;
   rows: SnapshotRows | null;
+  /** The columns that may leave. */
   columns: string[];
+  /** "row" for a file of rows (ADR 0016). */
+  per?: "person" | "row";
+  rows_of?: { dataset: string; row_column: string; people: string | null };
+  kept_inside?: string[];
   fingerprint: string | null;
   report: SnapshotReport | null;
   warnings: string[];

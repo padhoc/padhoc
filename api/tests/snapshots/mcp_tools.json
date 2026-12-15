@@ -121,7 +121,7 @@
     "name": "analyze"
   },
   {
-    "description": "Try a list: send a definition (where, columns, order_by, limit, holdout), or SQL in 'query' where the source allows it. Returns an approximate count, distributions, masked examples, the SQL Padhoc wrote and a plain-language description. Nothing is stored. Iterate here before creating a snapshot; errors list every problem.",
+    "description": "Try a list: send a definition (where, columns, order_by, limit, holdout), or SQL in 'query' where the source allows it. With \"per\": \"row\" the definition is a file with one row per row of a dataset (order lines) that leaves with only the listed columns. Returns an approximate count, distributions (not for a file of rows), masked examples, the SQL Padhoc wrote and a plain-language description. Nothing is stored. Iterate here before creating a snapshot; errors list every problem.",
     "inputSchema": {
       "$defs": {
         "ListColumn": {
@@ -192,7 +192,7 @@
         },
         "ListDefinition": {
           "additionalProperties": false,
-          "description": "Who is on a list and which columns leave with them.",
+          "description": "Who is on a list and which columns leave with them; or, with ``per: row``, which rows of a\ndataset a file holds (ADR 0016).",
           "properties": {
             "columns": {
               "description": "Exportable columns; the key is added",
@@ -220,7 +220,7 @@
                 }
               ],
               "default": null,
-              "description": "Dataset with one row per person; default: the only one",
+              "description": "Dataset with one row per person, or with per row the dataset whose rows the file holds; default: the only one",
               "title": "Dataset"
             },
             "holdout": {
@@ -273,6 +273,29 @@
               "maxItems": 5,
               "title": "Order By",
               "type": "array"
+            },
+            "people": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "per row only: the dataset that holds the key for the rows' people, when the rows do not hold it; default: the only one related to the dataset",
+              "title": "People"
+            },
+            "per": {
+              "default": "person",
+              "description": "What one row of the file is: a person (the default; one row per key) or a row of the dataset, such as an order line (a dataset with counts_rows_by in describe_source). A file of rows leaves with only the columns listed",
+              "enum": [
+                "person",
+                "row"
+              ],
+              "title": "Per",
+              "type": "string"
             },
             "where": {
               "items": {
@@ -350,7 +373,7 @@
     "name": "preview_query"
   },
   {
-    "description": "Seal a list (same definition or SQL as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
+    "description": "Seal a list or a file of rows (same definition or SQL as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
     "inputSchema": {
       "$defs": {
         "ListColumn": {
@@ -421,7 +444,7 @@
         },
         "ListDefinition": {
           "additionalProperties": false,
-          "description": "Who is on a list and which columns leave with them.",
+          "description": "Who is on a list and which columns leave with them; or, with ``per: row``, which rows of a\ndataset a file holds (ADR 0016).",
           "properties": {
             "columns": {
               "description": "Exportable columns; the key is added",
@@ -449,7 +472,7 @@
                 }
               ],
               "default": null,
-              "description": "Dataset with one row per person; default: the only one",
+              "description": "Dataset with one row per person, or with per row the dataset whose rows the file holds; default: the only one",
               "title": "Dataset"
             },
             "holdout": {
@@ -502,6 +525,29 @@
               "maxItems": 5,
               "title": "Order By",
               "type": "array"
+            },
+            "people": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "per row only: the dataset that holds the key for the rows' people, when the rows do not hold it; default: the only one related to the dataset",
+              "title": "People"
+            },
+            "per": {
+              "default": "person",
+              "description": "What one row of the file is: a person (the default; one row per key) or a row of the dataset, such as an order line (a dataset with counts_rows_by in describe_source). A file of rows leaves with only the columns listed",
+              "enum": [
+                "person",
+                "row"
+              ],
+              "title": "Per",
+              "type": "string"
             },
             "where": {
               "items": {
@@ -1057,7 +1103,7 @@
         },
         "ListDefinition": {
           "additionalProperties": false,
-          "description": "Who is on a list and which columns leave with them.",
+          "description": "Who is on a list and which columns leave with them; or, with ``per: row``, which rows of a\ndataset a file holds (ADR 0016).",
           "properties": {
             "columns": {
               "description": "Exportable columns; the key is added",
@@ -1085,7 +1131,7 @@
                 }
               ],
               "default": null,
-              "description": "Dataset with one row per person; default: the only one",
+              "description": "Dataset with one row per person, or with per row the dataset whose rows the file holds; default: the only one",
               "title": "Dataset"
             },
             "holdout": {
@@ -1138,6 +1184,29 @@
               "maxItems": 5,
               "title": "Order By",
               "type": "array"
+            },
+            "people": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "per row only: the dataset that holds the key for the rows' people, when the rows do not hold it; default: the only one related to the dataset",
+              "title": "People"
+            },
+            "per": {
+              "default": "person",
+              "description": "What one row of the file is: a person (the default; one row per key) or a row of the dataset, such as an order line (a dataset with counts_rows_by in describe_source). A file of rows leaves with only the columns listed",
+              "enum": [
+                "person",
+                "row"
+              ],
+              "title": "Per",
+              "type": "string"
             },
             "where": {
               "items": {

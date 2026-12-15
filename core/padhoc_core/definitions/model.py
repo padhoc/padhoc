@@ -201,10 +201,24 @@ class OrderBy(_Strict):
 
 
 class ListDefinition(_Strict):
-    """Who is on a list and which columns leave with them."""
+    """Who is on a list and which columns leave with them; or, with ``per: row``, which rows of a
+    dataset a file holds (ADR 0016)."""
 
+    per: Literal["person", "row"] = Field(
+        default="person",
+        description="What one row of the file is: a person (the default; one row per key) or a "
+        "row of the dataset, such as an order line (a dataset with counts_rows_by in "
+        "describe_source). A file of rows leaves with only the columns listed",
+    )
     dataset: str | None = Field(
-        default=None, description="Dataset with one row per person; default: the only one"
+        default=None,
+        description="Dataset with one row per person, or with per row the dataset whose rows "
+        "the file holds; default: the only one",
+    )
+    people: str | None = Field(
+        default=None,
+        description="per row only: the dataset that holds the key for the rows' people, when "
+        "the rows do not hold it; default: the only one related to the dataset",
     )
     where: list[Condition] = Field(default_factory=list, max_length=50)
     columns: list[str | ListColumn] = Field(
@@ -219,6 +233,14 @@ class ListDefinition(_Strict):
         description="Fraction kept off the list, the same people every refresh",
     )
     holdout_seed: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+    @model_validator(mode="after")
+    def _per(self) -> ListDefinition:
+        if self.per == "row" and (self.holdout is not None or self.holdout_seed is not None):
+            raise ValueError("a holdout keeps people off a list; a file of rows has none")
+        if self.per == "person" and self.people is not None:
+            raise ValueError("'people' names where the key is for per row; a list has it")
+        return self
 
 
 class QuestionDefinition(_Strict):

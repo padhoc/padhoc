@@ -10,6 +10,7 @@ from padhoc_core.definitions.model import (
     parse_question,
 )
 from padhoc_core.definitions.questions import CompiledQuestion, compile_question
+from padhoc_core.definitions.rows import RowFile, compile_rows, leaving_columns, row_file
 from padhoc_core.definitions.sqltext import Dialect
 
 __all__ = [
@@ -18,12 +19,16 @@ __all__ = [
     "Dialect",
     "ListDefinition",
     "QuestionDefinition",
+    "RowFile",
     "compile_list",
     "compile_question",
+    "compile_rows",
     "describe_list",
     "describe_question",
     "dump",
+    "leaving_columns",
     "parse_list",
     "parse_question",
+    "row_file",
     "wrap_holdout",
 ]

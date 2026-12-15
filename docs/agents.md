@@ -32,7 +32,7 @@ and purposes; an agent working for customer A then cannot see customer B.
 | `describe_source(source)` | The catalog: datasets, columns with their roles (filter, group_by, measures), relations, segments, glossary, example definitions. Never rows. |
 | `get_dataset(source, dataset)` | Full detail of one dataset |
 | `analyze(source, purpose, measures, by?, where?, dataset?)` | Asks a question: protected totals per group. Every number describes at least k people and is perturbed. Stored with an id you can cite. |
-| `preview_query(source, purpose, definition?, query?)` | Compiles a list definition (or checks SQL where the source allows it) and runs a trial: approximate count, distributions, masked examples, the SQL Padhoc wrote and a sentence. Nothing is stored. |
+| `preview_query(source, purpose, definition?, query?)` | Compiles a list definition or a file of rows (or checks SQL where the source allows it) and runs a trial: approximate count, distributions (not for a file of rows), masked examples, the SQL Padhoc wrote and a sentence. Nothing is stored. |
 | `create_snapshot(source, purpose, definition?, query?, ttl_days?, parent_id?, idempotency_key?)` | Materializes a sealed snapshot; returns `queued` |
 | `get_snapshot(snapshot_id)` | Status, report, deliveries, diff with the parent |
 | `list_snapshots(source?, status?, purpose?, limit?)` | Recent snapshots |
@@ -122,6 +122,24 @@ create_snapshot({"source": "demo-store", "purpose": "marketing", "definition": {
   Draw charts and write conclusions from the cells in your own environment.
 - A `holdout` keeps a fixed share of people off the list, chosen by a hash of their key, so a
   refresh holds out the same people and you can measure the effect of a send.
+- A file of rows: `"per": "row"` makes a file with one row per row of a dataset instead of one
+  per person, for example every order line of a month as a dataset for a partner
+  ([ADR 0016](decisions/0016-files-of-rows.md)). The dataset must say `counts_rows_by`; an
+  admin names its `row_column` in the catalog. Only the `columns` you list leave. Padhoc keeps
+  the key inside to record whose rows the file holds, and joins it from the related dataset
+  that has it when the rows do not (`people` names that dataset if there is more than one).
+  Rows of people without a key are left out; rows that name nobody stay. You see the number of
+  people and of rows, perturbed per person, and masked examples, but no distributions: ask
+  `analyze` for those. A file of rows goes to S3, feed and plain agent destinations, as CSV;
+  e-mail platforms, hashed audience recipes and pull destinations refuse it. No holdout.
+
+  ```
+  preview_query(source="shop", purpose="partners", definition={
+    "per": "row", "dataset": "order_lines",
+    "where": [{"field": "ordered_at", "gte": "2026-11-01"},
+              {"field": "ordered_at", "lt": "2026-12-01"}],
+    "columns": ["order_id", "ordered_at", "product", "quantity", "amount"]})
+  ```
 - When a definition cannot say it (a sequence, a ratio of two totals), `propose_segment` with a
   SQL condition and explain why; an admin publishes it.
 

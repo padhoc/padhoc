@@ -34,6 +34,7 @@ from padhoc_core.db.models import (
     User,
     Workspace,
 )
+from padhoc_core.definitions import row_file
 from padhoc_core.enums import (
     ApprovalStatus,
     DeliveryStatus,
@@ -61,14 +62,8 @@ from padhoc_core.jobs import (
     get_app,
 )
 from padhoc_core.renditions import Recipe, RenderInput, RenderResult, render
-from padhoc_core.sealing import (
-    MEMBERSHIP_FILE,
-    SealInput,
-    SealResult,
-    filter_rows,
-    rows_from_parquet,
-    seal,
-)
+from padhoc_core.replay import filter_rows, rows_from_parquet
+from padhoc_core.sealing import MEMBERSHIP_FILE, SealInput, SealResult, seal
 from padhoc_core.services import approval_rules, outbox
 from padhoc_core.services import auth as auth_service
 from padhoc_core.services import deletion as deletion_service
@@ -165,6 +160,7 @@ async def export_snapshot(context: JobContext, snapshot_id: str) -> None:
         sensitive_columns=_sensitive_columns(snapshot),
         k_anonymity=policy.k_anonymity,
         parent_cell_key=snapshots_service.cell_key(parent) if parent else None,
+        rows=row_file(snapshot.schema),
         chunk_rows=settings.export_chunk_rows,
         part_rows=settings.export_part_rows,
     )
@@ -244,10 +240,18 @@ def _apply_seal_result(snapshot: Snapshot, result: SealResult) -> None:
     snapshot.source_row_count = result.source_rows
     snapshot.invalid_count = result.invalid_rows
     snapshot.duplicate_count = result.duplicate_rows
+    rows = row_file(snapshot.schema)  # a file of rows keeps what it is made of (ADR 0016)
+    hidden = set(rows.hidden) if rows else set()
     snapshot.schema = {
         "columns": [
-            {**column, "sensitive": column.get("name") in sensitive} for column in result.columns
-        ]
+            {
+                **column,
+                "sensitive": column.get("name") in sensitive,
+                **({"kept_inside": True} if column.get("name") in hidden else {}),
+            }
+            for column in result.columns
+        ],
+        **({"rows": rows.as_dict()} if rows else {}),
     }
     snapshot.files = result.files
     snapshot.membership = result.membership
@@ -410,6 +414,7 @@ async def derive_snapshot(
         sensitive_columns=_sensitive_columns(parent_snapshot),
         k_anonymity=policy.k_anonymity,
         parent_cell_key=snapshots_service.cell_key(parent_snapshot),
+        rows=row_file(parent_snapshot.schema),
         chunk_rows=settings.export_chunk_rows,
         part_rows=settings.export_part_rows,
     )

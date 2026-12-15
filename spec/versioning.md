@@ -15,3 +15,10 @@ The spec is versioned independently of the Padhoc code, in `padhoc_manifest_vers
   spec versions it writes and which it reads.
 
 Proposals for spec changes are ADRs in `docs/decisions/` and are discussed in the open.
+
+## Changes
+
+- **1.1** (2026-12-15): files of rows ([ADR 0016](../docs/decisions/0016-files-of-rows.md)).
+  Adds the optional `grain` object and the `dedupe.on` value `row_column`. In a manifest with
+  `grain`, `membership_index.entries` counts the people named, not the rows. Manifests without
+  `grain` are unchanged apart from their version.

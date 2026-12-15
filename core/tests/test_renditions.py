@@ -28,7 +28,8 @@ from padhoc_core.renditions import (
     render,
     rendition_prefix,
 )
-from padhoc_core.sealing import SealInput, rows_from_parquet, seal
+from padhoc_core.replay import rows_from_parquet
+from padhoc_core.sealing import SealInput, seal
 from padhoc_core.storage import MemoryStorage, snapshot_prefix
 
 WS = "00000000-0000-4000-8000-000000000001"

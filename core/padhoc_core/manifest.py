@@ -43,7 +43,10 @@ def build_manifest(
     ttl_days: int,
     expires_at: datetime,
     warnings: list[str],
+    grain: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """``grain`` describes a file of rows (ADR 0016, spec 1.1): one row per row of a dataset,
+    deduplicated on its row column, with the columns that leave. A list has none."""
     manifest: dict[str, Any] = {
         "padhoc_manifest_version": MANIFEST_VERSION,
         "snapshot_id": snapshot_id,
@@ -84,4 +87,7 @@ def build_manifest(
         "retention": {"ttl_days": ttl_days, "expires_at": iso(expires_at)},
         "warnings": list(warnings),
     }
+    if grain is not None:
+        manifest["grain"] = grain
+        manifest["dedupe"] = {"rule": "first-row-wins", "on": "row_column"}
     return manifest

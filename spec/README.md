@@ -1,6 +1,6 @@
 # Padhoc snapshot specification
 
-**Version 1.0 · Apache-2.0**
+**Version 1.1 · Apache-2.0**
 
 A Padhoc snapshot is a frozen list plus the proof of where it came from. This directory is
 the normative description of the files a snapshot consists of, so that any system can store,

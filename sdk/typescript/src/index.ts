@@ -61,6 +61,7 @@ export {
   MANIFEST_VERSION,
   type Manifest,
   type ManifestFile,
+  type ManifestGrain,
   type ManifestMembershipIndex,
   REQUIRED_FILE_FIELDS,
   REQUIRED_MEMBERSHIP_FIELDS,

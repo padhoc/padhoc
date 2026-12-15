@@ -18,6 +18,7 @@ from padhoc_core import audit, renditions
 from padhoc_core.audit import Actor
 from padhoc_core.crypto import WorkspaceKeyring, generate_opaque_token
 from padhoc_core.db.models import Destination, Snapshot, Workspace
+from padhoc_core.definitions import leaving_columns, row_file
 from padhoc_core.enums import DestinationState, DestinationType
 from padhoc_core.errors import Conflict, NotFound, ValidationFailed
 from padhoc_core.services import approval_rules
@@ -373,7 +374,8 @@ def recipe_for(destination: Destination, snapshot: Snapshot) -> renditions.Recip
         attribute_mapping=dict(destination.attribute_mapping or {}),
         key_column=snapshot.key_column,
         key_type=snapshot.key_type,
-        columns=[str(c.get("name")) for c in (snapshot.schema or {}).get("columns", [])],
+        columns=leaving_columns(snapshot.schema),
+        rows=row_file(snapshot.schema) is not None,
     )
 
 
@@ -398,7 +400,7 @@ def check_compatibility(destination: Destination, snapshot: Snapshot) -> None:
             f"destination {destination.slug!r} accepts keys of type {destination.accepted_key_types}, snapshot has {snapshot.key_type!r}",
             code="key_type_not_accepted",
         )
-    columns = {c.get("name") for c in (snapshot.schema or {}).get("columns", [])}
+    columns = set(leaving_columns(snapshot.schema))  # a file of rows keeps some inside
     missing = [column for column in (destination.attribute_mapping or {}) if column not in columns]
     if missing:
         raise ValidationFailed(

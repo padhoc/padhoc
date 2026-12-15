@@ -69,6 +69,11 @@ Typical flow:
    rows, and a row that names no person counts as one person.
 3. preview_query with a list definition: the same 'where' as your analysis, plus 'columns' (the key is added),
    optional 'order_by', 'limit' and a 'holdout' fraction kept off the list to measure the effect. Iterate here.
+   For a file with one row per dataset row instead of per person (all order lines of a month, a dataset for a
+   partner), send "per": "row" and a 'dataset' with 'counts_rows_by'. Only the 'columns' you list leave; the
+   key stays inside Padhoc to record whose rows they are, unless you list it. Rows of people without a key are
+   left out. You get the number of people and of rows, perturbed per person, and masked examples. It goes to
+   S3, feed and plain agent destinations, as CSV.
 4. create_snapshot to seal it. Poll get_snapshot until status is "sealed"; read the report.
 5. list_destinations, then deliver_snapshot(snapshot_id, destination, list_name, rationale, questions): say why in a
    sentence or two and cite the question ids behind it; the approver reads both. Destinations with their own
@@ -265,7 +270,7 @@ class PadhocMCP:
 
         @tool(
             "preview_query",
-            "Try a list: send a definition (where, columns, order_by, limit, holdout), or SQL in 'query' where the source allows it. Returns an approximate count, distributions, masked examples, the SQL Padhoc wrote and a plain-language description. Nothing is stored. Iterate here before creating a snapshot; errors list every problem.",
+            'Try a list: send a definition (where, columns, order_by, limit, holdout), or SQL in \'query\' where the source allows it. With "per": "row" the definition is a file with one row per row of a dataset (order lines) that leaves with only the listed columns. Returns an approximate count, distributions (not for a file of rows), masked examples, the SQL Padhoc wrote and a plain-language description. Nothing is stored. Iterate here before creating a snapshot; errors list every problem.',
         )
         async def preview_query(
             ctx: Context[Any, Any],
@@ -291,7 +296,7 @@ class PadhocMCP:
 
         @tool(
             "create_snapshot",
-            "Seal a list (same definition or SQL as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
+            "Seal a list or a file of rows (same definition or SQL as preview_query). Returns status 'queued'; poll get_snapshot. ttl_days defaults to the source's default. Pass parent_id when refining an earlier snapshot so the report shows the difference.",
         )
         async def create_snapshot(
             ctx: Context[Any, Any],

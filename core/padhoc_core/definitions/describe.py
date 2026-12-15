@@ -32,16 +32,22 @@ WORDS = {
 
 
 def describe_list(catalog: Catalog, definition: ListDefinition, *, dataset: str) -> str:
-    text = _people(catalog, definition.where, dataset)
+    rows = definition.per == "row"
+    if rows:
+        text = f"Every row of {dataset}"
+        if definition.where:
+            text += " where " + _join([_condition(catalog, c) for c in definition.where], "and")
+    else:
+        text = _people(catalog, definition.where, dataset)
     columns = [c if isinstance(c, str) else _column(c) for c in definition.columns]
     if columns:
-        text += ". Columns: " + ", ".join(columns)
+        text += (". Only these columns leave: " if rows else ". Columns: ") + ", ".join(columns)
     if definition.order_by:
         text += ". Ordered by " + ", ".join(
             f"{o.field}{' descending' if o.desc else ''}" for o in definition.order_by
         )
     if definition.limit is not None:
-        text += f". At most {definition.limit:,} people"
+        text += f". At most {definition.limit:,} {'rows' if rows else 'people'}"
     if definition.holdout:
         text += f". {_percent(definition.holdout)} held out"
     return text + "."

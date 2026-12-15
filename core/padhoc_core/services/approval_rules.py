@@ -105,7 +105,7 @@ def leaving_columns(snapshot: Snapshot, rendition: Rendition | None) -> list[str
     if rendition is None:
         return columns
     recipe = rendition.recipe or {}
-    if recipe.get("name") == renditions.PLAIN_CSV:
+    if recipe.get("name") in (renditions.PLAIN_CSV, renditions.ROWS_CSV):
         return [str(source) for source, _target in recipe.get("params", {}).get("columns", [])]
     return [snapshot.key_column]
 
@@ -143,6 +143,10 @@ async def decide(
         "columns": leaving_columns(snapshot, rendition),
         "purpose": snapshot.purpose,
     }
+    people = (snapshot.report or {}).get("people")
+    if (snapshot.report or {}).get("per") == "row" and isinstance(people, dict):
+        # A file of rows (ADR 0016): k rows can be one person's, so k people are needed.
+        facts["people"] = int(people.get("count") or 0) + int(people.get("unnamed_rows") or 0)
     if any(rule.get("max_change") is not None for rule in rules):
         facts["change"] = await _change(session, storage, delivery=delivery, snapshot=snapshot)
     if any(rule.get("max_per_day") is not None for rule in rules):
@@ -176,6 +180,9 @@ def _failures(rule: dict[str, Any], facts: dict[str, Any], k: int) -> list[dict[
     min_rows = int(rule.get("min_rows") or k)
     if rows < min_rows:
         fail("min_rows", f"{rows:,} rows; the rule needs at least {min_rows:,}")
+    people = facts.get("people")
+    if people is not None and int(people) < k:
+        fail("min_people", f"the rows are of {int(people):,} people; a rule needs at least {k:,}")
     allowed = rule.get("columns")
     if allowed is not None:
         extra = [column for column in facts["columns"] if column not in allowed]

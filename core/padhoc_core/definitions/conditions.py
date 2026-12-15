@@ -136,6 +136,10 @@ class Compiler:
             return None
         return Related(dataset, root_column, related_column)
 
+    def dataset(self, name: str) -> Dataset | None:
+        """A dataset of the catalog released for the purpose, or ``None`` with a problem."""
+        return self._released(name)
+
     def _released(self, name: str) -> Dataset | None:
         dataset = self.catalog.dataset(name)
         if dataset is None:
