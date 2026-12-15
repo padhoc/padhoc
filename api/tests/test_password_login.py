@@ -80,10 +80,12 @@ async def test_wrong_passwords_pause_password_sign_in_for_the_account(
     async with world.app.state.database.session() as session:
         rows = (
             await session.execute(
-                select(AuditEvent).where(
+                select(AuditEvent)
+                .where(
                     AuditEvent.action == "login.failed",
                     AuditEvent.actor_label == creds["email"],
                 )
+                .order_by(AuditEvent.id)
             )
         ).scalars()
         failures = list(rows)
