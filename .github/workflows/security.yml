@@ -40,7 +40,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v5
       - run: uv export --all-packages --no-dev --frozen --format requirements-txt --no-emit-workspace > requirements.txt
-      - run: uvx pip-audit -r requirements.txt --strict
+      # The export pins and hashes every package in uv.lock, so audit exactly that set. Letting
+      # pip resolve it again ignores uv's overrides (orjson is left out, see pyproject.toml).
+      - run: uvx pip-audit -r requirements.txt --strict --disable-pip
 
   npm-audit:
     name: npm dependency audit
