@@ -7,6 +7,10 @@ dependencies = []
 
 [tool.uv]
 package = false
+# The Trino client imports orjson when it is installed and falls back to the standard json
+# module otherwise. orjson 3.13.0, the latest release, has unfixed memory-safety advisories
+# (PYSEC-2026-4403 to 4406), and Padhoc does not need its speed: leave it out.
+override-dependencies = ["orjson; sys_platform == 'never'"]
 
 [tool.uv.workspace]
 members = ["sdk/python", "core", "api", "worker"]
