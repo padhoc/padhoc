@@ -7,6 +7,7 @@ import { DateTime } from "@/components/RelativeTime";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DecidedBy } from "@/features/approvals/DecisionPanel";
 import { DeliveryTimeline } from "@/features/deliveries/DeliveryTimeline";
 import { useWorkspaceId } from "@/lib/auth";
 import { titleCase } from "@/lib/format";
@@ -93,10 +94,8 @@ export function DeliveryDetailPage() {
                           label: "By",
                           value: d.approval.auto ? (
                             "Policy (auto-approve)"
-                          ) : d.approval.decided_by_user_id ? (
-                            <IdChip value={d.approval.decided_by_user_id} />
                           ) : (
-                            "–"
+                            <DecidedBy approval={d.approval} />
                           ),
                         },
                         {

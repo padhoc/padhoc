@@ -804,7 +804,7 @@
     "name": "deliver_snapshot"
   },
   {
-    "description": "Status of a delivery: rendering, pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision and the shape of the rendered file.",
+    "description": "Status of a delivery: rendering, pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision and the shape of the rendered file. While it waits for a person, review_url is the page to send them to.",
     "inputSchema": {
       "properties": {
         "delivery_id": {

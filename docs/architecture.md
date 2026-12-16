@@ -82,7 +82,9 @@ and one database are the whole of it ([ADR 0014](decisions/0014-one-container-in
    file ([ADR 0010](decisions/0010-approval-rules.md)), or waits for a person.
 6. **Approval.** A logged-in owner, admin or approver sees the report, query, purpose, catalog
    version, source, destination, mapping, the agent's rationale and cited questions, and the
-   parent diff, and approves or rejects. The decision is an audit event. Approval starts the
+   parent diff, and approves or rejects, in the console or in a connected app whose server
+   passes it on with an approval key ([ADR 0017](decisions/0017-approval-keys.md)). The decision
+   is an audit event and reaches the workspace's channels. Approval starts the
    push job (Brevo, Resend, S3), puts the file in a feed in place of the one before
    ([ADR 0011](decisions/0011-living-lists-and-feeds.md)), or, for a pull or agent destination,
    makes grants possible.
@@ -111,7 +113,7 @@ and one database are the whole of it ([ADR 0014](decisions/0014-one-container-in
 | Row limits, statement timeouts, default retention | Per source |
 | TTL bounds, k-anonymity, rate limits, audit retention | Per workspace (settings) with installation defaults |
 | Where data may go | Destinations: an allowlist of targets admins activate; agents may propose one (ADR 0009) |
-| Who may approve, and when it is automatic | Roles; per-destination approval rules that decide on one file ([ADR 0010](decisions/0010-approval-rules.md)) |
+| Who may approve, and when it is automatic | Roles; approval keys for connected apps, limited to destinations, sources, purposes and rows ([ADR 0017](decisions/0017-approval-keys.md)); per-destination approval rules that decide on one file ([ADR 0010](decisions/0010-approval-rules.md)) |
 | What an agent token may touch | Token scopes: sources, purposes, destinations, grant redemption and a row cap per delivery |
 
 ## Multi-tenancy

@@ -23,8 +23,8 @@ from padhoc_api.schemas import (
 from padhoc_core.db.models import AuditEvent, User
 from padhoc_core.enums import Role, TokenKind
 from padhoc_core.errors import Forbidden, NotFound, Unauthorized
+from padhoc_core.services import approvals as approvals_service
 from padhoc_core.services import auth as auth_service
-from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import notifications as notifications_service
 from padhoc_core.services import workspaces as workspaces_service
 from padhoc_core.services.common import parse_uuid
@@ -353,8 +353,8 @@ async def inbox(
         session, ctx.workspace.id, ctx.principal.user.id
     )
     pending = (
-        await deliveries_service.list_approvals(
-            session, ctx.workspace.id, status="pending", limit=50
+        await approvals_service.list_approvals(
+            session, ctx.workspace.id, ctx.principal, status="pending", limit=50
         )
         if ctx.principal.role and ctx.principal.role.can_approve
         else []

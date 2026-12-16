@@ -24,6 +24,8 @@ class TokenKind(StrEnum):
     AGENT = "agent"
     SERVICE = "service"
     ADMIN = "admin"
+    # An app's server passes on what its people decided (ADR 0017). Nothing else.
+    APPROVAL = "approval"
 
 
 class SnapshotStatus(StrEnum):
@@ -102,6 +104,7 @@ class ChannelType(StrEnum):
 
 class NotificationType(StrEnum):
     APPROVAL_REQUESTED = "approval_requested"
+    APPROVAL_DECIDED = "approval_decided"
     DELIVERY_DELIVERED = "delivery_delivered"
     DELIVERY_FAILED = "delivery_failed"
     SNAPSHOT_FAILED = "snapshot_failed"
@@ -112,8 +115,13 @@ class NotificationType(StrEnum):
     RULE_APPROVALS_DIGEST = "rule_approvals_digest"
 
 
+# Sent to the workspace's Slack and webhook channels, never to a person's inbox or e-mail: it
+# tells a connected app or an agent's runtime that a delivery may go on, or will not.
+CHANNEL_ONLY_TYPES = frozenset({NotificationType.APPROVAL_DECIDED})
+
 DEFAULT_NOTIFICATION_CHANNELS: dict[str, list[str]] = {
     NotificationType.APPROVAL_REQUESTED: ["email"],
+    NotificationType.APPROVAL_DECIDED: [],
     NotificationType.DESTINATION_PROPOSED: ["email"],
     NotificationType.SEGMENT_PROPOSED: ["email"],
     NotificationType.RULE_APPROVALS_DIGEST: ["email"],

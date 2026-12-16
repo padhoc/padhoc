@@ -27,6 +27,8 @@ const KIND_HELP: Record<TokenKind, string> = {
     "For an AI agent over MCP: describe, preview, snapshot, deliver. Can be limited to sources and purposes.",
   service: "For a consumer that pulls approved snapshots of one pull destination via grants.",
   admin: "For scripts that call the REST API with the rights of an admin.",
+  approval:
+    "For your own app's server: your people approve deliveries there and it passes their decision on. Padhoc trusts the app to say who decided.",
 };
 
 export function CreateTokenDialog({
@@ -68,18 +70,21 @@ export function CreateTokenDialog({
     onOpenChange(o);
   };
 
+  // An agent token asks and an approval key decides; both can be limited in the same ways.
+  const scoped = kind === "agent" || kind === "approval";
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     create.mutate(
       {
         kind,
         name: name.trim(),
-        source_ids: kind === "agent" && sourceIds.length ? sourceIds : null,
-        purposes: kind === "agent" && purposeSlugs.length ? purposeSlugs : null,
+        source_ids: scoped && sourceIds.length ? sourceIds : null,
+        purposes: scoped && purposeSlugs.length ? purposeSlugs : null,
         destination_id: kind === "service" ? destinationId || null : null,
-        destination_ids: kind === "agent" && deliverTo.length ? deliverTo : null,
+        destination_ids: scoped && deliverTo.length ? deliverTo : null,
         carry_deliveries: kind === "agent" && carry,
-        max_delivery_rows: kind === "agent" && Number(maxRows) > 0 ? Math.trunc(Number(maxRows)) : null,
+        max_delivery_rows: scoped && Number(maxRows) > 0 ? Math.trunc(Number(maxRows)) : null,
         expires_at: expires ? new Date(expires).toISOString() : null,
       },
       {
@@ -91,7 +96,9 @@ export function CreateTokenDialog({
   };
 
   const pullDestinations = (destinations.data ?? []).filter((d) => d.type === "pull");
-  const deliverable = (destinations.data ?? []).filter((d) => d.type !== "pull" && d.state !== "declined");
+  const deliverable = (destinations.data ?? []).filter(
+    (d) => (kind === "approval" || d.type !== "pull") && d.state !== "declined",
+  );
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -113,6 +120,12 @@ export function CreateTokenDialog({
               {created.note ?? "Store this token now; it is not shown again."}
             </p>
             {created.kind === "agent" ? <McpSetupPanel token={created.token} /> : null}
+            {created.kind === "approval" ? (
+              <p className="text-sm text-muted-foreground">
+                Keep it on your app's server, like a payment provider's secret key. Never give it to an agent
+                or put it where one can read it: whoever holds it can approve deliveries.
+              </p>
+            ) : null}
             <DialogFooter>
               <Button onClick={() => close(false)}>Done</Button>
             </DialogFooter>
@@ -131,6 +144,7 @@ export function CreateTokenDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="agent">Agent (MCP)</SelectItem>
+                    <SelectItem value="approval">Approval key (your app)</SelectItem>
                     <SelectItem value="service">Service (pull)</SelectItem>
                     <SelectItem value="admin">Admin (REST)</SelectItem>
                   </SelectContent>
@@ -142,12 +156,12 @@ export function CreateTokenDialog({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="marketing-agent"
+                  placeholder={kind === "approval" ? "The name people know your app by" : "marketing-agent"}
                 />
               </FormField>
             </div>
 
-            {kind === "agent" ? (
+            {scoped ? (
               <>
                 <fieldset>
                   <legend className="mb-1.5 text-sm font-medium">Limit to sources</legend>
@@ -188,7 +202,9 @@ export function CreateTokenDialog({
                 <fieldset>
                   <legend className="mb-1.5 text-sm font-medium">Limit to destinations</legend>
                   <p className="mb-2 text-xs text-muted-foreground">
-                    Where it may ask to deliver. None selected means every destination.
+                    {kind === "approval"
+                      ? "Whose deliveries it may decide on. None selected means every destination."
+                      : "Where it may ask to deliver. None selected means every destination."}
                   </p>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     {deliverable.map((d) => (
@@ -208,21 +224,31 @@ export function CreateTokenDialog({
                   </div>
                 </fieldset>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="flex items-start gap-2 text-sm">
-                    <Checkbox
-                      checked={carry}
-                      onCheckedChange={(v) => setCarry(v === true)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      <span className="font-medium">May carry approved files itself</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Needed for destinations carried by an agent: it fetches each approved file once, with
-                        a grant that works for minutes. Rows still never reach the model.
+                  {kind === "agent" ? (
+                    <label className="flex items-start gap-2 text-sm">
+                      <Checkbox
+                        checked={carry}
+                        onCheckedChange={(v) => setCarry(v === true)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        <span className="font-medium">May carry approved files itself</span>
+                        <span className="block text-xs text-muted-foreground">
+                          Needed for destinations carried by an agent: it fetches each approved file once,
+                          with a grant that works for minutes. Rows still never reach the model.
+                        </span>
                       </span>
-                    </span>
-                  </label>
-                  <FormField id="tk-maxrows" label="Rows per delivery" hint="Optional. Empty means no limit.">
+                    </label>
+                  ) : null}
+                  <FormField
+                    id="tk-maxrows"
+                    label="Rows per delivery"
+                    hint={
+                      kind === "approval"
+                        ? "Optional. A larger file is still shown in your app, and approved in Padhoc."
+                        : "Optional. Empty means no limit."
+                    }
+                  >
                     <Input
                       id="tk-maxrows"
                       type="number"

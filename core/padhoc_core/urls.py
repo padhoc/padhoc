@@ -1,5 +1,6 @@
 """URLs in text that Padhoc stores or shows: tokens never get one (AGENTS.md), and a presigned
-URL is not kept once it was handed over.
+URL is not kept once it was handed over. The exception is ``review_url`` on a delivery that waits
+for approval, which Padhoc makes itself: a page behind the login, not a file (ADR 0017).
 
 A platform's answer can echo the file URL Padhoc gave it (a Brevo import payload, an error
 body), and an error text can name an endpoint. ``withhold_urls`` is for what a token reads;

@@ -131,7 +131,9 @@ async def request_magic_link(
         raise ValidationFailed(
             "magic links need e-mail to be configured", code="email_not_configured"
         )
-    await auth_service.request_magic_link(session, body.email, client_ip(request))
+    await auth_service.request_magic_link(
+        session, body.email, client_ip(request), return_to=body.return_to
+    )
     return {"ok": True}
 
 

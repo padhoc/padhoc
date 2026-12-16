@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { AuthLayout } from "@/features/auth/AuthLayout";
-import { api, errorMessage, takeIntendedUrl } from "@/lib/api";
+import { api, errorMessage, peekIntendedUrl, takeIntendedUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Me } from "@/lib/types";
 import * as React from "react";
@@ -52,7 +52,7 @@ export function LoginPage() {
     setMagicBusy(true);
     setError(null);
     try {
-      await api.post("/auth/magic-link", { email }, { noRedirect: true });
+      await api.post("/auth/magic-link", { email, return_to: peekIntendedUrl() }, { noRedirect: true });
       setMagicSent(true);
       toast({
         title: "Magic link sent",

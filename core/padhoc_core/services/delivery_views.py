@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from padhoc_core.config import get_settings
 from padhoc_core.db.models import (
     Approval,
     Delivery,
@@ -19,7 +20,8 @@ from padhoc_core.db.models import (
     Snapshot,
     Source,
 )
-from padhoc_core.enums import DestinationType, GrantKind
+from padhoc_core.enums import ApprovalStatus, DestinationType, GrantKind
+from padhoc_core.services import approvals as approvals_service
 from padhoc_core.services import deliveries as deliveries_service
 from padhoc_core.services import destinations as destinations_service
 from padhoc_core.services import questions as questions_service
@@ -96,8 +98,20 @@ def agent_rule_check(check: dict[str, Any] | None) -> dict[str, Any] | None:
     return redacted
 
 
+def decided_in(approval: Approval) -> str | None:
+    """Where the decision was made: by a rule, in Padhoc's console or in a connected app."""
+    if approval.status == ApprovalStatus.PENDING or approval.decided_at is None:
+        return None
+    if approval.auto:
+        return "rule"
+    return "app" if approval.decided_by_ref else "padhoc"
+
+
 def approval_view(approval: Approval, *, for_agent: bool = False) -> dict[str, Any]:
+    """``decided_by`` is somebody in a connected app, as that app named them (ADR 0017); a
+    token does not read who, only that a person there decided."""
     rule_check = approval.rule_check or None
+    in_app = approval.decided_by_ref is not None and not for_agent
     return {
         "id": str(approval.id),
         "delivery_id": str(approval.delivery_id),
@@ -112,6 +126,14 @@ def approval_view(approval: Approval, *, for_agent: bool = False) -> dict[str, A
         else None,
         "decided_by_user_id": str(approval.decided_by_user_id)
         if approval.decided_by_user_id
+        else None,
+        "decided_in": decided_in(approval),
+        "decided_by": {
+            "id": approval.decided_by_ref,
+            "name": approval.decided_by_name,
+            "app": approval.decided_via,
+        }
+        if in_app
         else None,
         "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
         "comment": approval.comment,
@@ -217,15 +239,24 @@ async def describe_delivery(
         if destination.type == DestinationType.AGENT
         else None
     )
-    return delivery_view(
+    approval = await deliveries_service.approval_for_delivery(session, delivery.id)
+    view = delivery_view(
         delivery,
-        approval=await deliveries_service.approval_for_delivery(session, delivery.id),
+        approval=approval,
         destination=destination,
         snapshot=snapshot,
         rendition=await renditions_service.current_rendition(session, delivery.id),
         carry=carry,
         for_agent=for_agent,
     )
+    # The one URL a token reads (every other is withheld above): the page where a logged-in
+    # person decides. It approves nothing by itself, and an agent can hand it to that person.
+    view["review_url"] = (
+        approvals_service.review_url(get_settings(), workspace_id, approval.id)
+        if approval is not None and approval.status == ApprovalStatus.PENDING
+        else None
+    )
+    return view
 
 
 async def approval_detail(

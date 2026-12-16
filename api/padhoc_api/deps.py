@@ -133,9 +133,11 @@ class WorkspaceContext:
         return self._keyring
 
 
-async def workspace_context(
+async def approval_context(
     workspace_id: uuid.UUID, session: SessionDep, principal: PrincipalDep, settings: SettingsDep
 ) -> WorkspaceContext:
+    """A workspace for members and every token of it, approval keys included. Only the approval
+    routes use it: everywhere else ``workspace_context`` refuses those keys."""
     workspace = await get_workspace(session, workspace_id)
     if principal.token is not None:
         if principal.token.workspace_id != workspace.id:
@@ -152,6 +154,17 @@ async def workspace_context(
         settings=settings,
         _session=session,
     )
+
+
+ApprovalWorkspaceDep = Annotated[WorkspaceContext, Depends(approval_context)]
+
+
+async def workspace_context(ctx: ApprovalWorkspaceDep) -> WorkspaceContext:
+    """The workspace for every other route. An approval key decides on requests and reads
+    nothing else (ADR 0017), so a new route is closed to it without having to think of it."""
+    if ctx.principal.is_approval_key:
+        raise Forbidden("an approval key only reads and decides approval requests")
+    return ctx
 
 
 WorkspaceDep = Annotated[WorkspaceContext, Depends(workspace_context)]

@@ -948,7 +948,9 @@ async def forward_notification(notification_id: str) -> None:
 
 
 @app.task(name=SEND_MAGIC_LINK, queue=QUEUE_NOTIFICATIONS)
-async def send_magic_link(user_id: str, ip: str | None = None) -> None:
+async def send_magic_link(
+    user_id: str, ip: str | None = None, return_to: str | None = None
+) -> None:
     """Make and e-mail a sign-in link (auth_service.request_magic_link queued it)."""
     from padhoc_core.notify.email import sender_from_settings
 
@@ -973,6 +975,8 @@ async def send_magic_link(user_id: str, ip: str | None = None) -> None:
     if sender is None:
         return
     link = f"{settings.base_url.rstrip('/')}/login/magic?token={token}"
+    if page := auth_service.console_path(return_to):
+        link += f"&next={page}"
     await sender.send(
         to=email,
         subject="[Padhoc] Your login link",

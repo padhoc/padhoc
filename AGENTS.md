@@ -62,9 +62,11 @@ cd deploy/cloudflare && npm run typecheck      # when you touch the Cloudflare W
   role. Agent SQL is a per-source admin switch. A question never takes SQL.
 - Where data may go is an admin decision. Destinations are an allowlist of targets; an agent
   may propose one, only an admin activates it. There is no "deliver to this URL".
-- Approvals are made by logged-in humans, or by rules that owners and admins set on a
-  destination; a rule decides on one sealed file, never on a definition. Tokens cannot approve
-  or set rules. Do not add a tool for either.
+- Approvals are made by humans, or by rules that owners and admins set on a destination; a rule
+  decides on one sealed file, never on a definition. A human decides logged in to Padhoc, or in a
+  connected app whose server passes it on with an approval key (ADR 0017). That key reads exact
+  numbers and does nothing but approvals; agent, service and admin tokens cannot approve, and only
+  a logged-in owner or admin creates the key. Do not add a tool for approving or setting rules.
 - Padhoc does not sync. A delivery moves one approved file once. A list stays current because
   the agent refreshes a living list (each refresh is a new sealed snapshot and a new approval)
   and a feed serves the latest approved file; Padhoc keeps no schedule (ADR 0011). New

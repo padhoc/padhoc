@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from padhoc.membership import MembershipIndex
@@ -223,7 +223,11 @@ async def last_person_approved(
             Delivery.list_name == list_name,
             Approval.status.in_([s.value for s in DECIDED]),
             Approval.auto.is_(False),
-            Approval.decided_by_user_id.is_not(None),
+            # In the console, or in a connected app whose key passed it on (ADR 0017).
+            or_(
+                Approval.decided_by_user_id.is_not(None),
+                Approval.decided_by_ref.is_not(None),
+            ),
         )
         .order_by(Approval.decided_at.desc())
         .limit(1)

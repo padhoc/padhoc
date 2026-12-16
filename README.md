@@ -130,7 +130,10 @@ The guarantees are in the system, not in instructions to the agent:
   allowlist; an agent can pick one by name, or propose one that does nothing until an admin
   activates it. There is no "send to this URL".
 - **Approval by a human, or a rule a human set, bound to the fingerprint and the destination.**
-  Agent tokens cannot approve or set rules; there is no tool for it. A rule decides on one
+  Agent tokens cannot approve or set rules; there is no tool for it. A person decides in the
+  console, which an agent can link to, or in your own app, whose server passes the decision on
+  with an approval key ([guide](docs/approve-in-your-app.md),
+  [ADR 0017](docs/decisions/0017-approval-keys.md)). A rule decides on one
   sealed file: purpose, row bounds, columns, how far the list moved since a person last approved
   it, and how many files a day ([ADR 0010](docs/decisions/0010-approval-rules.md)).
 - **Hash and signature checks on every transfer**, by consumers that need not trust the API.

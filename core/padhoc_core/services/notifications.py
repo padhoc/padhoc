@@ -20,7 +20,13 @@ from padhoc_core.db.models import (
     NotificationPreference,
     Workspace,
 )
-from padhoc_core.enums import DEFAULT_NOTIFICATION_CHANNELS, ChannelType, NotificationType, Role
+from padhoc_core.enums import (
+    CHANNEL_ONLY_TYPES,
+    DEFAULT_NOTIFICATION_CHANNELS,
+    ChannelType,
+    NotificationType,
+    Role,
+)
 from padhoc_core.errors import NotFound, ValidationFailed
 from padhoc_core.services import outbox
 from padhoc_core.services.common import slugify
@@ -41,14 +47,17 @@ async def emit(
     approval_id: uuid.UUID | None = None,
 ) -> list[Notification]:
     """Create inbox rows for every owner/admin/approver and one row per matching channel."""
-    members = await session.execute(
-        select(Membership.user_id).where(
-            Membership.workspace_id == workspace.id,
-            Membership.role.in_([r.value for r in RECIPIENT_ROLES]),
-        )
-    )
     rows: list[Notification] = []
-    for (user_id,) in members.all():
+    recipients: list[uuid.UUID] = []
+    if type not in CHANNEL_ONLY_TYPES:
+        members = await session.execute(
+            select(Membership.user_id).where(
+                Membership.workspace_id == workspace.id,
+                Membership.role.in_([r.value for r in RECIPIENT_ROLES]),
+            )
+        )
+        recipients = list(members.scalars())
+    for user_id in recipients:
         rows.append(
             Notification(
                 workspace_id=workspace.id,
@@ -179,6 +188,7 @@ async def preferences(
     return {
         t.value: stored.get(t.value, list(DEFAULT_NOTIFICATION_CHANNELS[t]))
         for t in NotificationType
+        if t not in CHANNEL_ONLY_TYPES
     }
 
 
@@ -188,7 +198,7 @@ async def set_preferences(
     user_id: uuid.UUID,
     updates: dict[str, list[str]],
 ) -> dict[str, list[str]]:
-    valid_types = {t.value for t in NotificationType}
+    valid_types = {t.value for t in NotificationType if t not in CHANNEL_ONLY_TYPES}
     for type_name, channels in updates.items():
         if type_name not in valid_types:
             raise ValidationFailed(f"unknown notification type {type_name!r}")

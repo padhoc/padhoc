@@ -35,6 +35,7 @@ import * as React from "react";
 
 const TYPE_HELP: Record<string, string> = {
   approval_requested: "A delivery is waiting for a human decision",
+  approval_decided: "A person approved or rejected a delivery",
   delivery_delivered: "A list left Padhoc for a destination",
   delivery_failed: "A delivery could not be completed",
   snapshot_failed: "A snapshot query failed or was rejected while running",
@@ -97,7 +98,8 @@ function PreferencesCard({ ws }: { ws: string }) {
         <QueryState query={prefs} rows={6}>
           {(data) => (
             <ul className="divide-y">
-              {NOTIFICATION_TYPES.map((type) => {
+              {/* Some events only go to channels; the server leaves those out of a person's preferences. */}
+              {NOTIFICATION_TYPES.filter((type) => type in data.preferences).map((type) => {
                 const on = (data.preferences[type] ?? []).includes("email");
                 return (
                   <li key={type} className="flex items-center justify-between gap-4 py-2.5">

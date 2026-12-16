@@ -38,7 +38,7 @@ and purposes; an agent working for customer A then cannot see customer B.
 | `list_snapshots(source?, status?, purpose?, limit?)` | Recent snapshots |
 | `list_destinations()` | Activated destinations with accepted key types, transport (`padhoc`, `agent`, `feed`) and their approval rules |
 | `deliver_snapshot(snapshot_id, destination, list_name, rationale?, questions?, idempotency_key?)` | Requests delivery with your reasoning and the questions behind it; renders the file when the destination has a format, then a rule or a person decides |
-| `get_delivery(delivery_id)` | `rendering`, `pending_approval`, `approved`, `queued`, `delivering`, `delivered`, `rejected`, `failed`, `expired`, with the rule check |
+| `get_delivery(delivery_id)` | `rendering`, `pending_approval`, `approved`, `queued`, `delivering`, `delivered`, `rejected`, `failed`, `expired`, with the rule check; while it waits for a person, `review_url` is the page to send them to |
 | `request_delivery_grant(delivery_id)` | For approved deliveries to `agent` destinations: a single-use grant the SDK redeems in your sandbox |
 | `confirm_delivery(delivery_id, outcome, …)` | Records the platform's answer after you carried a delivery |
 | `propose_destination(…)` | Proposes a platform account; it does nothing until an admin activates it |
@@ -50,6 +50,17 @@ and purposes; an agent working for customer A then cannot see customer B.
 There is deliberately no tool to download data, to approve, to set approval rules, to activate
 a destination or to read a feed's address. Those belong to service tokens, admins and
 logged-in humans.
+
+### Getting a person's approval
+
+A delivery that waits for a person (`pending_approval`) has a `review_url`: the page in Padhoc
+where somebody with the right role reads the request and decides, after signing in. Give them that
+link. It approves nothing by itself, so it does no harm in a chat or an e-mail. Then poll
+`get_delivery`; after a rejection `approval.comment` may say why.
+
+If your agent lives in a product of your own, its people can approve there instead: the product's
+server passes the decision on with an approval key. See
+[approve-in-your-app.md](approve-in-your-app.md).
 
 ### Keeping a list current
 

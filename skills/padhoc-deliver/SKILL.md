@@ -17,7 +17,8 @@ counts, shapes and identifiers, and the file only exists inside your sandbox.
    `agent` block names the platform, the account and the recipe (file format). If what you need
    is missing, `propose_destination` and tell the user an admin must activate it.
 3. `deliver_snapshot`. The status goes `rendering` → `pending_approval`. A human approves the
-   exact rendered file in the Padhoc console; you cannot approve. Poll `get_delivery`.
+   exact rendered file; you cannot approve. Give them the delivery's `review_url`, unless the app
+   you work in shows the request itself. Poll `get_delivery`.
 4. When the status is `approved`, call `request_delivery_grant`. The grant works once and for
    minutes.
 5. In your sandbox (a shell or code tool, not this conversation), redeem it:

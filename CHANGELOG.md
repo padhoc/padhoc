@@ -7,6 +7,17 @@ The snapshot spec has its own version (see `spec/versioning.md`).
 ## [Unreleased]
 
 ### Added
+- Approve deliveries in your own app (ADR 0017). An approval key (`ph_approval_…`, Tokens, Create
+  token) lets a product's server read what waits and pass on what its people decided, with the
+  person's name and the fingerprint they were shown. People who approve there need no account in
+  Padhoc. The key does nothing else, can be limited to destinations, sources, purposes and a number
+  of rows, and only a logged-in owner or admin creates one. The approval and the audit log say who
+  decided according to which app. Guide: `docs/approve-in-your-app.md`.
+- A delivery that waits for a person has a `review_url`, in `deliver_snapshot`, `get_delivery` and
+  the REST API: the page where they decide, for the agent to pass on. A sign-in link asked for from
+  that page now returns to it, also in another tab or on a phone, where the decision comes first.
+- Slack and webhook channels hear of a decision (`approval_decided`). A channel that gets every
+  event gets this one too.
 - The console handles destinations an agent carries (ADR 0009). "Add destination" offers
   "Carried by an agent" (platform, account, file format, notes). A destination an agent proposed
   shows as proposed in the list and on its page, with Activate and Decline for owners and

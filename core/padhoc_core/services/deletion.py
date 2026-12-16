@@ -184,10 +184,10 @@ async def move_to_child(
                     status=ApprovalStatus.APPROVED,
                     auto=approval.auto,
                     inherited_from_id=approval.id,
-                    decided_by_user_id=approval.decided_by_user_id,
                     decided_at=_now(),
                     comment=f"inherited from approval {approval.id} (child removes rows only)",
                 )
+                deliveries_service.copy_decider(approval, inherited)
                 approval.status = ApprovalStatus.SUPERSEDED
                 session.add(inherited)
             else:

@@ -33,6 +33,9 @@ class LoginRequest(Strict):
 
 class MagicLinkRequest(Strict):
     email: str
+    return_to: str | None = Field(
+        default=None, max_length=200, description="The console page to open after signing in"
+    )
 
 
 class MagicLinkConsume(Strict):
@@ -71,14 +74,16 @@ class MemberRole(Strict):
 
 
 class TokenCreate(Strict):
-    kind: Literal["agent", "service", "admin"]
+    kind: Literal["agent", "service", "admin", "approval"]
     name: str = Field(min_length=1, max_length=200)
     source_ids: list[str] | None = None
     purposes: list[str] | None = None
     destination_id: str | None = None
     expires_at: datetime | None = None
     destination_ids: list[str] | None = Field(
-        default=None, description="Destinations an agent token may deliver to; empty means all"
+        default=None,
+        description="Destinations an agent token may deliver to, or an approval key decide on; "
+        "empty means all",
     )
     carry_deliveries: bool = Field(
         default=False, description="May redeem delivery grants and carry approved files itself"
@@ -237,8 +242,21 @@ class DeliveryCreate(Strict):
     )
 
 
+class DecidedByBody(Strict):
+    id: str = Field(min_length=1, max_length=200, description="The person's id in your app")
+    name: str = Field(min_length=1, max_length=200, description="Their name, as people know them")
+
+
 class DecisionBody(Strict):
-    comment: str | None = None
+    comment: str | None = Field(default=None, max_length=4000)
+    fingerprint: str | None = Field(
+        default=None,
+        max_length=80,
+        description="The fingerprint of the file that was shown. Required for an approval key",
+    )
+    decided_by: DecidedByBody | None = Field(
+        default=None, description="Who decided, in your app. Required for an approval key"
+    )
 
 
 class DestinationProposal(Strict):

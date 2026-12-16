@@ -114,20 +114,13 @@ async def list_deliveries(
     return list(result.scalars())
 
 
-async def list_approvals(
-    session: AsyncSession,
-    workspace_id: uuid.UUID,
-    *,
-    status: str | None = ApprovalStatus.PENDING,
-    limit: int = 50,
-) -> list[Approval]:
-    query = select(Approval).where(Approval.workspace_id == workspace_id)
-    if status:
-        query = query.where(Approval.status == status)
-    result = await session.execute(
-        query.order_by(Approval.created_at.desc()).limit(min(max(limit, 1), 200))
-    )
-    return list(result.scalars())
+def copy_decider(source: Approval, target: Approval) -> None:
+    """Whoever decided ``source`` stands behind an approval that inherits it."""
+    target.decided_by_user_id = source.decided_by_user_id
+    target.decided_by_token_id = source.decided_by_token_id
+    target.decided_via = source.decided_via
+    target.decided_by_ref = source.decided_by_ref
+    target.decided_by_name = source.decided_by_name
 
 
 # --- request ----------------------------------------------------------------------------------
@@ -368,7 +361,7 @@ async def open_approval(
         approval.status = ApprovalStatus.APPROVED
         approval.auto = inherited_from.auto
         approval.inherited_from_id = inherited_from.id
-        approval.decided_by_user_id = inherited_from.decided_by_user_id
+        copy_decider(inherited_from, approval)
         approval.decided_at = _now()
         approval.comment = f"inherited from approval {inherited_from.id} (child removes rows only)"
         audit.record(
@@ -380,7 +373,7 @@ async def open_approval(
             object_id=approval.id,
             details={"from": str(inherited_from.id), "fingerprint": fingerprint},
         )
-        await _start_delivery(session, delivery, destination)
+        await start_delivery(session, delivery, destination)
         return approval
 
     decision = await approval_rules.decide(
@@ -413,7 +406,7 @@ async def open_approval(
                 "fingerprint": fingerprint,
             },
         )
-        await _start_delivery(session, delivery, destination)
+        await start_delivery(session, delivery, destination)
         return approval
 
     rows = rendition.row_count if rendition is not None else snapshot.row_count
@@ -433,7 +426,7 @@ async def open_approval(
     return approval
 
 
-async def _start_delivery(
+async def start_delivery(
     session: AsyncSession, delivery: Delivery, destination: Destination
 ) -> None:
     """After approval: pull and agent-carried deliveries become available; the rest are pushed
@@ -494,69 +487,6 @@ async def approved_fingerprint(
     if rendition is None or rendition.status != RenditionStatus.SEALED:
         return None
     return rendition.fingerprint
-
-
-# --- decide -----------------------------------------------------------------------------------
-
-
-async def decide(
-    session: AsyncSession,
-    workspace: Workspace,
-    principal: Principal,
-    *,
-    approval: Approval,
-    approve: bool,
-    comment: str | None,
-) -> tuple[Approval, Delivery]:
-    principal.require_approver()
-    assert principal.user is not None
-    if approval.status != ApprovalStatus.PENDING:
-        raise InvalidState(f"approval is already {approval.status}", code="approval_not_pending")
-    delivery = await get_delivery(session, workspace.id, approval.delivery_id)
-    snapshot = await snapshots_service.get_snapshot(session, workspace.id, approval.snapshot_id)
-    destination = await destinations_service.get_destination(
-        session, workspace.id, approval.destination_id
-    )
-
-    if approve:
-        snapshots_service.require_deliverable(snapshot)
-        if await approved_fingerprint(session, approval, snapshot) != approval.fingerprint:
-            approval.status = ApprovalStatus.EXPIRED
-            raise InvalidState(
-                "what would leave changed since this approval was requested",
-                code="fingerprint_mismatch",
-            )
-        destinations_service.check_compatibility(destination, snapshot)
-        approval.status = ApprovalStatus.APPROVED
-        await _start_delivery(session, delivery, destination)
-        action = "approval.approved"
-    else:
-        approval.status = ApprovalStatus.REJECTED
-        delivery.status = DeliveryStatus.REJECTED
-        action = "approval.rejected"
-    approval.decided_by_user_id = principal.user.id
-    approval.decided_at = _now()
-    approval.comment = (comment or "").strip() or None
-    audit.record(
-        session,
-        workspace_id=workspace.id,
-        actor=principal.actor(),
-        action=action,
-        object_type="approval",
-        object_id=approval.id,
-        details={
-            "delivery_id": str(delivery.id),
-            "snapshot_id": str(snapshot.id),
-            "snapshot_number": snapshot.number,
-            "fingerprint": approval.fingerprint,
-            "rendition_id": str(approval.rendition_id) if approval.rendition_id else None,
-            "destination": destination.slug,
-            "list_name": delivery.list_name,
-            "rows": snapshot.row_count,
-            "comment": approval.comment,
-        },
-    )
-    return approval, delivery
 
 
 # --- worker-side transitions ------------------------------------------------------------------

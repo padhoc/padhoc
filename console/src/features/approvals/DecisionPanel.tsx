@@ -11,13 +11,23 @@ import { usePermissions, useWorkspaceId } from "@/lib/auth";
 import { shortFingerprint } from "@/lib/format";
 import { useWorkspaceUser } from "@/lib/queries";
 import { useDecideApproval } from "@/lib/queries-data";
-import type { ApprovalDetail, RuleCheck } from "@/lib/types";
+import type { Approval, ApprovalDetail, RuleCheck } from "@/lib/types";
 import { Check, ShieldCheck, X } from "lucide-react";
 import * as React from "react";
 
-function DecidedBy({ userId }: { userId: string | null }) {
+/** A member, or somebody in a connected app as that app named them: Padhoc did not check who. */
+export function DecidedBy({ approval }: { approval: Approval }) {
   const ws = useWorkspaceId();
+  const userId = approval.decided_by_user_id;
   const user = useWorkspaceUser(ws, userId);
+  if (approval.decided_by) {
+    return (
+      <span>
+        {approval.decided_by.name}{" "}
+        <span className="text-muted-foreground">in {approval.decided_by.app ?? "a connected app"}</span>
+      </span>
+    );
+  }
   if (!userId) return <span>–</span>;
   if (user.data) return <span>{user.data.name || user.data.email}</span>;
   return <IdChip value={userId} />;
@@ -67,6 +77,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
   const [comment, setComment] = React.useState("");
   const [confirm, setConfirm] = React.useState<"approve" | "reject" | null>(null);
   const { approval, delivery, snapshot, destination } = detail;
+  const columns = detail.rendition?.header ?? snapshot.columns;
 
   if (approval.status !== "pending") {
     return (
@@ -80,9 +91,7 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
         <dl className="space-y-3 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">By</dt>
-            <dd>
-              {approval.auto ? "A rule an admin set" : <DecidedBy userId={approval.decided_by_user_id} />}
-            </dd>
+            <dd>{approval.auto ? "A rule an admin set" : <DecidedBy approval={approval} />}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">When</dt>
@@ -156,6 +165,21 @@ export function DecisionPanel({ detail }: { detail: ApprovalDetail }) {
         to <strong className="font-medium text-foreground">{destination.name}</strong> as “
         {delivery.list_name}”. Nothing else, nothing newer.
       </p>
+      {/* On a phone the report stands below the buttons: what leaves and why are read first. */}
+      <dl className="mb-5 space-y-3 text-sm lg:hidden">
+        <div>
+          <dt className="text-xs text-muted-foreground">Columns that leave</dt>
+          <dd className="font-mono text-xs">{columns.join(", ")}</dd>
+        </div>
+        {delivery.rationale ? (
+          <div>
+            <dt className="text-xs text-muted-foreground">Why, according to the agent</dt>
+            <dd>
+              <q>{delivery.rationale}</q>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
       <div className="space-y-2">
         <Label htmlFor="decision-comment">Comment (optional)</Label>
         <Textarea

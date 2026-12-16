@@ -127,7 +127,7 @@ export function ApprovalDetailPage() {
                 <Reasoning rationale={delivery.rationale} questions={detail.questions ?? []} />
                 <SnapshotReportView ws={ws} snapshot={snapshot} parent={parent} />
               </div>
-              <aside className="space-y-6 lg:sticky lg:top-8 lg:self-start">
+              <aside className="order-first space-y-6 lg:sticky lg:top-8 lg:order-none lg:self-start">
                 <DecisionPanel detail={detail} />
                 <section>
                   <SectionTitle>Where it goes</SectionTitle>

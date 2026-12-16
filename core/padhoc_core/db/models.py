@@ -613,6 +613,14 @@ class Approval(Base):
     decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+    # Decided in a connected app (ADR 0017): the approval key that passed it on, its name then,
+    # and the person as that app named them. Padhoc did not check who that is.
+    decided_by_token_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="SET NULL")
+    )
+    decided_via: Mapped[str | None] = mapped_column(String(200))
+    decided_by_ref: Mapped[str | None] = mapped_column(String(200))
+    decided_by_name: Mapped[str | None] = mapped_column(String(200))
     decided_at: Mapped[datetime | None]
     comment: Mapped[str | None] = mapped_column(Text)
     rule_check: Mapped[dict[str, Any]] = mapped_column(

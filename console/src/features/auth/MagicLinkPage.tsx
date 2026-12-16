@@ -13,6 +13,9 @@ export function MagicLinkPage() {
   const navigate = useNavigate();
   const { refresh } = useAuth();
   const token = params.get("token");
+  // The page the sign-in link was asked from; only ever a page of a workspace here.
+  const asked = params.get("next");
+  const next = asked && /^\/w\/[\w/-]+$/.test(asked) && !asked.includes("//") ? asked : null;
   const [error, setError] = React.useState<unknown>(null);
   const started = React.useRef(false);
 
@@ -29,12 +32,13 @@ export function MagicLinkPage() {
         const me = await api.get<Me>("/auth/me", undefined, { noRedirect: true });
         await refresh();
         const first = me.workspaces[0];
-        navigate(takeIntendedUrl() ?? (first ? `/w/${first.id}/inbox` : "/"), { replace: true });
+        const intended = takeIntendedUrl();
+        navigate(next ?? intended ?? (first ? `/w/${first.id}/inbox` : "/"), { replace: true });
       } catch (err) {
         setError(err);
       }
     })();
-  }, [token, navigate, refresh]);
+  }, [token, next, navigate, refresh]);
 
   return (
     <AuthLayout title="Signing you in" description="One moment while we check your magic link.">

@@ -105,11 +105,27 @@ class Principal:
             return
         raise Forbidden("this action needs an owner or admin")
 
+    @property
+    def is_approval_key(self) -> bool:
+        return self.token is not None and self.token.kind == TokenKind.APPROVAL
+
     def require_approver(self) -> None:
-        """Only logged-in members may approve. Tokens never can; there is no tool for it."""
+        """Logged-in owners, admins and approvers decide, and so does an app's approval key for
+        the person it names (ADR 0017). No other token can, and no tool does it."""
         if self.user is not None and self.role is not None and self.role.can_approve:
             return
-        raise Forbidden("approving needs a logged-in owner, admin or approver")
+        if self.is_approval_key:
+            return
+        raise Forbidden("approving needs a logged-in owner, admin or approver, or an approval key")
+
+    def require_approval_reader(self) -> None:
+        """Approvals hold exact numbers, for the person who decides: logged-in members and
+        approval keys, whose app shows them to that person. Never an agent."""
+        if self.is_user and self.role is not None:
+            return
+        if self.is_approval_key:
+            return
+        raise Forbidden("approvals are for logged-in members and approval keys")
 
     def require_agent(self) -> None:
         """Agent operations: agent tokens, admin tokens and members with any role."""

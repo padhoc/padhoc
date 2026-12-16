@@ -2,7 +2,7 @@
 
 export type Role = "owner" | "admin" | "approver" | "viewer";
 export type KeyType = "email" | "phone" | "id";
-export type TokenKind = "agent" | "service" | "admin";
+export type TokenKind = "agent" | "service" | "admin" | "approval";
 export type SnapshotStatus = "queued" | "running" | "sealed" | "failed" | "expired";
 export type DeliveryStatus =
   | "pending_approval"
@@ -30,6 +30,7 @@ export const AGENT_RECIPES = ["plain_csv", "sha256_csv", "meta_hashed_csv", "goo
 export type ChannelType = "slack" | "webhook";
 export type NotificationType =
   | "approval_requested"
+  | "approval_decided"
   | "delivery_delivered"
   | "delivery_failed"
   | "snapshot_failed"
@@ -41,6 +42,7 @@ export type NotificationType =
 
 export const NOTIFICATION_TYPES: NotificationType[] = [
   "approval_requested",
+  "approval_decided",
   "delivery_delivered",
   "delivery_failed",
   "snapshot_failed",
@@ -541,6 +543,9 @@ export interface Approval {
   auto: boolean;
   inherited_from_id: string | null;
   decided_by_user_id: string | null;
+  decided_in: "rule" | "padhoc" | "app" | null;
+  /** Somebody in a connected app, as that app named them (ADR 0017). */
+  decided_by: { id: string; name: string; app: string | null } | null;
   decided_at: string | null;
   comment: string | null;
   rule_check?: RuleCheck | null;
@@ -595,6 +600,8 @@ export interface ApprovalDetail {
   snapshot: Snapshot;
   parent: SnapshotSummary | null;
   destination: Destination;
+  /** The file as it leaves, when the destination has a format of its own. */
+  rendition: { header: string[]; rows: number | null } | null;
   questions: Question[];
 }
 

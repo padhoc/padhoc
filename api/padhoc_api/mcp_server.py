@@ -1,4 +1,5 @@
-"""The MCP server: deliberately few tools. No tool returns rows or URLs; nothing can approve.
+"""The MCP server: deliberately few tools. No tool returns rows or the URL of a file; nothing can
+approve. A delivery that waits carries ``review_url``, the page where a person decides (ADR 0017).
 Redeeming a delivery grant is REST-only, for the SDK in the agent's sandbox (ADR 0009). Agents
 describe questions and lists as structured definitions and Padhoc writes the SQL (ADR 0013).
 
@@ -81,6 +82,9 @@ Typical flow:
    or a rule an admin set does. Rules are listed with each destination: a refresh of a list a person approved
    may pass by rule while it stays close to that list (max_change); a new list name always meets a person.
 6. get_delivery to follow the status (rendering, pending_approval, approved, delivering, delivered, rejected, failed).
+   While it waits for a person, 'review_url' is the page where they decide: give them that link as it is, unless the
+   app you work in shows the request itself. They log in there; you cannot approve, so never open it yourself or say
+   you will. When it is rejected, 'approval.comment' may say why.
 
 A condition is {"field": "country", "in": ["NL", "BE"]} (operators: eq, ne, in, not_in, gt, gte, lt, lte, between,
 is_null, within with 30d/12w/6m/1y up to :asof), {"segment": "slug"}, {"has": "orders", "where": [...],
@@ -462,7 +466,7 @@ class PadhocMCP:
 
         @tool(
             "get_delivery",
-            "Status of a delivery: rendering, pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision and the shape of the rendered file.",
+            "Status of a delivery: rendering, pending_approval, approved, queued, delivering, delivered, rejected, failed or expired, with the approval decision and the shape of the rendered file. While it waits for a person, review_url is the page to send them to.",
         )
         async def get_delivery(ctx: Context[Any, Any], delivery_id: str) -> dict[str, Any]:
             async with tool_context(ctx) as t:

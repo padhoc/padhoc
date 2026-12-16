@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,7 +22,7 @@ from padhoc_core.crypto import (
 )
 from padhoc_core.db.models import ApiToken, MagicLink, Membership, Session, SetupToken, User
 from padhoc_core.enums import Role, TokenKind
-from padhoc_core.errors import Conflict, NotFound, Unauthorized, ValidationFailed
+from padhoc_core.errors import Conflict, Forbidden, NotFound, Unauthorized, ValidationFailed
 
 log = logging.getLogger("padhoc.auth")
 
@@ -230,7 +231,19 @@ MAGIC_LINK_COOLDOWN = timedelta(minutes=1)
 MAGIC_LINKS_PER_HOUR = 5
 
 
-async def request_magic_link(session: AsyncSession, email: str, ip: str | None) -> None:
+# A page of the console: one slash, then plain path characters. No scheme, host, query or "//",
+# so a sign-in link never leads anywhere but Padhoc.
+_CONSOLE_PATH = re.compile(r"/(?:[A-Za-z0-9_-]+/?)+")
+
+
+def console_path(value: str | None) -> str | None:
+    """``value`` when it is a page of the console, else None."""
+    return value if value and len(value) <= 200 and _CONSOLE_PATH.fullmatch(value) else None
+
+
+async def request_magic_link(
+    session: AsyncSession, email: str, ip: str | None, *, return_to: str | None = None
+) -> None:
     """Queue a sign-in link for an active account; nothing for an unknown address. Nothing is
     sent while the request waits, so a known and an unknown address answer alike and as fast,
     and an outage of the mail provider shows in neither. One link per account waits at a time
@@ -248,6 +261,7 @@ async def request_magic_link(session: AsyncSession, email: str, ip: str | None) 
         queueing_lock=f"magic-link:{user.id}",
         user_id=str(user.id),
         ip=ip,
+        return_to=console_path(return_to),
     )
 
 
@@ -358,6 +372,12 @@ async def create_api_token(
         raise ValidationFailed("only service tokens are bound to a destination")
     if kind == TokenKind.SERVICE and (destination_ids or carry_deliveries or max_delivery_rows):
         raise ValidationFailed("delivery scopes apply to agent and admin tokens")
+    if kind == TokenKind.APPROVAL:
+        # An admin token that could make one would approve its own deliveries with it.
+        if created_by is None:
+            raise Forbidden("a logged-in owner or admin creates approval keys; tokens cannot")
+        if carry_deliveries:
+            raise ValidationFailed("an approval key decides; it does not carry deliveries")
     if max_delivery_rows is not None and max_delivery_rows < 1:
         raise ValidationFailed("max_delivery_rows must be at least 1")
     token, token_hash, prefix = generate_api_token(kind)

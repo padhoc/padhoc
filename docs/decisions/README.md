@@ -6,7 +6,7 @@ supersedes it). Format: context, decision, consequences.
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-sql-not-a-filter-language.md) | SQL with structural boundaries instead of a custom filter language | accepted, superseded in part by 0013 |
-| [0002](0002-approval-in-padhoc.md) | Approval always happens in Padhoc, bound to fingerprint and destination | accepted, amended by 0009 |
+| [0002](0002-approval-in-padhoc.md) | Approval always happens in Padhoc, bound to fingerprint and destination | accepted, amended by 0009, 0017 |
 | [0003](0003-plain-postgres-and-s3-only.md) | Plain Postgres and an S3 API are the only hard dependencies | accepted, amended by 0014 |
 | [0004](0004-membership-index.md) | A per-workspace HMAC membership index outlives the data | accepted |
 | [0005](0005-vite-spa-served-by-api.md) | The console is a Vite SPA served by the API container | accepted |
@@ -21,3 +21,4 @@ supersedes it). Format: context, decision, consequences.
 | [0014](0014-one-container-installs.md) | Small installs run one container and may keep files in Postgres | accepted |
 | [0015](0015-questions-count-by-person-column.md) | Questions count people by a person column, and rows where nobody is named; only a list needs the key | accepted |
 | [0016](0016-files-of-rows.md) | A file may hold one row per dataset row, and still says whose rows are in it | accepted |
+| [0017](0017-approval-keys.md) | A connected app may pass on its people's approvals with a key of its own | accepted |

@@ -74,6 +74,15 @@ function rememberIntendedUrl(): void {
   }
 }
 
+/** Where the person was going, left in place: a sign-in link carries it to another tab or phone. */
+export function peekIntendedUrl(): string | null {
+  try {
+    return sessionStorage.getItem(RETURN_TO_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function takeIntendedUrl(): string | null {
   try {
     const value = sessionStorage.getItem(RETURN_TO_KEY);

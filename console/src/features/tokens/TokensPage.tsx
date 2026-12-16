@@ -52,7 +52,7 @@ export function TokensPage() {
     <div className="space-y-6">
       <PageHeader
         title="Tokens"
-        description="Agent tokens connect over MCP, service tokens pull approved snapshots, admin tokens script the API. Secrets are shown once."
+        description="Agent tokens connect over MCP, service tokens pull approved snapshots, approval keys pass on decisions made in your own app, admin tokens script the API. Secrets are shown once."
         actions={
           <Button onClick={() => setOpen(true)}>
             <Plus /> Create token
@@ -128,7 +128,13 @@ export function TokensPage() {
                             </span>
                           )}
                           {scopeDestinations.length ? (
-                            <div>delivers to: {scopeDestinations.map(destinationName).join(", ")}</div>
+                            <div>
+                              {t.kind === "approval" ? "decides for: " : "delivers to: "}
+                              {scopeDestinations.map(destinationName).join(", ")}
+                            </div>
+                          ) : null}
+                          {t.kind === "approval" && t.scopes.max_delivery_rows ? (
+                            <div>approves ≤ {t.scopes.max_delivery_rows.toLocaleString()} rows</div>
                           ) : null}
                           {t.scopes.carry_deliveries ? (
                             <div className="mt-1">

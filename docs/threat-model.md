@@ -16,6 +16,7 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | Agent (token) | Nothing. It is treated as potentially compromised by prompt injection. |
 | Agent runtime (sandbox) | Redeem a delivery grant for an approved rendition and pass its bytes to the named platform. Padhoc cannot see or limit what happens there after redemption ([ADR 0009](decisions/0009-agents-carry-deliveries.md)). |
 | Human members | Act within their role; approvers are accountable for what they approve |
+| A connected app's server (approval key) | Show a request to the right person and pass on what that person decided, within the key's limits. Padhoc takes its word for who decided ([ADR 0017](decisions/0017-approval-keys.md)). |
 | Consumers (service tokens) | Fetch only what was approved for their destination; verify what they fetch |
 | Operator / hosting provider | Everything (see "what we do not fully protect against") |
 
@@ -36,7 +37,8 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
 | A query function that reaches outside the data | Agent SQL may only call functions on an allow-list; the compiler emits only those |
 | A list that changes between approval and sending, or is swapped | Immutable storage (never overwrite), fingerprint over every byte, approval bound to fingerprint + destination, hash and signature checks on transfer |
 | An agent delivering a different list than approved | Delivery and grant are tied to the approved fingerprint; a child that only removes rows inherits, anything else needs a new approval |
-| A forged e-mail or forwarded link approving something | Links open the request; approving requires a logged-in owner/admin/approver |
+| A forged e-mail or forwarded link approving something | Links open the request; approving requires a logged-in owner/admin/approver, or an app's approval key, which is in no link |
+| An agent approving what it asked for | Agent, service and admin tokens cannot decide and no tool does it; an approval key cannot ask for, seal or carry anything; only a logged-in owner or admin creates one, so an admin token cannot make its own ([ADR 0017](decisions/0017-approval-keys.md)) |
 | Stolen session or token | Tokens and sessions are stored hashed; tokens can be scoped to sources/purposes, expire and be revoked; every use is logged |
 | Replaying a query with different results | `:asof` and `now()` are pinned and recorded; the resolved SQL and its hash are in the manifest |
 | Credential leakage | Source/destination/channel secrets encrypted per workspace under a master key outside the database; never returned by the API; never logged. Platform credentials for agent-carried transports stay in the agent's runtime and never pass through Padhoc. |
@@ -73,6 +75,15 @@ destinations; the workspace keys; the integrity of approvals and of the audit tr
   default, and with `max_change` measure against the last delivery a person approved, so
   automatic refreshes cannot drift; `max_per_day` caps how many files a rule lets through, and a
   daily digest names them.
+- **A compromised app server.** Whoever holds an approval key can approve any request within its
+  limits, in anyone's name, and read exact counts and masked examples of those requests. It cannot
+  choose the data, the destination or the format, and cannot fetch the file with it. Mitigations:
+  limit the key to the app's own destinations and a number of rows, keep it on a server where no
+  agent can read it, revoke it in the console; the audit log names the key and, apart from it, the
+  person the app named.
+- **An agent in a signed-in browser.** An agent that drives a browser in which a person is signed
+  in to Padhoc, or to a connected app, can press Approve as that person. Let such agents work in a
+  browser profile of their own.
 - **A compromised agent sandbox.** An agent-carried delivery hands the approved rendition to
   code in the agent's runtime; after redemption, Padhoc does not see where the bytes go.
   Mitigations: a human approves the exact rendition and destination first; the grant works
